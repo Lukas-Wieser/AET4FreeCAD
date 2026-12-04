@@ -1,0 +1,452 @@
+# SPDX-License-Identifier: MIT
+"""DOF-Bindung: Kernlogik ohne GUI.
+
+Eine DOF-Bindung verbindet zwei Elemente (Flaeche, Kante, Ecke, Ursprungsebene,
+Ursprungspunkt, LCS ...) zweier Bauteile und sperrt gezielt einzelne
+Freiheitsgrade (Tx, Ty, Tz, Rx, Ry, Rz) im Koordinatensystem von Element 1.
+
+Der eingebaute Assembly-Solver (Ondsel/MbD) kennt nur feste Bindungstypen.
+Deshalb erzeugt jede DOF-Bindung unsichtbare Hilfsbindungen (Unterklassen der
+FreeCAD-Joint-Klasse), deren Koordinatensysteme (JCS) sie selbst berechnet:
+
+    alle 6 gesperrt         -> Fest (Fixed)
+    Tx+Ty+Tz                -> Kugel (Ball)
+    einzelne Verschiebung   -> Punkt-in-Ebene (Distance, Typ PointInPlane)
+    2 Drehungen             -> Parallel
+    1 Drehung               -> Senkrecht (Perpendicular)
+    3 Drehungen             -> Parallel + Senkrecht
+
+So entstehen keine doppelt gesperrten Freiheitsgrade, auch nicht bei
+Ursprungsebenen und Ursprungspunkten.
+"""
+
+import FreeCAD as App
+import Part
+
+import JointObject
+import UtilsAssembly
+
+translate = App.Qt.translate
+
+AXES = ("x", "y", "z")
+UNIT = {
+    "x": App.Vector(1, 0, 0),
+    "y": App.Vector(0, 1, 0),
+    "z": App.Vector(0, 0, 1),
+}
+# zyklische Fortsetzung: Drehung um a wird ueber b . c = 0 gesperrt
+CYCLIC = {"x": ("y", "z"), "y": ("z", "x"), "z": ("x", "y")}
+
+AXIS_MODES = ["Bauteil", "Element"]
+
+
+def tProp(a):
+    return "LockT" + a.upper()
+
+
+def rProp(a):
+    return "LockR" + a.upper()
+
+
+def vProp(a):
+    return "Offset" + a.upper()
+
+
+def rotZto(u):
+    """Rotation, die die z-Achse auf u dreht."""
+    return App.Rotation(App.Vector(0, 0, 1), u)
+
+
+# ---------------------------------------------------------------------------
+# Koordinatensysteme
+# ---------------------------------------------------------------------------
+
+
+def partGlobalPlacement(part):
+    return UtilsAssembly.getGlobalPlacement([part, [""]])
+
+
+def refFrame(ref, axisMode="Bauteil"):
+    """Globales Koordinatensystem eines Bezugs.
+
+    Ursprung: Lage des Elements (wie bei FreeCAD-Bindungen).
+    Achsen:   'Bauteil' -> Achsen des Bauteils, 'Element' -> Achsen des Elements.
+    """
+    g = UtilsAssembly.getGlobalPlacement(ref) * UtilsAssembly.findPlacement(ref)
+    if axisMode == "Bauteil":
+        part = UtilsAssembly.getMovingPart(ref)
+        rot = partGlobalPlacement(part).Rotation
+        return App.Placement(g.Base, rot)
+    return g
+
+
+def frames(dj):
+    return refFrame(dj.Reference1, dj.AxisMode), refFrame(dj.Reference2, dj.AxisMode)
+
+
+def measured(dj):
+    """Aktuelle Lage von Element 2 relativ zu Element 1 (im System von Element 1)."""
+    f1, f2 = frames(dj)
+    return f1.inverse() * f2
+
+
+def snapRotation(rot):
+    """Rundet eine Rotation auf das naechste Vielfache von 90 Grad je Achse."""
+    m = rot.toMatrix()
+    cols = []
+    for v in (App.Vector(m.A11, m.A21, m.A31), App.Vector(m.A12, m.A22, m.A32)):
+        comps = [v.x, v.y, v.z]
+        i = max(range(3), key=lambda k: abs(comps[k]))
+        w = [0.0, 0.0, 0.0]
+        w[i] = 1.0 if comps[i] > 0 else -1.0
+        cols.append(App.Vector(*w))
+    x, y = cols
+    if abs(x.dot(y)) > 0.5:  # degeneriert, Rotation unveraendert lassen
+        return rot
+    z = x.cross(y)
+    mm = App.Matrix(x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, 0, 0, 0, 1)
+    return App.Rotation(mm)
+
+
+# ---------------------------------------------------------------------------
+# Hilfsbindungen
+# ---------------------------------------------------------------------------
+
+
+def helperRoles(dj):
+    T = [a for a in AXES if getattr(dj, tProp(a))]
+    R = [a for a in AXES if getattr(dj, rProp(a))]
+    if len(T) == 3 and len(R) == 3:
+        return ["FIXED"]
+    roles = []
+    if len(T) == 3:
+        roles.append("BALL")
+    else:
+        roles += ["T" + a for a in T]
+    if len(R) == 3:
+        roles += ["PAR_z", "PERP_z"]
+    elif len(R) == 2:
+        free = [a for a in AXES if a not in R][0]
+        roles.append("PAR_" + free)
+    elif len(R) == 1:
+        roles.append("PERP_" + R[0])
+    return roles
+
+
+ROLE_JOINT_TYPE = {
+    "FIXED": "Fixed",
+    "BALL": "Ball",
+    "T": "Distance",
+    "PAR": "Parallel",
+    "PERP": "Perpendicular",
+}
+
+
+def roleJointType(role):
+    if role.startswith("T"):
+        return "Distance"
+    return ROLE_JOINT_TYPE[role.split("_")[0]]
+
+
+def roleLabel(role):
+    if role == "FIXED":
+        return "fest"
+    if role == "BALL":
+        return "Tx Ty Tz"
+    if role.startswith("T"):
+        return "T" + role[1]
+    if role.startswith("PAR_"):
+        free = role[4]
+        return " ".join("R" + a for a in AXES if a != free)
+    return "R" + role[5]
+
+
+def _partShape(part):
+    try:
+        return Part.getShape(part, noElementMap=True)
+    except Exception:
+        return None
+
+
+def planarFaceName(part):
+    shape = _partShape(part)
+    if shape is None:
+        return None
+    best = None
+    for i, f in enumerate(shape.Faces, 1):
+        if f.Surface.TypeId == "Part::GeomPlane":
+            if best is None or f.Area > best[1]:
+                best = ("Face%d" % i, f.Area)
+    return best[0] if best else None
+
+
+def vertexName(part):
+    shape = _partShape(part)
+    if shape is None or not shape.Vertexes:
+        return None
+    return "Vertex1"
+
+
+def helperRefs(dj):
+    """Bezuege fuer die Hilfsbindungen.
+
+    Der Solver erkennt Punkt-in-Ebene nur an einer *ebenen Flaeche* (Bezug 1)
+    und einer *Ecke* (Bezug 2). Die Lage dieser Elemente ist egal, weil die
+    Hilfsbindung ihre Koordinatensysteme selbst setzt.
+    """
+    part1 = UtilsAssembly.getMovingPart(dj.Reference1)
+    part2 = UtilsAssembly.getMovingPart(dj.Reference2)
+    face = planarFaceName(part1)
+    vtx = vertexName(part2)
+    if face is None:
+        raise RuntimeError(
+            translate("DofJoint", "{} hat keine ebene Flaeche.").format(part1.Label)
+        )
+    if vtx is None:
+        raise RuntimeError(translate("DofJoint", "{} hat keine Ecke.").format(part2.Label))
+    return [part1, [face, face]], [part2, [vtx, vtx]]
+
+
+def syncHelpers(dj):
+    """Legt die Hilfsbindungen passend zu den gesperrten Freiheitsgraden an.
+
+    Nicht waehrend eines Recompute aufrufen (legt Objekte an / loescht sie).
+    """
+    doc = dj.Document
+    roles = helperRoles(dj)
+    existing = {}
+    for h in dj.Helpers:
+        if h is not None and hasattr(h, "DofRole"):
+            existing[h.DofRole] = h
+
+    ref1, ref2 = helperRefs(dj) if roles else (None, None)
+
+    keep = []
+    for role in roles:
+        h = existing.pop(role, None)
+        if h is None:
+            h = createHelper(dj, role)
+        if h.JointType != roleJointType(role):
+            h.JointType = roleJointType(role)
+        h.Label = "{} [{}]".format(dj.Label, roleLabel(role))
+        if list(h.Reference1 or []) != ref1 or list(h.Reference2 or []) != ref2:
+            h.Reference1 = ref1
+            h.Reference2 = ref2
+        keep.append(h)
+
+    for h in existing.values():
+        doc.removeObject(h.Name)
+
+    dj.Helpers = keep
+    for h in keep:
+        hideInTree(h)
+        h.touch()
+    locked = [k + a for k in ("T", "R") for a in AXES if getattr(dj, (tProp if k == "T" else rProp)(a))]
+    dj.Label2 = " ".join(locked) if locked else "nichts gesperrt"
+    return keep
+
+
+def hideInTree(obj):
+    """Hilfsobjekte nicht im Baum zeigen.
+
+    Sie muessen direkt in der Bindungsgruppe liegen (sonst sieht der Solver sie
+    nicht), und die Gruppe zeigt alle ihre Objekte an.
+    """
+    if App.GuiUp and obj.ViewObject is not None and hasattr(obj.ViewObject, "ShowInTree"):
+        obj.ViewObject.ShowInTree = False
+
+
+def createHelper(dj, role):
+    group = None
+    for o in dj.InList:
+        if o.TypeId == "Assembly::JointGroup":
+            group = o
+            break
+    if group is None:
+        raise RuntimeError("DOF-Bindung liegt nicht in einer Bindungsgruppe.")
+    h = group.newObject("App::FeaturePython", "DofHelper")
+    DofHelperJoint(h, dj, role)
+    if App.GuiUp:
+        import DofGui
+
+        DofGui.ViewProviderDofHelper(h.ViewObject)
+        h.ViewObject.Visibility = False
+        hideInTree(h)
+    return h
+
+
+class DofHelperJoint(JointObject.Joint):
+    """Hilfsbindung fuer den Solver. Koordinatensysteme kommen von der DOF-Bindung."""
+
+    def __init__(self, obj, parent, role):
+        # bewusst nicht Joint.__init__: das wuerde setJointConnectors() und
+        # damit assembly.undoSolve() aufrufen.
+        obj.Proxy = self
+        obj.addExtension("App::SuppressibleExtensionPython")
+        obj.addProperty(
+            "App::PropertyEnumeration", "JointType", "Joint", "Bindungstyp", locked=True
+        )
+        obj.JointType = JointObject.JointTypes
+        obj.JointType = roleJointType(role)
+        self.createProperties(obj)
+        obj.addProperty("App::PropertyLink", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
+        obj.addProperty("App::PropertyString", "DofRole", "DOF", "Rolle der Hilfsbindung")
+        obj.DofParent = parent
+        obj.DofRole = role
+        for p in ("JointType", "DofParent", "DofRole"):
+            obj.setEditorMode(p, 1)
+
+    def onDocumentRestored(self, obj):
+        self.createProperties(obj)
+
+    def updateJCSPlacements(self, obj):
+        dj = getattr(obj, "DofParent", None)
+        if dj is None or not dj.Reference1 or not dj.Reference2:
+            return
+        if obj.Reference1 is None or obj.Reference2 is None:
+            return
+        f1, f2 = frames(dj)
+        role = obj.DofRole
+        rrel = dj.LockedRotation.Rotation
+        toff = App.Vector(*(getattr(dj, vProp(a)).Value for a in AXES))
+
+        if role == "FIXED":
+            g1 = f1 * App.Placement(toff, rrel)
+            g2 = f2
+        elif role == "BALL":
+            g1 = f1 * App.Placement(toff, App.Rotation())
+            g2 = f2
+        elif role.startswith("T"):
+            a = role[1]
+            g1 = App.Placement(f1.Base, f1.Rotation * rotZto(UNIT[a]))
+            g2 = App.Placement(f2.Base, App.Rotation())
+            d = getattr(dj, vProp(a)).Value
+            if abs(obj.Distance.Value - d) > 1e-12:
+                obj.Distance = d
+        elif role.startswith("PAR_"):
+            u = UNIT[role[4]]
+            g1 = App.Placement(f1.Base, f1.Rotation * rotZto(u))
+            g2 = App.Placement(f2.Base, f2.Rotation * rrel.inverted() * rotZto(u))
+        elif role.startswith("PERP_"):
+            b, c = CYCLIC[role[5]]
+            g1 = App.Placement(f1.Base, f1.Rotation * rotZto(UNIT[b]))
+            g2 = App.Placement(f2.Base, f2.Rotation * rrel.inverted() * rotZto(UNIT[c]))
+        else:
+            return
+
+        obj.Placement1 = UtilsAssembly.getGlobalPlacement(obj.Reference1).inverse() * g1
+        obj.Placement2 = UtilsAssembly.getGlobalPlacement(obj.Reference2).inverse() * g2
+        self.redrawJointPlacements(obj)
+
+    def onChanged(self, obj, prop):
+        # Abstand wird von der DOF-Bindung gesetzt: kein eigenes Loesen ausloesen.
+        if prop == "Distance":
+            return
+        super().onChanged(obj, prop)
+
+
+# ---------------------------------------------------------------------------
+# DOF-Bindung
+# ---------------------------------------------------------------------------
+
+
+class DofJoint:
+    def __init__(self, obj):
+        obj.Proxy = self
+        self.setProperties(obj)
+
+    def setProperties(self, obj):
+        def add(typ, name, group, doc):
+            if not hasattr(obj, name):
+                obj.addProperty(typ, name, group, doc)
+
+        add("App::PropertyXLinkSubHidden", "Reference1", "Bezug", "Element 1 (Bezugssystem)")
+        add("App::PropertyXLinkSubHidden", "Reference2", "Bezug", "Element 2")
+        add(
+            "App::PropertyEnumeration",
+            "AxisMode",
+            "Bezug",
+            "Achsen der Freiheitsgrade: Bauteil 1 oder Element 1",
+        )
+        if not obj.getEnumerationsOfProperty("AxisMode"):
+            obj.AxisMode = AXIS_MODES
+        for a in AXES:
+            add("App::PropertyBool", tProp(a), "Freiheitsgrade", "Verschiebung entlang " + a.upper() + " sperren")
+        for a in AXES:
+            add("App::PropertyBool", rProp(a), "Freiheitsgrade", "Drehung um " + a.upper() + " sperren")
+        for a in AXES:
+            add("App::PropertyDistance", vProp(a), "Werte", "Abstand entlang " + a.upper())
+        add(
+            "App::PropertyPlacement",
+            "LockedRotation",
+            "Werte",
+            "Gehaltene Ausrichtung von Element 2 relativ zu Element 1",
+        )
+        add("App::PropertyLinkListHidden", "Helpers", "DOF", "Hilfsbindungen fuer den Solver")
+        add("App::PropertyString", "Status", "DOF", "Zustand")
+        obj.setEditorMode("Status", 1)
+
+    def onDocumentRestored(self, obj):
+        self.setProperties(obj)
+
+    def execute(self, obj):
+        roles = helperRoles(obj)
+        n = 6 - sum(
+            [getattr(obj, tProp(a)) for a in AXES] + [getattr(obj, rProp(a)) for a in AXES]
+        )
+        obj.Status = "{} gesperrt, {} frei".format(6 - n, n) if roles else "nichts gesperrt"
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+def getAssembly(obj):
+    for o in obj.InListRecursive:
+        if o.isDerivedFrom("Assembly::AssemblyObject"):
+            return o
+    return None
+
+
+def createDofJoint(assembly, ref1, ref2):
+    group = UtilsAssembly.getJointGroup(assembly)
+    dj = group.newObject("App::FeaturePython", "DofJoint")
+    dj.Label = "DOF-Bindung"
+    DofJoint(dj)
+    dj.Reference1 = ref1
+    dj.Reference2 = ref2
+    dj.AxisMode = "Bauteil"
+    captureCurrent(dj, translations=True, rotation=True)
+    if App.GuiUp:
+        import DofGui
+
+        DofGui.ViewProviderDofJoint(dj.ViewObject)
+    return dj
+
+
+def captureCurrent(dj, translations=True, rotation=True, axes=AXES):
+    rel = measured(dj)
+    if translations:
+        for a in axes:
+            setattr(dj, vProp(a), getattr(rel.Base, a))
+    if rotation:
+        dj.LockedRotation = App.Placement(App.Vector(), rel.Rotation)
+
+
+def isHelper(obj):
+    return hasattr(obj, "DofParent") and hasattr(obj, "DofRole")
+
+
+def isDofJoint(obj):
+    return getattr(obj, "Proxy", None).__class__.__name__ == "DofJoint"
+
+
+def deleteDofJoint(dj):
+    doc = dj.Document
+    helpers = [h for h in dj.Helpers if h is not None]
+    dj.Helpers = []
+    for h in helpers:
+        doc.removeObject(h.Name)
+    doc.removeObject(dj.Name)
