@@ -1,4 +1,10 @@
-# DOF-Bindung für FreeCAD 26.3 (Prototyp 0.1)
+# FreeCAD-Assembly-Tools (Prototyp 0.1)
+
+Werkzeuge für den Assembly-Arbeitsbereich von FreeCAD 26.3: **DOF-Bindung**,
+**Freiheitsgrade anzeigen**, **Rechteck-Anordnung**, **Radial-Anordnung** und
+**Spiegeln**.
+
+## DOF-Bindung im Überblick
 
 Bindungen im Assembly-Arbeitsbereich, bei denen jeder Freiheitsgrad einzeln
 gesperrt wird, ähnlich wie in Inventor. Mittelebenen, Ursprungspunkte und
@@ -6,15 +12,20 @@ Koordinatensysteme lassen sich verwenden, ohne dass das Modell überbestimmt wir
 
 ## Installation
 
-Der Ordner ist als Verknüpfung (Junction) eingebunden:
+Den Ordner nach `%APPDATA%\FreeCAD\v26-3\Mod\FreeCAD-Assembly-Tools` kopieren
+oder dort als Verknüpfung (Junction) einbinden:
 
-    %APPDATA%\FreeCAD\v26-3\Mod\DofJoint  ->  dieser Ordner
+```powershell
+New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\FreeCAD-Assembly-Tools" -Target "<Pfad zu diesem Ordner>"
+```
 
-Danach FreeCAD neu starten. Im Arbeitsbereich **Assembly** erscheinen in der
-Werkzeugleiste *Assembly Joints* (hinter „Winkel“) und im Menü zwei Befehle:
+Danach FreeCAD neu starten. Im Arbeitsbereich **Assembly** erscheinen:
 
-- **DOF-Bindung**: erstellt eine Bindung
-- **Freiheitsgrade anzeigen**: Anzeige der Freiheitsgrade ein- und ausschalten
+- Werkzeugleiste *Assembly Joints* (vor „Zahnstange-Ritzel“) und Aufgaben-Dialog
+  unter *Randbedingungen*: **DOF-Bindung**, **Freiheitsgrade anzeigen**
+- Werkzeugleiste *Assembly* (vor „Lösen“) und Aufgaben-Dialog unter *Einfügen*:
+  **Rechteck-Anordnung**, **Radial-Anordnung**, **Spiegeln**
+- alle fünf auch im Menü *Assembly*
 
 ## DOF-Bindung
 

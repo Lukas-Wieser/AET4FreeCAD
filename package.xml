@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
-  <name>DOF-Bindung</name>
-  <description>Bindungen fuer den Assembly-Arbeitsbereich, bei denen jeder Freiheitsgrad einzeln gesperrt wird, mit anklickbaren Freiheitsgrad-Symbolen in der 3D-Ansicht.</description>
+  <name>FreeCAD-Assembly-Tools</name>
+  <description>Werkzeuge fuer den Assembly-Arbeitsbereich: DOF-Bindungen mit einzeln sperrbaren Freiheitsgraden, Freiheitsgrad-Anzeige, Rechteck- und Radial-Anordnung sowie Spiegeln von Bauteilen.</description>
   <version>0.1.0</version>
   <date>2026-12-04</date>
-  <maintainer email="none@example.invalid">DOF-Bindung contributors</maintainer>
+  <maintainer email="none@example.invalid">FreeCAD-Assembly-Tools contributors</maintainer>
   <license file="LICENSE">MIT</license>
   <freecadmin>26.3.0</freecadmin>
   <content>
     <other>
-      <name>DofJoint</name>
+      <name>FreeCAD-Assembly-Tools</name>
       <subdirectory>./</subdirectory>
     </other>
   </content>

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# DOF-Bindung: haengt die Befehle in die Werkzeugleisten, das Menue und den
+# FreeCAD-Assembly-Tools: haengt die Befehle in die Werkzeugleisten, das Menue und den
 # Aufgaben-Dialog des Assembly-Arbeitsbereichs.
 
 import FreeCAD
