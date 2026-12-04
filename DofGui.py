@@ -188,6 +188,7 @@ class TaskDofJoint:
         self.creating = dj is None
         self.busy = False
         self.status = {}
+        self.selRefs = []
         self.doc.openTransaction(
             "DOF-Bindung erstellen" if self.creating else "DOF-Bindung bearbeiten"
         )
@@ -342,11 +343,16 @@ class TaskDofJoint:
     # -- Werte ----------------------------------------------------------------
 
     def bindValues(self):
-        for a in DofCore.AXES:
-            sp = self.spin[a]
-            sp.setProperty("rawValue", getattr(self.dj, DofCore.vProp(a)).Value)
-            b = Gui.ExpressionBinding(sp).bind(self.dj, DofCore.vProp(a))
-            self.bindings.append(b)
+        # Felder nur fuellen: valueChanged darf hier kein apply() ausloesen.
+        was_busy, self.busy = self.busy, True
+        try:
+            for a in DofCore.AXES:
+                sp = self.spin[a]
+                sp.setProperty("rawValue", getattr(self.dj, DofCore.vProp(a)).Value)
+                b = Gui.ExpressionBinding(sp).bind(self.dj, DofCore.vProp(a))
+                self.bindings.append(b)
+        finally:
+            self.busy = was_busy
 
     def onAxisMode(self, idx):
         if self.busy or self.dj is None:
