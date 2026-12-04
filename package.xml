@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>FreeCAD-Assembly-Tools</name>
-  <description>Werkzeuge fuer den Assembly-Arbeitsbereich: DOF-Bindungen mit einzeln sperrbaren Freiheitsgraden, Freiheitsgrad-Anzeige, Rechteck- und Radial-Anordnung sowie Spiegeln von Bauteilen.</description>
+  <description>Werkzeuge fuer den Assembly-Arbeitsbereich: DOF-Bindungen mit einzeln sperrbaren Freiheitsgraden, Freiheitsgrad-Anzeige, Rechteck- und Radial-Anordnung sowie Spiegeln von Bauteilen. Kosten-Abschnitt im Dialog Masseeigenschaften.</description>
   <version>0.1.0</version>
   <date>2026-12-04</date>
   <maintainer email="none@example.invalid">FreeCAD-Assembly-Tools contributors</maintainer>

@@ -20,3 +20,11 @@ for _what, _fn in (
         getattr(DofSetup, _fn)()
     except Exception as _e:
         FreeCAD.Console.PrintError("FreeCAD-Assembly-Tools ({}): {}\n".format(_what, _e))
+
+# Rubrik "Cost" im Dialog Masseeigenschaften (Std_MassProperties), in allen Arbeitsbereichen.
+try:
+    import MassCost
+
+    MassCost.install()
+except Exception as _e:
+    FreeCAD.Console.PrintError("FreeCAD-Assembly-Tools (Kosten): {}\n".format(_e))

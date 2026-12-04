@@ -94,6 +94,27 @@ Spiegeln: Die Ebene wird beim OK übernommen. Wird das Original später
 verschoben, folgt die Kopie parallel mit. Für eine echte Spiegelung das Muster
 öffnen und mit OK neu spiegeln.
 
+## Kosten in „Masseeigenschaften“ (Std_MassProperties)
+
+Der Dialog **Masseeigenschaften** bekommt unter *Physical Properties* den
+Abschnitt **Cost**. Das gilt in allen Arbeitsbereichen. Angezeigt werden:
+
+- **Kosten** = Masse [kg] × Preis pro kg, für alle ausgewählten Teile zusammen
+- **Preis pro kg**, bei mehreren Teilen als Mittelwert nach Masse gewichtet
+- bei mehreren Teilen eine Tabelle mit Teil, Material, Masse, Preis und Kosten
+- ein Hinweis, wenn Teile keinen Preis haben. Diese Teile zählen dann nicht mit.
+
+Der Preis kommt aus dem Material des Bauteils (`ShapeMaterial`): Im
+Material-Editor das Modell **Costs** hinzufügen und bei **SpecificPrice** den
+Preis pro kg eintragen. Ein PartDesign-Body zählt mit seinem Material. Bei
+Baugruppen und App::Part wird jedes sichtbare Teil gezählt, auch mehrere Links
+auf dasselbe Teil.
+
+FreeCAD kennt keine Währungseinheit. Standard ist **€**. Eine andere Währung
+lässt sich als Text-Parameter `Currency` unter
+`BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools` einstellen
+(Werkzeuge › Parameter bearbeiten).
+
 ## Funktionsweise
 
 Der Solver von FreeCAD (Ondsel/MbD) kennt nur feste Bindungstypen. Jede
