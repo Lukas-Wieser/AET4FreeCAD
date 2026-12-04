@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+"""Einhaengen der Befehle in FreeCAD (wird von InitGui.py aufgerufen)."""
+
+import FreeCADGui as Gui
+
+
+class AssemblyToolsManipulator:
+    # "insert" + "toolItem"/"menuItem" fuegt VOR dem genannten Befehl ein und
+    # wirkt nur dort, wo dieser Befehl existiert (also nur im Assembly-Arbeitsbereich).
+    # ("append" verlangt dagegen einen Werkzeugleistennamen unter "toolBar".)
+    def modifyToolBars(self):
+        return [
+            {"insert": "DofJoint_Create", "toolItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "DofJoint_ShowDof", "toolItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "DofJoint_PatternRect", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "DofJoint_PatternRadial", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "DofJoint_Mirror", "toolItem": "Assembly_SolveAssembly"},
+        ]
+
+    def modifyMenuBar(self):
+        return [
+            {"insert": "DofJoint_Create", "menuItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "DofJoint_ShowDof", "menuItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "DofJoint_PatternRect", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
+        ]
+
+
+_manipulator = None
+
+
+def registerCommands():
+    import DofGui
+    import DofPatternGui
+
+    DofGui.register()
+    DofPatternGui.register()
+
+
+def registerManipulator():
+    global _manipulator
+    if _manipulator is None:
+        _manipulator = AssemblyToolsManipulator()
+        Gui.addWorkbenchManipulator(_manipulator)
+
+
+def registerTaskDialog():
+    import DofGui
+
+    DofGui.registerTaskDialog()
