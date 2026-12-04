@@ -284,9 +284,10 @@ class CostBox(QtWidgets.QWidget):
         if template_box is not None:
             for button in template_box.findChildren(QtWidgets.QToolButton):
                 if button.property("class") == "header" and not button.icon().isNull():
-                    self.title.setIcon(button.icon())
                     self.title.setIconSize(button.iconSize())
                     break
+        import os
+        self.title.setIcon(QtGui.QIcon(os.path.join(os.path.dirname(__file__), "icons", "Cost.svg")))
         self.fold = QtWidgets.QLabel()
         self.fold.setProperty("fold", True)
         self.fold.setFixedSize(16, 16)
@@ -451,6 +452,37 @@ def _inject():
     index = layout.indexOf(box)
     cost = CostBox(container, box, container)
     layout.insertWidget(index + 1, cost)
+    # Das Panel wird von anderen Aufgaben-Dialogen weiterverwendet: die Rubrik
+    # muss mit dem Masse-Dialog verschwinden.
+    # Erst nach dem Abbau des Dialogs aufraeumen, nie mitten im Loeschen
+    # (sonst Zugriffsverletzung in Qt).
+    page.destroyed.connect(lambda *args: QtCore.QTimer.singleShot(0, _remove_boxes))
+    _state["active"] = True
+
+
+_state = {"active": False}
+
+
+def _is_alive(widget):
+    try:
+        import shiboken6 as shiboken
+    except ImportError:
+        try:
+            import shiboken2 as shiboken
+        except ImportError:
+            return widget is not None
+    return widget is not None and shiboken.isValid(widget)
+
+
+def _remove_boxes():
+    _state["active"] = False
+    mw = Gui.getMainWindow()
+    if mw.findChild(QtWidgets.QWidget, "physicalPropertiesPage") is not None:
+        return  # Masse-Dialog (wieder) offen: Rubrik bleibt
+    for widget in mw.findChildren(QtWidgets.QWidget, BOX_NAME):
+        if _is_alive(widget):
+            widget.hide()
+            widget.deleteLater()
 
 
 class _Watcher(QtCore.QObject):
@@ -465,6 +497,11 @@ class _Watcher(QtCore.QObject):
 
     def _tick(self):
         try:
+            if _state["active"]:
+                # Rueckfallebene, falls das destroyed-Signal nicht ankam
+                mw = Gui.getMainWindow()
+                if mw.findChild(QtWidgets.QWidget, "physicalPropertiesPage") is None:
+                    _remove_boxes()
             if Gui.Control.activeDialog():
                 _inject()
         except Exception as e:
