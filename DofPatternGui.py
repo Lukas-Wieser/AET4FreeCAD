@@ -223,8 +223,8 @@ class TaskPattern:
             g.addWidget(self.lblPlane, row, 0, 1, 2)
             row += 1
             hint = QtWidgets.QLabel(
-                "Die Spiegelung entsteht als eigenes, gespiegeltes Bauteil. Wird das "
-                "Original verschoben: Muster öffnen und OK, um neu zu spiegeln."
+                "Die Spiegelung entsteht als eigenes, gespiegeltes Bauteil. Bewegt sich "
+                "das Original, wird nach dem Neuberechnen automatisch neu gespiegelt."
             )
             hint.setWordWrap(True)
             g.addWidget(hint, row, 0, 1, 2)

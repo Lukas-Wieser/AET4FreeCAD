@@ -86,7 +86,9 @@ aktualisiert sich sofort.
 
 - **Rechteck**: zwei Richtungen, jeweils Anzahl und Abstand
 - **Radial**: Drehachse, Anzahl und Gesamtwinkel
-- **Spiegeln**: Spiegelebene. Es entsteht ein eigener gespiegelter Körper.
+- **Spiegeln**: Spiegelebene. Es entsteht ein eigener gespiegelter Körper. Bewegt
+  sich das Original (z. B. durch eine geänderte Bindung), wird nach dem
+  Neuberechnen automatisch neu gespiegelt.
 
 Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
 an das Original gebunden. Ein Doppelklick auf das Muster öffnet die Einstellungen

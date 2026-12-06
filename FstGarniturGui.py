@@ -204,11 +204,12 @@ class Placer:
     # -- Anzeige ----------------------------------------------------------
 
     def mmPerPixel(self, point):
-        """Wie viele mm ein Bildschirmpunkt an diesem Punkt der Flaechenebene misst."""
+        """Wie viele mm ein Bildschirmpunkt an diesem Punkt misst (quer zur
+        Blickrichtung, also auch bei Sicht genau seitlich auf die Flaeche endlich)."""
         try:
             sp = self.view.getPointOnViewport(point)
-            p0 = self._planePoint((sp[0], sp[1]))
-            p1 = self._planePoint((sp[0] + 1, sp[1]))
+            p0 = self._screenPoint((sp[0], sp[1]), point)
+            p1 = self._screenPoint((sp[0] + 1, sp[1]), point)
             if p0 is not None and p1 is not None and (p1 - p0).Length > 1e-12:
                 return (p1 - p0).Length
         except Exception:
@@ -257,7 +258,7 @@ class Placer:
                     a = self.labelAnchor(sp, sq, textWidth(txt), TEXT_SIZE)
                     if a is not None:
                         boxes.append((a[0], a[1], textWidth(txt), TEXT_SIZE))
-                        pos = self._planePoint(a)
+                        pos = self._screenPoint(a, point)
                 if pos is None:  # Ersatz: Mitte der Masslinie
                     pos = (point + q) * 0.5
                 self.overlay.add(DofGlyphs._label(txt, pos, TEXT, TEXT_SIZE))
@@ -267,7 +268,7 @@ class Placer:
             pos = None
             if sp is not None:
                 a = self.infoAnchor(sp, textWidth(txt), TEXT_SIZE, boxes)
-                pos = self._planePoint(a)
+                pos = self._screenPoint(a, point)
             if pos is None:
                 pos = point + (x - y) * (INFO_PX * px)
             self.overlay.add(DofGlyphs._label(txt, pos, MARK, TEXT_SIZE))
@@ -389,8 +390,17 @@ class Placer:
         self.stop()
         self.overlay.remove()
 
-    def _planePoint(self, pos):
-        """Schnitt des Sichtstrahls am Mauspunkt mit der Flaechenebene."""
+    def _screenPoint(self, pos, point):
+        """Punkt am Bildschirmort pos in der Ebene quer zur Blickrichtung durch point.
+
+        Fuer Groessen und Beschriftungen: bleibt endlich, auch wenn genau seitlich
+        auf die Flaeche geschaut wird (dann schneidet der Sichtstrahl die
+        Flaechenebene nicht mehr)."""
+        return self._planePoint(pos, point, None)
+
+    def _planePoint(self, pos, base=None, normal=None):
+        """Schnitt des Sichtstrahls am Mauspunkt mit der Flaechenebene
+        (oder mit der Ebene durch base mit normal; normal=None: quer zum Sichtstrahl)."""
         viewer = self.view.getViewer()
         rm = viewer.getSoRenderManager()
         cam = rm.getCamera()
@@ -407,12 +417,15 @@ class Placer:
         else:  # SbLine
             p0 = App.Vector(*res.getPosition().getValue())
             d = App.Vector(*res.getDirection().getValue())
-        f = G.baseFrame(self.data)
-        n = f.Rotation.multVec(App.Vector(0, 0, 1))
+        if base is None:
+            f = G.baseFrame(self.data)
+            base, n = f.Base, f.Rotation.multVec(App.Vector(0, 0, 1))
+        else:
+            n = normal if normal is not None else d
         den = d.dot(n)
         if abs(den) < 1e-9:
             return None
-        t = (f.Base - p0).dot(n) / den
+        t = (base - p0).dot(n) / den
         return p0 + d * t
 
     def snapped(self, pos):
@@ -423,8 +436,9 @@ class Placer:
         p = self._planePoint(pos)
         if p is None or G.faceAt(self.data, p) is None:
             return None, None
-        q = self._planePoint((pos[0] + 1, pos[1]))
-        mmpp = (q - p).Length if q is not None else 1.0
+        # Massstab quer zur Blickrichtung: bei flachem Blick auf die Flaeche
+        # wuerde der Abstand in der Flaechenebene beliebig gross
+        mmpp = self.mmPerPixel(p)
         self.mmpp = mmpp
         step = snapStep(mmpp)
         x, y = G.offsetsFromPoint(self.data, p)
@@ -495,6 +509,9 @@ class StackEditor(QtWidgets.QWidget):
         self.combo = QtWidgets.QComboBox()
         for t in types:
             self.combo.addItem(G.describe(t), t)
+        i = self.combo.findData(G.DEFAULT_WASHER)  # Standard-Scheibe vorwaehlen
+        if i >= 0:
+            self.combo.setCurrentIndex(i)
         self.combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo.setMinimumContentsLength(14)
         row.addWidget(self.combo, 1)
@@ -1023,18 +1040,42 @@ class _CleanupObserver:
             name = obj.Document.Name
         except Exception:
             return
+        self._schedule(name)
+
+    def slotCreatedDocument(self, doc):
+        # Beim Oeffnen: Reste aus aelteren Versionen entfernen (z. B. Bindung einer
+        # geloeschten Garnitur). slotFinishRestoreDocument erreicht Python nicht;
+        # deshalb hier, und _run wartet, bis das Laden fertig ist.
+        try:
+            self._schedule(doc.Name, report=True)
+        except Exception:
+            pass
+
+    def _schedule(self, name, report=False):
         if name in self.pending:
             return
         self.pending.add(name)
-        QtCore.QTimer.singleShot(0, lambda: self._run(name))
+        QtCore.QTimer.singleShot(0, lambda: self._run(name, report))
 
-    def _run(self, name):
+    def _run(self, name, report=False):
         self.pending.discard(name)
         if name not in App.listDocuments():
             return
         doc = App.getDocument(name)
+        import AetRecompute
+
+        busy = AetRecompute._observer is not None and name in AetRecompute._observer.running
+        if getattr(doc, "Restoring", False) or busy:  # wird noch geladen / berechnet
+            self.pending.add(name)
+            QtCore.QTimer.singleShot(200, lambda: self._run(name, report))
+            return
         try:
-            if G.cleanupOrphans(doc):
+            n = G.cleanupOrphans(doc)
+            if n:
+                if report:
+                    App.Console.PrintMessage(
+                        "Garnitur: {} Rest(e) gelöschter Garnituren entfernt.\n".format(n)
+                    )
                 doc.recompute()
         except Exception as e:
             App.Console.PrintWarning("Garnitur aufräumen: {}\n".format(e))
@@ -1043,13 +1084,41 @@ class _CleanupObserver:
 _cleanup = None
 
 
-def register():
+def registerCleanup():
+    """Aufraeumen nach dem Loeschen und beim Oeffnen; schon beim GUI-Start (InitGui),
+    nicht erst mit der Fasteners Workbench."""
     global _cleanup
-    if CMD not in Gui.listCommands():
-        Gui.addCommand(CMD, CommandGarnitur())
     if _cleanup is None:
         _cleanup = _CleanupObserver()
         App.addDocumentObserver(_cleanup)
+    # Nachbohren, wenn der Solver Teile bewegt hat (gesammelt, nach dem Dialog)
+    import AetRecompute
+
+    AetRecompute.register(AetRecompute.Task("Bohrungen", _holesCheck, _holesRun, waitForDialog=True))
+    AetRecompute.install()
+
+
+def _holesCheck(doc):
+    import FstHole
+
+    return bool(FstHole.staleHoles(doc))
+
+
+def _holesRun(doc):
+    """Der Assembly-Solver bewegt Teile am Ende des Recompute, also nachdem die
+    Bohrungen geschnitten wurden: veraltete Bohrungen neu berechnen."""
+    import FstHole
+
+    stale = FstHole.staleHoles(doc)
+    for o in stale:
+        o.touch()
+    return bool(stale)
+
+
+def register():
+    if CMD not in Gui.listCommands():
+        Gui.addCommand(CMD, CommandGarnitur())
+    registerCleanup()
 
 
 def registerInFasteners(fc):

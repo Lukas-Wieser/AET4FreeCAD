@@ -35,22 +35,22 @@ class GarniturHole:
         if not hasattr(obj, "BodyPath"):
             obj.addProperty("App::PropertyStringList", "BodyPath", "Bohrung", "Pfad zum Body in der Baugruppe")
             obj.setEditorMode("BodyPath", 1)
+        if not hasattr(obj, "ToolKey"):
+            obj.addProperty("App::PropertyString", "ToolKey", "Bohrung", "Lage der zuletzt geschnittenen Bohrungen")
+            obj.setEditorMode("ToolKey", 2)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
 
     def execute(self, obj):
         base = obj.BaseFeature.Shape.copy() if obj.BaseFeature is not None else Part.Shape()
-        if base.isNull() or obj.Garnitur is None:
-            obj.Shape = base
-            return
-        frame = G.frameByPath(obj.Document, list(obj.BodyPath))
-        if frame is None:
+        args = _toolArgs(obj)
+        obj.ToolKey = G.holeKey(obj.Garnitur, *args) if args and not base.isNull() else ""
+        if base.isNull() or args is None:
             obj.Shape = base
             return
         # Geometrie des Bodies liegt in Body-Koordinaten; Werkzeug dorthin umrechnen
-        body = bodyOf(obj)
-        tool = G.holeTool(obj.Garnitur, toLocal=frame.inverse(), target=body.Name if body else None)
+        tool = G.holeTool(obj.Garnitur, *args)
         if tool is None:
             obj.Shape = base
             return
@@ -64,6 +64,49 @@ class GarniturHole:
 
     def loads(self, state):
         return None
+
+
+def _toolArgs(obj):
+    """(toLocal, target) fuer das Bohrungswerkzeug eines Features, oder None."""
+    if obj.Garnitur is None or G.dataOf(obj.Garnitur) is None:
+        return None
+    frame = G.frameByPath(obj.Document, list(obj.BodyPath))
+    if frame is None:
+        return None
+    body = bodyOf(obj)
+    return frame.inverse(), (body.Name if body else None)
+
+
+def _mirrorKey(mirror):
+    keys = []
+    for part, path in zip(mirror.HoleSources, mirror.HolePaths):
+        if part is None or G.dataOf(part) is None or not path:
+            continue
+        frame = G.frameByPath(mirror.Document, path.split("/"))
+        if frame is None:
+            continue
+        keys.append(part.Name + ":" + G.holeKey(part, frame.inverse(), mirror.Name))
+    return "|".join(keys)
+
+
+def staleHoles(doc):
+    """Bohrungs-Features und Spiegel, deren Bohrungen nicht mehr zur aktuellen Lage
+    der Garnituren passen (z. B. nachdem der Assembly-Solver Teile bewegt hat).
+    Der Solver laeuft am Ende des Recompute, also nach den Bohrungen."""
+    stale = []
+    for o in doc.Objects:
+        try:
+            if isHole(o):
+                args = _toolArgs(o)
+                key = G.holeKey(o.Garnitur, *args) if args else ""
+                if key != o.ToolKey:
+                    stale.append(o)
+            elif isMirror(o) and hasattr(o, "HoleKey"):
+                if _mirrorKey(o) != o.HoleKey:
+                    stale.append(o)
+        except Exception:
+            continue
+    return stale
 
 
 def isHole(obj):
@@ -149,6 +192,8 @@ def _setMirrorEntry(mirror, part, path):
 
 def cutMirror(mirror, shape):
     """Von MirrorShape.execute aufgerufen: Bohrungen der eingetragenen Garnituren abziehen."""
+    if hasattr(mirror, "HoleKey"):
+        mirror.HoleKey = _mirrorKey(mirror)
     tools = []
     for part, path in zip(mirror.HoleSources, mirror.HolePaths):
         if part is None or G.dataOf(part) is None or not path:

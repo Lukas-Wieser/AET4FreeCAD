@@ -129,6 +129,9 @@ class MirrorShape:
         if not hasattr(obj, "HolePaths"):
             obj.addProperty("App::PropertyStringList", "HolePaths", "Bohrungen", "Pfad der Kopie je Garnitur")
             obj.setEditorMode("HolePaths", 2)
+        if not hasattr(obj, "HoleKey"):
+            obj.addProperty("App::PropertyString", "HoleKey", "Bohrungen", "Lage der zuletzt geschnittenen Bohrungen")
+            obj.setEditorMode("HoleKey", 2)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
@@ -147,6 +150,8 @@ class MirrorShape:
         if normal.Length < 1e-12:
             normal = App.Vector(1, 0, 0)
         result = shape.mirror(App.Vector(obj.Base), normal)
+        if hasattr(obj, "HoleKey") and not getattr(obj, "HoleSources", None):
+            obj.HoleKey = ""
         if getattr(obj, "HoleSources", None):
             try:
                 import FstHole
@@ -329,6 +334,8 @@ def syncPattern(pat):
     pat.Copies = copies
     pat.Joints = joints
     pat.Status = "{} Kopie(n)".format(len(copies))
+    if hasattr(pat, "SourceKey"):
+        pat.SourceKey = mirrorKey(pat)
     _notifyCopiesChanged(src)
     # Garnituren auf dem Original mitkopieren und ihre Bohrungen anpassen
     for g in garniturenOn(src):
@@ -412,6 +419,42 @@ def copyMap(pat, copy):
         return App.Placement(o, App.Rotation(mat))
 
     return f
+
+
+def mirrorKey(pat):
+    """Lage des Originals und der Spiegelebene, gerundet (nur Spiegeln, sonst "").
+
+    Eine Spiegelung kann dem Original nicht starr folgen: bewegt es sich (z. B.
+    durch eine geaenderte Bindung), muss neu gespiegelt werden."""
+    if getattr(pat, "PatternType", "") != "Spiegeln" or pat.Source is None:
+        return ""
+
+    def f(v, n=3):
+        return "{:.{}f}".format(round(v, n) or 0.0, n)
+
+    try:
+        ps = UtilsAssembly.getGlobalPlacement(wholeRef(pat.Source))
+    except Exception:
+        return ""
+    q = ps.Rotation.Q
+    if q[3] < 0:  # q und -q sind dieselbe Drehung
+        q = tuple(-c for c in q)
+    vals = [f(c) for c in ps.Base] + [f(c, 6) for c in q]
+    vals += [f(c) for c in pat.PlaneBase] + [f(c, 6) for c in pat.PlaneNormal]
+    return ",".join(vals)
+
+
+def staleMirrors(doc):
+    """Spiegelungen, deren Original sich seit dem letzten Spiegeln bewegt hat."""
+    res = []
+    for o in doc.Objects:
+        try:
+            if isPatternObj(o) and getattr(o, "PatternType", "") == "Spiegeln" and hasattr(o, "SourceKey"):
+                if o.Copies and mirrorKey(o) != o.SourceKey:
+                    res.append(o)
+        except Exception:
+            continue
+    return res
 
 
 def isPatternObj(obj):
@@ -531,6 +574,8 @@ class DofPattern:
         add("App::PropertyLinkListHidden", "Copies", "Muster", "Kopien")
         add("App::PropertyLinkListHidden", "Joints", "Muster", "Bindungen der Kopien")
         add("App::PropertyString", "Status", "Muster", "Zustand")
+        if add("App::PropertyString", "SourceKey", "Muster", "Lage des Originals beim letzten Spiegeln"):
+            obj.setEditorMode("SourceKey", 2)
         obj.setEditorMode("Status", 1)
         obj.setEditorMode("MirrorShape", 1)
 

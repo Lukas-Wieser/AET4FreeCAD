@@ -161,6 +161,8 @@ def sameRef(r1, r2):
 
 def selectRef(assembly, ref):
     """Bezug in der 3D-Ansicht / im Baum auswaehlen."""
+    if not ref or ref[0] is None:  # Bezug fehlt (z. B. Bauteil geloescht)
+        return
     part, subs = ref[0], ref[1]
     sub = "{}.{}".format(part.Name, subs[0] if subs else "")
     try:
@@ -801,44 +803,46 @@ def register():
     Gui.addCommand("DofJoint_ShowDof", CommandShowDof())
 
 
-class _HelperRepairObserver:
-    """Nach jedem Recompute: Hilfsbindungen mit verlorenen Bezuegen neu setzen.
-
-    Tritt z. B. auf, wenn SheetMetal-Teile neu berechnet werden oder eine
-    Bohrung dazukommt: FreeCAD findet die alten Elementnamen nicht mehr.
-    """
-
-    def __init__(self):
-        self.busy = False
-
-    def slotRecomputedDocument(self, doc):
-        if self.busy:
-            return
-        if any(hasattr(o, "Helpers") and DofCore.helpersBroken(o) for o in doc.Objects):
-            QtCore.QTimer.singleShot(0, lambda: self._repair(doc))
-
-    def _repair(self, doc):
-        if self.busy:
-            return
-        self.busy = True
-        try:
-            if DofCore.repairHelpers(doc):
-                App.Console.PrintMessage("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n")
-                doc.recompute()
-        except Exception as e:
-            App.Console.PrintWarning("DOF-Bindungen: {}\n".format(e))
-        finally:
-            self.busy = False
+def _repairCheck(doc):
+    return any(hasattr(o, "Helpers") and DofCore.helpersBroken(o) for o in doc.Objects)
 
 
-_repairObserver = None
+def _repairRun(doc):
+    """Hilfsbindungen mit verlorenen Bezuegen neu setzen (z. B. nach dem Neuberechnen
+    von SheetMetal-Teilen oder wenn eine Bohrung dazukommt)."""
+    if DofCore.repairHelpers(doc):
+        App.Console.PrintMessage("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n")
+        return True
+    return False
+
+
+def _mirrorCheck(doc):
+    import DofPattern
+
+    return bool(DofPattern.staleMirrors(doc))
+
+
+def _mirrorRun(doc):
+    """Spiegelungen, deren Original sich bewegt hat, neu spiegeln. Die feste Bindung
+    allein wuerde die Kopie nur verschieben, nicht spiegeln."""
+    import DofPattern
+
+    pats = DofPattern.staleMirrors(doc)
+    for p in pats:
+        DofPattern.syncPattern(p)
+    return bool(pats)
+
+
+def registerFollowUps():
+    import AetRecompute
+
+    AetRecompute.register(AetRecompute.Task("DOF-Hilfsbindungen", _repairCheck, _repairRun))
+    AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
+    AetRecompute.install()
 
 
 def registerTaskDialog():
-    global _repairObserver
-    if _repairObserver is None:
-        _repairObserver = _HelperRepairObserver()
-        App.addDocumentObserver(_repairObserver)
+    registerFollowUps()
     Gui.getMainWindow().workbenchActivated.connect(_onWorkbenchActivated)
     try:
         # Beim Start ist meist noch kein Arbeitsbereich aktiv.

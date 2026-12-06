@@ -16,7 +16,15 @@ except Exception as _e:
 # eines Dokuments nur Module aus dem Mod-Ordner nachladen; liegt das Add-on per
 # Verknuepfung (Junction/Symlink) woanders, wird der Import sonst blockiert
 # ("blocked import of module ... during document restore").
-for _m in ("DofCore", "DofPattern", "FstGarnitur", "FstHole"):
+# DofCore/DofPattern importieren Assembly-Module (JointObject, UtilsAssembly), die
+# beim Import pruefen, ob die GUI laeuft. Mit GUI deshalb erst in InitGui.py laden,
+# sonst fehlt diesen Modulen dauerhaft "Gui".
+import FreeCAD as _App
+
+_mods = ["FstGarnitur", "FstHole"]
+if _App.ConfigGet("RunMode") != "Gui":
+    _mods = ["DofCore", "DofPattern"] + _mods
+for _m in _mods:
     try:
         __import__(_m)
     except Exception as _e:

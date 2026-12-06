@@ -23,11 +23,19 @@ for _what, _fn in (
 
 # View-Provider-Module vorab laden (siehe Init.py: sonst blockiert FreeCAD den
 # Import beim Oeffnen eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
-for _m in ("DofGui", "DofPatternGui", "FstGarniturGui"):
+for _m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
     try:
         __import__(_m)
     except Exception as _e:
         FreeCAD.Console.PrintWarning("AET4FreeCAD: {} nicht geladen: {}\n".format(_m, _e))
+
+# Garnitur-Reste aufraeumen (nach Loeschen und beim Oeffnen), unabhaengig von Fasteners.
+try:
+    import FstGarniturGui
+
+    FstGarniturGui.registerCleanup()
+except Exception as _e:
+    FreeCAD.Console.PrintWarning("AET4FreeCAD (Garnitur aufräumen): {}\n".format(_e))
 
 # Rubrik "Cost" im Dialog Masseeigenschaften (Std_MassProperties), in allen Arbeitsbereichen.
 try:

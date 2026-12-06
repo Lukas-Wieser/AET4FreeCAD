@@ -349,6 +349,18 @@ def testRefsMirror():
     doc.recompute()
     check("Löschen: Spiegel ohne Bohrung", near(mirror.Shape.Volume, vol_m, 0.01) and not mirror.HoleSources)
     check("Löschen: Blech sichtbar", bot.Tip.Visibility and near(bot.Shape.Volume, vol_b, 0.01))
+
+    # Original bewegt sich (z. B. geaenderte Bindung): Spiegelung erkennt das und folgt gespiegelt
+    check("Spiegelung aktuell", not DofPattern.staleMirrors(doc))
+    winkel.Placement.Base.x += 10
+    doc.recompute()
+    check("Original bewegt: Spiegelung veraltet", DofPattern.staleMirrors(doc) == [pat])
+    for p in DofPattern.staleMirrors(doc):
+        DofPattern.syncPattern(p)
+    doc.recompute()
+    wb, cb = winkel.Shape.BoundBox, Part.getShape(copy).BoundBox
+    check("Spiegelung folgt gespiegelt", near(cb.XMin, -140 - wb.XMax, 0.01) and near(cb.XMax, -140 - wb.XMin, 0.01)
+          and not DofPattern.staleMirrors(doc), "Kopie x={:.1f}..{:.1f}, Original x={:.1f}..{:.1f}".format(cb.XMin, cb.XMax, wb.XMin, wb.XMax))
     App.closeDocument(doc.Name)
 
 
@@ -450,6 +462,44 @@ def testFollowers():
     doc.recompute()
     check("Mitkopieren wieder an", len(G.followersOf(part)) == 3 and near(vb - bot.Shape.Volume, 4 * hv * 15, 2.0))
 
+    # Teil bewegt sich (wie durch den Solver nach den Bohrungen): nachbohren
+    import DofCore
+    import FstHole
+
+    axis = G.garniturFrame(G.dataOf(part)).Base
+    probe = App.Vector(axis.x, axis.y, -7.5)  # Mitte des unteren Blechs
+    check("Bohrungen aktuell", not FstHole.staleHoles(doc), str([o.Name for o in FstHole.staleHoles(doc)]))
+    bot.Placement.Base.y += 20
+    doc.recompute()
+    stale = FstHole.staleHoles(doc)
+    check("Bewegtes Teil: Bohrung erkannt als veraltet", any(FstHole.bodyOf(o) == bot for o in stale if FstHole.isHole(o)),
+          str([o.Name for o in stale]))
+    for o in stale:
+        o.touch()
+    doc.recompute()
+    check("Nachgebohrt: Bohrung wieder an der Schraube", not bot.Shape.isInside(probe, 0.01, True)
+          and not FstHole.staleHoles(doc))
+    bot.Placement.Base.y -= 20
+    for o in FstHole.staleHoles(doc):
+        o.touch()
+    doc.recompute()
+
+    # Spiegelung wie im Baum loeschen (Kopie, Spiegelform, Muster; Folge-Garnitur bleibt
+    # zunaechst stehen), dann aufraeumen: deren Bohrung im unteren Blech muss weg
+    for j in list(mir.Joints):
+        if j is not None:
+            DofCore.deleteDofJoint(j)
+    for c in list(mir.Copies):
+        doc.removeObject(c.Name)
+    if mir.MirrorShape is not None:
+        doc.removeObject(mir.MirrorShape.Name)
+    doc.removeObject(mir.Name)
+    G.cleanupOrphans(doc)
+    doc.recompute()
+    check("Spiegelung gelöscht: ihre Folge-Garnitur weg", len(G.followersOf(part)) == 2, str(len(G.followersOf(part))))
+    check("Spiegelung gelöscht: Unterteil 3 Bohrungen", near(vb - bot.Shape.Volume, 3 * hv * 15, 2.0),
+          "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+
     # nur das Bauteil der Garnitur loeschen (wie im Baum), dann aufraeumen
     doc.removeObject(part.Name)
     n = G.cleanupOrphans(doc)
@@ -458,6 +508,28 @@ def testFollowers():
     check("Löschen: Bohrungen im Unterteil weg", near(bot.Shape.Volume, vb, 0.01) and bot.Tip.Visibility,
           "ΔV={:.1f}".format(vb - bot.Shape.Volume))
     check("Löschen: Lasche ohne Bohrung", near(lasche.Shape.Volume, vl, 0.01))
+    App.closeDocument(doc.Name)
+
+
+def testDiameterChange():
+    """M12 -> M10 -> M12 mit nur einem Blech: die vorhandene groessere Bohrung darf
+    die Messung nicht stoeren (sonst 'kein Material', Scheiben im Blech)."""
+    import math
+    doc = App.newDocument("Durchmesser")
+    top = plateBody(doc, "Blech", 0, 10)
+    doc.recompute()
+    v0 = top.Shape.Volume
+    part = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+    data = G.dataOf(part)
+    for d, hole in (("M10", 11.0), ("M12", 13.5)):
+        data.Diameter = d
+        G.rebuild(part)
+        roles = itemsByRole(data)
+        wz = gz(roles["nut"][0])
+        check("{}: Klemmlänge 10".format(d), near(data.ClampLength.Value, 10), data.Status)
+        check("{}: Scheibe unter dem Blech".format(d), near(wz[1], 0.0), "z={:.2f}..{:.2f}".format(*wz))
+        dv = v0 - top.Shape.Volume
+        check("{}: Bohrung Ø{}".format(d, hole), near(dv, math.pi * (hole / 2) ** 2 * 10, 1.0), "ΔV={:.1f}".format(dv))
     App.closeDocument(doc.Name)
 
 
@@ -487,7 +559,7 @@ def testSnap():
 
 
 def run():
-    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers):
+    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testDiameterChange):
         try:
             t()
         except Exception:

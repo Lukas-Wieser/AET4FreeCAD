@@ -29,8 +29,9 @@ DATA_TYPE = "GarniturData"
 
 DEFAULT_SCREW = "ISO4017"
 DEFAULT_DIAMETER = "M12"
-DEFAULT_HEAD_SIDE = ["ISO7089"]
-DEFAULT_NUT_SIDE = ["ISO7089", "ISO4032"]
+DEFAULT_WASHER = "ISO7089"  # Standard-Scheibe (auch Vorauswahl im Dialog)
+DEFAULT_HEAD_SIDE = [DEFAULT_WASHER]
+DEFAULT_NUT_SIDE = [DEFAULT_WASHER, "ISO4032"]
 CLEARANCES = ["fein", "mittel", "grob"]
 
 # Durchgangsloecher nach ISO 273 (fein, mittel, grob) in mm
@@ -636,6 +637,7 @@ class GarniturData:
         add("App::PropertyString", "PatternY", "Lochbild", "Abstaende in y, z. B. '50' (leer = eine Reihe)")
         add("App::PropertyBool", "PatternCentered", "Lochbild", "Lochbild mittig zum Bezugspunkt")
         add("App::PropertyFloatList", "BoltClamps", "Intern", "Klemmlaenge je Schraube", 2)
+        add("App::PropertyFloat", "CutDiameter", "Intern", "Groesster gebohrter Durchmesser", 2)
         for p in ("PatternX", "PatternY"):
             if obj.getEditorMode(p):
                 obj.setEditorMode(p, 0)  # aeltere Dateien: Lochbild war ausgeblendet
@@ -886,6 +888,9 @@ def rebuild(part, refresh=False, measure=True):
     _setPartPlacement(part, frame)
 
     diam = data.Diameter
+    # vorhandene (noch nicht angepasste) Bohrungen: die Pruefstrahlen muessen
+    # ausserhalb davon laufen, auch wenn die neue Bohrung kleiner wird (M12 -> M10)
+    cutD = max(float(getattr(data, "CutDiameter", 0.0) or 0.0), data.HoleDiameter.Value, maxHoleDiameter(data))
     holeD = holeDiameter(diam, data.HoleClearance)
     data.HoleDiameter = holeD
 
@@ -902,7 +907,7 @@ def rebuild(part, refresh=False, measure=True):
         clamps = [data.ClampLength.Value] * nb
     if measure:
         asm = assemblyFor(doc, data.FaceRoot, data.FaceSub)
-        probe = max(holeD, maxHoleDiameter(data)) / 2 + 0.3
+        probe = max(holeD, maxHoleDiameter(data), cutD) / 2 + 0.3
         dist = data.CheckingDistance.Value
         found = {}
         for obj, iframe in instanceList(part):
@@ -991,6 +996,7 @@ def rebuild(part, refresh=False, measure=True):
     import FstHole
 
     FstHole.sync(part, hits if measure else None, msgs)
+    data.CutDiameter = maxHoleDiameter(data)
 
     # in der Baugruppe am Bauteil halten
     _syncHoldJoint(part, data)
@@ -1114,23 +1120,23 @@ def instances(part):
     return [f for _, f in instanceList(part)]
 
 
-def holeTool(part, toLocal=None, target=None):
-    """Bohrungszylinder aller Exemplare und Schrauben (global oder mit toLocal umgerechnet).
+def _holeAxes(part, toLocal=None, target=None):
+    """Bohrungsachsen aller Exemplare und Schrauben: (Radius, [(Lage, x, y, Klemmlaenge)]).
 
     target: Name des gebohrten Teils (Lochspiel; Folge-Garnituren bohren ihre
     eigene Kopie nicht noch einmal). Gleiche Bohrungen kommen nur einmal vor.
     """
     data = dataOf(part)
     if data is None:
-        return None
+        return 0.0, []
     r = holeDiameterFor(data, target) / 2
     positions = boltPositions(data)
     clamps = list(getattr(data, "BoltClamps", []) or [])
     if len(clamps) != len(positions):
         clamps = [data.ClampLength.Value] * len(positions)
     if r < EPS:
-        return None
-    solids = []
+        return r, []
+    axes = []
     seen = []
     for obj, inst in instanceList(part):
         if target is not None and followerHostTarget(obj) == target:
@@ -1144,12 +1150,37 @@ def holeTool(part, toLocal=None, target=None):
             if any((axis0 - a).Length < 1e-3 and abs(abs(axisd.dot(d)) - 1) < 1e-6 for a, d in seen):
                 continue  # doppelte Bohrung
             seen.append((axis0, axisd))
-            cyl = Part.makeCylinder(r, clamp + 0.2, App.Vector(x, y, -clamp - 0.1))
-            cyl.Placement = plc * cyl.Placement
-            solids.append(cyl)
+            axes.append((plc, x, y, clamp))
+    return r, axes
+
+
+def holeTool(part, toLocal=None, target=None):
+    """Bohrungszylinder aller Exemplare und Schrauben (global oder mit toLocal umgerechnet)."""
+    r, axes = _holeAxes(part, toLocal, target)
+    solids = []
+    for plc, x, y, clamp in axes:
+        cyl = Part.makeCylinder(r, clamp + 0.2, App.Vector(x, y, -clamp - 0.1))
+        cyl.Placement = plc * cyl.Placement
+        solids.append(cyl)
     if not solids:
         return None
     return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
+
+
+def holeKey(part, toLocal=None, target=None):
+    """Kurzbeschreibung der Bohrungen (Lage, Richtung, Radius, Tiefe), gerundet.
+
+    Aendert sie sich, muss neu gebohrt werden (z. B. wenn der Solver Teile bewegt)."""
+    def f(v, n=3):
+        return "{:.{}f}".format(round(v, n) or 0.0, n)  # ohne "-0.000"
+
+    r, axes = _holeAxes(part, toLocal, target)
+    parts = ["r" + f(r, 4)]
+    for plc, x, y, clamp in axes:
+        p = plc.multVec(App.Vector(x, y, 0))
+        d = plc.Rotation.multVec(App.Vector(0, 0, 1))
+        parts.append(",".join([f(p.x), f(p.y), f(p.z), f(d.x, 5), f(d.y, 5), f(d.z, 5), f(clamp)]))
+    return ";".join(parts)
 
 
 def followersOf(part):
@@ -1202,6 +1233,19 @@ def remove(part):
     doc.removeObject(part.Name)
 
 
+def _orphanGarniturJoint(o):
+    """DOF-Bindung einer geloeschten Garnitur ohne Markierung (aeltere Dateien):
+    Bezeichnung "Garnitur … → …" und ein Bezug fehlt."""
+    try:
+        if not (hasattr(o, "Helpers") and hasattr(o, "Reference2") and hasattr(o, "Reference1")):
+            return False
+        if not o.Label.startswith("Garnitur") or "→" not in o.Label:
+            return False
+        return any(not r or r[0] is None for r in (o.Reference1, o.Reference2))
+    except ReferenceError:
+        return False
+
+
 def cleanupOrphans(doc):
     """Reste geloeschter Garnituren entfernen (Bohrungen, Spiegel-Eintraege,
     Bindungen, Folge-Garnituren, Teile ohne Garnitur). Nicht im Recompute aufrufen.
@@ -1210,6 +1254,7 @@ def cleanupOrphans(doc):
 
     n = 0
     names = {o.Name for o in doc.Objects}
+    rebuildParts = set()
 
     def alive(o):
         try:
@@ -1243,10 +1288,31 @@ def cleanupOrphans(doc):
         elif isFollower(o) and not alive(getattr(o, "LinkedObject", None)):
             removeFollower(o)
             n += 1
+        elif isFollower(o) and (
+            doc.getObject(getattr(o, FOLLOW_HOST, "") or "-") is None
+            or doc.getObject(getattr(o, FOLLOW_PATTERN, "") or "-") is None
+        ):
+            # Kopie oder Muster geloescht (z. B. Spiegelung im Baum entfernt):
+            # Folge-Garnitur weg, Original neu aufbauen (Bohrungen der Kopie entfernen)
+            rebuildParts.add(o.LinkedObject.Name)
+            removeFollower(o)
+            n += 1
         elif getattr(o, HOLD_MARK, "") and not alive(doc.getObject(getattr(o, HOLD_MARK))):
             import DofCore
 
             DofCore.deleteDofJoint(o)
             n += 1
+        elif _orphanGarniturJoint(o):
+            import DofCore
+
+            DofCore.deleteDofJoint(o)
+            n += 1
         names = {x.Name for x in doc.Objects}
+    for pn in rebuildParts:
+        p = doc.getObject(pn)
+        if p is not None and isGarniturPart(p):
+            try:
+                rebuild(p, measure=True)
+            except Exception as e:
+                App.Console.PrintWarning("Garnitur {}: {}\n".format(p.Label, e))
     return n
