@@ -55,7 +55,7 @@ Wo die Befehle erscheinen:
   - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
   - Nieten als eigene Gruppe *Nieten*
 
-## <img src="icons/DofJoint.svg" width="24"> DOF-Bindung
+## <img src="icons/DofJoint.svg" width="24"> DoF-Bindung
 
 ![DoF-Bindung](docs/images/dof-bindung.png)
 
