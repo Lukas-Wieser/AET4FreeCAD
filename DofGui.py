@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """DOF-Bindung: Oberflaeche (Befehle, Aufgabenpanel, View-Provider)."""
 
+import math
 import os
 
 import FreeCAD as App
@@ -97,6 +98,75 @@ def markerSize(dj):
     return max(8.0, min(60.0, bb.DiagonalLength * 0.04))
 
 
+def _circle(center, normal, radius, color, width=2):
+    n = App.Vector(normal)
+    n = n.normalize() if n.Length > 1e-12 else App.Vector(0, 0, 1)
+    rot = App.Rotation(App.Vector(0, 0, 1), n)
+    pts = []
+    for k in range(41):
+        a = 2 * math.pi * k / 40
+        pts.append(center + rot.multVec(App.Vector(radius * math.cos(a), radius * math.sin(a), 0)))
+    sep = coin.SoSeparator()
+    ds = coin.SoDrawStyle()
+    ds.lineWidth = width
+    col = coin.SoBaseColor()
+    col.rgb.setValue(*color)
+    co = coin.SoCoordinate3()
+    co.point.setValues(0, len(pts), [(p.x, p.y, p.z) for p in pts])
+    ls = coin.SoLineSet()
+    ls.numVertices.setValue(len(pts))
+    for node in (ds, col, co, ls):
+        sep.addChild(node)
+    return sep
+
+
+def garniturNode(dj):
+    """Haltebindung einer Garnitur: je Schraube die Achse durch das Klemmpaket
+    und Ringe an Ober- und Unterseite (im Vordergrund). None, wenn keine Garnitur."""
+    try:
+        import FstGarnitur as G
+    except ImportError:
+        return None
+    part = dj.Document.getObject(getattr(dj, G.HOLD_MARK, "") or "-")
+    data = G.dataOf(part) if part is not None else None
+    if data is None:
+        return None
+    frame = G.garniturFrame(data)
+    asm = DofCore.getAssembly(dj)
+    if asm is not None:
+        frame = asm.getGlobalPlacement().inverse() * frame
+    positions = G.boltPositions(data)
+    clamps = list(getattr(data, "BoltClamps", []) or [])
+    if len(clamps) != len(positions):
+        clamps = [data.ClampLength.Value] * len(positions)
+    r = max(1.0, data.HoleDiameter.Value / 2)
+    z = frame.Rotation.multVec(App.Vector(0, 0, 1))
+    top = coin.SoAnnotation()  # vor den Bauteilen, sonst im Blech verdeckt
+    for (x, y), clamp in zip(positions, clamps):
+        o = frame.multVec(App.Vector(x, y, 0))
+        ext = max(clamp, 4 * r) * 0.35
+        top.addChild(_solidAxis(o + z * ext, o - z * (clamp + ext)))
+        top.addChild(_circle(o, z, r * 1.6, DofGlyphs.ORANGE))
+        if clamp > 1e-6:
+            top.addChild(_circle(o - z * clamp, z, r * 1.6, DofGlyphs.ORANGE))
+    return top
+
+
+def _solidAxis(p1, p2):
+    sep = coin.SoSeparator()
+    ds = coin.SoDrawStyle()
+    ds.lineWidth = 3
+    col = coin.SoBaseColor()
+    col.rgb.setValue(*DofGlyphs.ORANGE)
+    co = coin.SoCoordinate3()
+    co.point.setValues(0, 2, [(p1.x, p1.y, p1.z), (p2.x, p2.y, p2.z)])
+    ls = coin.SoLineSet()
+    ls.numVertices.setValue(2)
+    for node in (ds, col, co, ls):
+        sep.addChild(node)
+    return sep
+
+
 class ViewProviderDofJoint:
     """Sichtbar: die beiden Koordinatensysteme der Bindung (wie FreeCAD-Bindungen).
     Standardmaessig ausgeblendet."""
@@ -124,6 +194,10 @@ class ViewProviderDofJoint:
             if hasattr(vo, "ShowInTree") and not vo.ShowInTree:
                 return
             if DofCore.refLost(obj.Reference1) or DofCore.refLost(obj.Reference2):
+                return
+            g = garniturNode(obj)
+            if g is not None:  # Haltebindung einer Garnitur: Schraubenachsen
+                root.addChild(g)
                 return
             f1, f2 = DofCore.frames(obj)
             asm = DofCore.getAssembly(obj)
