@@ -4,8 +4,6 @@
 Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
 die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
 
-(Früherer Name: *FreeCAD-Assembly-Tools*.)
-
 | | Werkzeug | Funktion |
 |---|---|---|
 | <img src="icons/DofJoint.svg" width="32"> | **DOF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
