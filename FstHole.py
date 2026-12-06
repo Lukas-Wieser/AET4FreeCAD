@@ -49,16 +49,15 @@ class GarniturHole:
             obj.Shape = base
             return
         # Geometrie des Bodies liegt in Body-Koordinaten; Werkzeug dorthin umrechnen
-        tool = G.holeTool(obj.Garnitur, toLocal=frame.inverse())
+        body = bodyOf(obj)
+        tool = G.holeTool(obj.Garnitur, toLocal=frame.inverse(), target=body.Name if body else None)
         if tool is None:
             obj.Shape = base
             return
-        plc = base.Placement
-        tool = tool.transformGeometry(plc.inverse().toMatrix()) if not plc.isIdentity() else tool
-        base.Placement = App.Placement()
-        res = base.cut(tool)
-        res.Placement = plc
-        obj.Shape = res
+        # Die Basisform direkt schneiden (ihre Lage ist Teil der Geometrie).
+        # Die Lage vorher auf Null zu setzen, zerstoert die Elementnamen;
+        # dann verlieren Bindungen auf dieses Teil ihre Bezuege.
+        obj.Shape = base.cut(tool)
 
     def dumps(self):
         return None
@@ -94,12 +93,21 @@ def _newHole(body, part, path):
 def removeFeature(f):
     doc = f.Document
     body = bodyOf(f)
+    wasTip = body is not None and body.Tip == f
     if body is not None:
         try:
             body.removeObject(f)
         except Exception:
             pass
     doc.removeObject(f.Name)
+    # PartDesign blendet beim Anhaengen das bisherige Spitzen-Feature aus.
+    # Beim Entfernen ueber die API wird es nicht wieder eingeblendet, dann
+    # zeigt der Body (und jeder Link darauf) nichts mehr an.
+    if wasTip and body.Tip is not None:
+        try:
+            body.Tip.Visibility = True
+        except Exception:
+            pass
 
 
 def _features(data):
@@ -107,11 +115,65 @@ def _features(data):
     return [f for f in (doc.getObject(n) for n in data.HoleFeatures) if f is not None and isHole(f)]
 
 
+# -- gespiegelte Teile (DofPattern.MirrorShape) -------------------------------
+
+
+def isMirror(obj):
+    return type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape" and hasattr(obj, "HoleSources")
+
+
+def _mirrors(data):
+    doc = data.Document
+    return [m for m in (doc.getObject(n) for n in getattr(data, "HoleMirrors", [])) if m is not None and isMirror(m)]
+
+
+def _setMirrorEntry(mirror, part, path):
+    srcs = list(mirror.HoleSources)
+    paths = list(mirror.HolePaths)
+    paths += [""] * (len(srcs) - len(paths))
+    entry = "/".join(path) if path is not None else None
+    if part in srcs:
+        i = srcs.index(part)
+        if entry is None:
+            del srcs[i]
+            del paths[i]
+        else:
+            paths[i] = entry
+    elif entry is not None:
+        srcs.append(part)
+        paths.append(entry)
+    mirror.HoleSources = srcs
+    mirror.HolePaths = paths[: len(srcs)]
+    mirror.touch()
+
+
+def cutMirror(mirror, shape):
+    """Von MirrorShape.execute aufgerufen: Bohrungen der eingetragenen Garnituren abziehen."""
+    tools = []
+    for part, path in zip(mirror.HoleSources, mirror.HolePaths):
+        if part is None or G.dataOf(part) is None or not path:
+            continue
+        frame = G.frameByPath(mirror.Document, path.split("/"))
+        if frame is None:
+            continue
+        t = G.holeTool(part, toLocal=frame.inverse(), target=mirror.Name)
+        if t is not None:
+            tools.append(t)
+    if not tools:
+        return shape
+    tool = tools[0] if len(tools) == 1 else Part.makeCompound(tools)
+    return shape.cut(tool)
+
+
 def removeAll(part):
     data = G.dataOf(part)
     for f in _features(data):
         removeFeature(f)
     data.HoleFeatures = []
+    for m in _mirrors(data):
+        _setMirrorEntry(m, part, None)
+    if hasattr(data, "HoleMirrors"):
+        data.HoleMirrors = []
     if data.HoleTool is not None:
         name = data.HoleTool.Name
         data.HoleTool = None
@@ -132,17 +194,29 @@ def sync(part, hits, msgs):
     if hits is None:
         for f in feats:
             f.touch()
+        for m in _mirrors(data):
+            m.touch()
         if data.HoleTool is not None:
             _updateTool(part, data)
         return
 
     wanted = {}
+    mirrors = {}
     others = []
     for path, obj, tgt, frame in hits:
         if tgt.TypeId == "PartDesign::Body" and tgt.Document == doc:
             wanted[tgt.Name] = path
+        elif isMirror(tgt) and tgt.Document == doc:
+            mirrors[tgt.Name] = path
         else:
             others.append(obj.Label)
+
+    for m in _mirrors(data):
+        if m.Name not in mirrors:
+            _setMirrorEntry(m, part, None)
+    for name, path in mirrors.items():
+        _setMirrorEntry(doc.getObject(name), part, path)
+    data.HoleMirrors = sorted(mirrors)
 
     keep = []
     for f in feats:
@@ -187,5 +261,5 @@ def _updateTool(part, data):
 def touchForSource(src):
     """Nach Aenderung einer Anordnung: Bohrungen der Garnitur src neu berechnen."""
     for o in getattr(src, "InList", []):
-        if isHole(o):
+        if isHole(o) or isMirror(o):
             o.touch()

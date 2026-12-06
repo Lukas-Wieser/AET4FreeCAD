@@ -801,7 +801,44 @@ def register():
     Gui.addCommand("DofJoint_ShowDof", CommandShowDof())
 
 
+class _HelperRepairObserver:
+    """Nach jedem Recompute: Hilfsbindungen mit verlorenen Bezuegen neu setzen.
+
+    Tritt z. B. auf, wenn SheetMetal-Teile neu berechnet werden oder eine
+    Bohrung dazukommt: FreeCAD findet die alten Elementnamen nicht mehr.
+    """
+
+    def __init__(self):
+        self.busy = False
+
+    def slotRecomputedDocument(self, doc):
+        if self.busy:
+            return
+        if any(hasattr(o, "Helpers") and DofCore.helpersBroken(o) for o in doc.Objects):
+            QtCore.QTimer.singleShot(0, lambda: self._repair(doc))
+
+    def _repair(self, doc):
+        if self.busy:
+            return
+        self.busy = True
+        try:
+            if DofCore.repairHelpers(doc):
+                App.Console.PrintMessage("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n")
+                doc.recompute()
+        except Exception as e:
+            App.Console.PrintWarning("DOF-Bindungen: {}\n".format(e))
+        finally:
+            self.busy = False
+
+
+_repairObserver = None
+
+
 def registerTaskDialog():
+    global _repairObserver
+    if _repairObserver is None:
+        _repairObserver = _HelperRepairObserver()
+        App.addDocumentObserver(_repairObserver)
     Gui.getMainWindow().workbenchActivated.connect(_onWorkbenchActivated)
     try:
         # Beim Start ist meist noch kein Arbeitsbereich aktiv.

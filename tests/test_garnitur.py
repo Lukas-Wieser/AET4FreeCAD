@@ -252,8 +252,242 @@ def testAssembly():
     App.closeDocument(doc.Name)
 
 
+class _RefHolder:
+    def __init__(self, obj):
+        obj.Proxy = self
+        obj.addProperty("App::PropertyXLinkSub", "Ref")
+
+    def execute(self, obj):
+        pass
+
+
+def _broken(value):
+    return bool(value) and any(s.startswith("?") for s in value[1])
+
+
+def testRefsMirror():
+    """Bezuege bleiben nach dem Bohren gueltig; Spiegel-Teile; Lochspiel je Teil; Loeschen."""
+    import math
+
+    import JointObject
+    import DofCore
+    import DofPattern
+
+    doc = App.newDocument("GarniturRefs")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    # Winkel: Feature mit eigener Lage (wie SheetMetal-Grundform): x -60..0, y 0..100
+    winkel = doc.addObject("PartDesign::Body", "Winkel")
+    asm.addObject(winkel)
+    box = winkel.newObject("PartDesign::AdditiveBox", "WinkelBox")
+    box.Length, box.Width, box.Height = 100, 60, 10
+    box.Placement = App.Placement(App.Vector(), App.Rotation(App.Vector(0, 0, 1), 90))
+    bot = plateBody(doc, "Unten", -15, 15, size=(200, 60), parent=asm)
+    bot.Placement.Base.x = -160
+    for b in (winkel, bot):
+        g = jg.newObject("App::FeaturePython", "GroundedJoint")
+        JointObject.GroundedJoint(g, b)
+    doc.recompute()
+    side = [("Face%d" % i) for i, f in enumerate(winkel.Shape.Faces, 1)
+            if f.Surface.TypeId == "Part::GeomPlane" and near(f.CenterOfMass.y, 100)][0]
+    ref = doc.addObject("App::FeaturePython", "Bezug")
+    _RefHolder(ref)
+    ref.Ref = (winkel, [side])
+    dj = DofCore.createDofJoint(asm, [winkel, ["", ""]], [bot, ["", ""]])
+    DofCore.captureCurrent(dj)
+    DofCore.syncHelpers(dj)
+    doc.recompute()
+    vol_w = winkel.Shape.Volume
+
+    face = topFaceName(winkel.Shape, 10)
+    part = G.create(doc, asm.Name, winkel.Name + "." + face)
+    data = G.dataOf(part)
+    doc.recompute()
+    hole_vol = math.pi * (data.HoleDiameter.Value / 2) ** 2
+    check("Gedrehtes Feature: Bohrung geschnitten", near(vol_w - winkel.Shape.Volume, hole_vol * 10, 1.0),
+          "ΔV={:.1f}".format(vol_w - winkel.Shape.Volume))
+    check("Bezug auf Seitenfläche bleibt gültig", not _broken(ref.Ref), str(ref.Ref[1]))
+    helpers_ok = not any(_broken(h.Reference1) or _broken(h.Reference2) for h in dj.Helpers)
+    check("DOF-Hilfsbindungen gültig", helpers_ok)
+    G.remove(part)
+    doc.recompute()
+    check("Löschen: Body wieder sichtbar", winkel.Tip.Visibility and near(winkel.Shape.Volume, vol_w, 0.01),
+          "{} {}".format(winkel.Tip.Name, winkel.Tip.Visibility))
+
+    # Spiegelung des Winkels an x = -70 -> x -140..-80, ueber dem unteren Blech
+    pat = DofPattern.createPattern(asm, winkel, "Spiegeln")
+    pat.PlaneBase = App.Vector(-70, 0, 0)
+    pat.PlaneNormal = App.Vector(1, 0, 0)
+    DofPattern.syncPattern(pat)
+    doc.recompute()
+    copy = [c for c in pat.Copies if c is not None][0]
+    mirror = pat.MirrorShape
+    vol_m, vol_b = mirror.Shape.Volume, bot.Shape.Volume
+    face = topFaceName(Part.getShape(copy), 10)
+    part = G.create(doc, asm.Name, copy.Name + "." + face)
+    data = G.dataOf(part)
+    doc.recompute()
+    check("Spiegel: zwei Teile geklemmt", sorted(data.ClampedTargets) == sorted([mirror.Name, bot.Name]),
+          str(list(data.ClampedTargets)))
+    check("Spiegel: Bohrung im gespiegelten Teil", near(vol_m - mirror.Shape.Volume, hole_vol * 10, 1.0),
+          "ΔV={:.1f}".format(vol_m - mirror.Shape.Volume))
+    check("Spiegel: kein Bohrungskörper nötig", data.HoleTool is None)
+
+    G.setHoleOverride(data, mirror.Name, "2")
+    G.setHoleOverride(data, bot.Name, "grob")
+    G.rebuild(part, measure=False)
+    check("Lochspiel je Teil: Ø", near(G.holeDiameterFor(data, mirror.Name), 14) and near(G.holeDiameterFor(data, bot.Name), 14.5),
+          "{} / {}".format(G.holeDiameterFor(data, mirror.Name), G.holeDiameterFor(data, bot.Name)))
+    check("Lochspiel je Teil: Spiegel Ø 14", near(vol_m - mirror.Shape.Volume, math.pi * 49 * 10, 1.0),
+          "ΔV={:.1f}".format(vol_m - mirror.Shape.Volume))
+    check("Lochspiel je Teil: Blech Ø 14,5", near(vol_b - bot.Shape.Volume, math.pi * 7.25 ** 2 * 15, 1.0),
+          "ΔV={:.1f}".format(vol_b - bot.Shape.Volume))
+    G.setHoleOverride(data, bot.Name, "")
+    check("Lochspiel zurück auf Standard", G.holeDiameterFor(data, bot.Name) == data.HoleDiameter.Value)
+
+    G.remove(part)
+    doc.recompute()
+    check("Löschen: Spiegel ohne Bohrung", near(mirror.Shape.Volume, vol_m, 0.01) and not mirror.HoleSources)
+    check("Löschen: Blech sichtbar", bot.Tip.Visibility and near(bot.Shape.Volume, vol_b, 0.01))
+    App.closeDocument(doc.Name)
+
+
+def testBoltGroup():
+    import math
+
+    check("Abstände '2*40 30'", G.parseSpacing("2*40 30") == [40.0, 40.0, 30.0])
+    check("Abstände mit Komma", G.parseSpacing("12,5; x 3*1") == [12.5, 1.0, 1.0, 1.0])
+    doc = App.newDocument("Lochbild")
+    top = plateBody(doc, "Oben", 0, 10)
+    bot = plateBody(doc, "Unten", -15, 15)
+    doc.recompute()
+    vt, vb = top.Shape.Volume, bot.Shape.Volume
+    part = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+    data = G.dataOf(part)
+    data.PatternX, data.PatternY = "2*40", "30"
+    data.OffsetX, data.OffsetY = -40, -15
+    G.rebuild(part)
+    pos = G.boltPositions(data)
+    check("Lochbild 3 × 2", len(pos) == 6 and pos[-1] == (80.0, 30.0), str(pos))
+    check("Lochbild: Teile je Schraube", len(data.Items) == 6 * 4, str(len(data.Items)))
+    hv = math.pi * (data.HoleDiameter.Value / 2) ** 2
+    check("Lochbild: 6 Bohrungen oben", near(vt - top.Shape.Volume, 6 * hv * 10, 2.0), "ΔV={:.1f}".format(vt - top.Shape.Volume))
+    check("Lochbild: 6 Bohrungen unten", near(vb - bot.Shape.Volume, 6 * hv * 15, 2.0))
+    screws = [it for r, it in zip(data.ItemRoles, data.Items) if r == "screw"]
+    xs = sorted(round(gz(s)[0], 2) for s in screws)
+    check("Lochbild: alle Schrauben gleich lang", len(set(s.Length for s in screws)) == 1 and xs[0] == xs[-1], str([s.Length for s in screws]))
+    check("Lochbild: Bezeichnung", part.Label.startswith("Garnitur 6× M12x45"), part.Label)
+    data.PatternCentered = True
+    G.rebuild(part, measure=False)
+    pos = G.boltPositions(data)
+    check("Lochbild mittig", pos[0] == (-40.0, -15.0) and pos[-1] == (40.0, 15.0), str(pos))
+    data.PatternX = data.PatternY = ""
+    data.PatternCentered = False
+    data.OffsetX = data.OffsetY = 0
+    G.rebuild(part)
+    check("Zurück auf eine Schraube", len(data.Items) == 4 and near(vt - top.Shape.Volume, hv * 10, 1.0))
+    App.closeDocument(doc.Name)
+
+
+def testFollowers():
+    """Garnitur nachtraeglich auf einem angeordneten/gespiegelten Bauteil."""
+    import math
+
+    import JointObject
+    import DofPattern
+
+    doc = App.newDocument("Folge")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    lasche = plateBody(doc, "Lasche", 0, 10, parent=asm)
+    bot = plateBody(doc, "Unten", -15, 15, size=(700, 60), parent=asm)
+    bot.Placement.Base.x = -250
+    for b in (lasche, bot):
+        g = jg.newObject("App::FeaturePython", "GroundedJoint")
+        JointObject.GroundedJoint(g, b)
+    doc.recompute()
+    # Muster zuerst, Garnitur danach
+    pat = DofPattern.createPattern(asm, lasche, "Rechteck")
+    pat.Count1, pat.Spacing1, pat.Dir1, pat.Count2 = 2, 150, App.Vector(1, 0, 0), 1
+    DofPattern.syncPattern(pat)
+    mir = DofPattern.createPattern(asm, lasche, "Spiegeln")
+    mir.PlaneBase, mir.PlaneNormal = App.Vector(-50, 0, 0), App.Vector(1, 0, 0)
+    DofPattern.syncPattern(mir)
+    doc.recompute()
+    vl, vb = lasche.Shape.Volume, bot.Shape.Volume
+    mshape = mir.MirrorShape
+
+    part = G.create(doc, asm.Name, lasche.Name + "." + topFaceName(lasche.Shape, 10))
+    data = G.dataOf(part)
+    doc.recompute()
+    hv = math.pi * (data.HoleDiameter.Value / 2) ** 2
+    fol = G.followersOf(part)
+    check("Folge-Garnituren: Anordnung + Spiegel", len(fol) == 2, str([f.Label for f in fol]))
+    check("Lasche: nur eine Bohrung (keine doppelte)", near(vl - lasche.Shape.Volume, hv * 10, 1.0),
+          "ΔV={:.1f}".format(vl - lasche.Shape.Volume))
+    check("Spiegel: Bohrung einmal (vom Original)", near(mshape.Shape.Volume, lasche.Shape.Volume, 0.5),
+          "{:.1f} / {:.1f}".format(mshape.Shape.Volume, lasche.Shape.Volume))
+    check("Unterteil: 3 Bohrungen", near(vb - bot.Shape.Volume, 3 * hv * 15, 2.0), "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+    centers = sorted(round(f[1].Base.x, 2) for f in G.instanceList(part))
+    check("Lagen: Original, Kopie +150, Spiegel", centers == [-150.0, 50.0, 200.0], str(centers))
+    fm = [f for f in fol if mir.Name == getattr(f, G.FOLLOW_PATTERN)][0]
+    zf = G.childFrame(G.parentFrameOf(fm), fm).Rotation.multVec(App.Vector(0, 0, 1))
+    check("Gespiegelte Garnitur zeigt nach oben", near(zf.z, 1.0, 1e-6), str(zf))
+
+    pat.Count1 = 3
+    DofPattern.syncPattern(pat)
+    doc.recompute()
+    check("Mehr Kopien: Folge-Garnituren nachgezogen", len(G.followersOf(part)) == 3)
+    check("Unterteil: 4 Bohrungen", near(vb - bot.Shape.Volume, 4 * hv * 15, 2.0), "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+
+    pat.IncludeGarnituren = False
+    DofPattern.syncPattern(pat)
+    doc.recompute()
+    check("Mitkopieren aus: nur noch Spiegel-Garnitur", len(G.followersOf(part)) == 1, str(len(G.followersOf(part))))
+    check("Mitkopieren aus: Unterteil 2 Bohrungen (Original + Spiegel)", near(vb - bot.Shape.Volume, 2 * hv * 15, 2.0), "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+    pat.IncludeGarnituren = True
+    DofPattern.syncPattern(pat)
+    doc.recompute()
+    check("Mitkopieren wieder an", len(G.followersOf(part)) == 3 and near(vb - bot.Shape.Volume, 4 * hv * 15, 2.0))
+
+    # nur das Bauteil der Garnitur loeschen (wie im Baum), dann aufraeumen
+    doc.removeObject(part.Name)
+    n = G.cleanupOrphans(doc)
+    doc.recompute()
+    check("Löschen: aufgeräumt", n > 0 and not [o for o in doc.Objects if G.isFollower(o) or G.isData(o)], str(n))
+    check("Löschen: Bohrungen im Unterteil weg", near(bot.Shape.Volume, vb, 0.01) and bot.Tip.Visibility,
+          "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+    check("Löschen: Lasche ohne Bohrung", near(lasche.Shape.Volume, vl, 0.01))
+    App.closeDocument(doc.Name)
+
+
+def testSnap():
+    check("Raster grob gezoomt", G.snapStep(5.0) == 50.0)
+    check("Raster 5 mm", G.snapStep(0.3) == 5.0, str(G.snapStep(0.3)))
+    check("Raster 0,01 mm", G.snapStep(0.0005) == 0.01)
+    check("Raster 0,25 mm", G.snapStep(0.02) == 0.25, str(G.snapStep(0.02)))
+    check("Runden auf 2,5", G.snapValue(23.9, 2.5) == 25.0 and G.snapValue(-1.2, 2.5) == 0.0)
+    # Beschriftung (reine Bildschirm-Geometrie, ohne GUI pruefbar)
+    try:
+        import FstGarniturGui as GG
+    except Exception:
+        return
+    w, h = GG.textWidth("12,5"), GG.TEXT_SIZE
+    near_ = GG.Placer.labelAnchor((0, 0), (5, 0), w, h)      # kurze Linie: hinter dem Rand
+    far_ = GG.Placer.labelAnchor((0, 0), (2000, 0), w, h)    # lange Linie: hoechstens 90 px weit
+    left = GG.Placer.labelAnchor((0, 0), (-5, 0), w, h)
+    check("Kurze Masslinie: Zahl ausserhalb des Fadenkreuzes", near_[0] >= GG.CROSS_PX, str(near_))
+    check("Lange Masslinie: Zahl nahe am Fadenkreuz", far_[0] + w / 2 <= GG.LABEL_MAX_PX + 1, str(far_))
+    check("Kurze Masslinie links: Text endet vor dem Fadenkreuz", left[0] + w <= -GG.CROSS_PX, str(left))
+    boxes = [(near_[0], near_[1], w, h), (left[0], left[1], w, h)]
+    iw = GG.textWidth("X 0,0  Y 0,0  (Raster 25,0)")
+    a = GG.Placer.infoAnchor((0, 0), iw, h, boxes)
+    free = all(not (a[0] < bx + bw and bx < a[0] + iw and a[1] < by + bh and by < a[1] + h) for bx, by, bw, bh in boxes)
+    check("Info-Zeile ueberlagert keine Masszahl", free, str(a))
+
+
 def run():
-    for t in (testRivets, testPlates, testAssembly):
+    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers):
         try:
             t()
         except Exception:

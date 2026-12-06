@@ -232,6 +232,15 @@ class TaskPattern:
             self.widgets["plane"] = cb
         lay.addWidget(self.paramBox)
 
+        self.chkGarn = QtWidgets.QCheckBox("Garnituren mitkopieren")
+        self.chkGarn.setToolTip(
+            "Garnituren auf dem Original (auch später hinzugefügte) bekommen auf jeder\n"
+            "Kopie eine passende Garnitur. Bohrungen entstehen dabei nur einmal."
+        )
+        self.chkGarn.setChecked(bool(getattr(self.pat, "IncludeGarnituren", True)))
+        self.chkGarn.toggled.connect(self.onIncludeGarn)
+        lay.addWidget(self.chkGarn)
+
         self.lblWait = QtWidgets.QLabel()
         self.lblWait.setWordWrap(True)
         self.lblWait.setStyleSheet("color:#c80")
@@ -299,6 +308,8 @@ class TaskPattern:
 
     def createPattern(self, src):
         self.pat = P.createPattern(self.assembly, src, self.ptype)
+        if hasattr(self.pat, "IncludeGarnituren"):
+            self.pat.IncludeGarnituren = self.chkGarn.isChecked()
         if self.ptype == "Spiegeln":
             self.setMirrorPlane(0)
 
@@ -342,6 +353,12 @@ class TaskPattern:
             self.refreshUi()
             return
         self.setMirrorPlane(idx)
+        self.update()
+
+    def onIncludeGarn(self, on):
+        if self.busy or self.pat is None or not hasattr(self.pat, "IncludeGarnituren"):
+            return
+        self.pat.IncludeGarnituren = bool(on)
         self.update()
 
     def onInt(self, prop, v):

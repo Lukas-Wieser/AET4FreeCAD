@@ -289,7 +289,9 @@ class DofHelperJoint(JointObject.Joint):
         obj.JointType = JointObject.JointTypes
         obj.JointType = roleJointType(role)
         self.createProperties(obj)
-        obj.addProperty("App::PropertyLink", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
+        # global: kein Bereichs-Check ("links are out of scope"), falls Bindung und
+        # Hilfsbindung kurzzeitig in verschiedenen Gruppen liegen (Loeschen, Umhaengen)
+        obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
         obj.addProperty("App::PropertyString", "DofRole", "DOF", "Rolle der Hilfsbindung")
         obj.DofParent = parent
         obj.DofRole = role
@@ -298,6 +300,12 @@ class DofHelperJoint(JointObject.Joint):
 
     def onDocumentRestored(self, obj):
         self.createProperties(obj)
+        if obj.getTypeIdOfProperty("DofParent") == "App::PropertyLink":
+            dj = obj.DofParent  # aeltere Dateien auf globalen Link umstellen
+            obj.removeProperty("DofParent")
+            obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
+            obj.DofParent = dj
+            obj.setEditorMode("DofParent", 1)
 
     def updateJCSPlacements(self, obj):
         dj = getattr(obj, "DofParent", None)
@@ -441,6 +449,37 @@ def isHelper(obj):
 
 def isDofJoint(obj):
     return getattr(obj, "Proxy", None).__class__.__name__ == "DofJoint"
+
+
+def _brokenRef(value):
+    return bool(value) and any(str(s).startswith("?") for s in (value[1] or []))
+
+
+def helpersBroken(dj):
+    for h in getattr(dj, "Helpers", []) or []:
+        if h is not None and (_brokenRef(h.Reference1) or _brokenRef(h.Reference2)):
+            return True
+    return False
+
+
+def repairHelpers(doc):
+    """Hilfsbindungen mit verlorenen Elementbezuegen neu setzen.
+
+    Aendert sich die Form eines Bauteils (Bohrung, SheetMetal neu berechnet),
+    findet FreeCAD die gespeicherten Elementnamen manchmal nicht mehr. Fuer
+    die Hilfsbindungen ist nur wichtig, *dass* sie eine ebene Flaeche und
+    eine Ecke haben; welche, ist egal. Daher werden sie einfach neu gesetzt.
+    Nicht waehrend eines Recompute aufrufen. Ergebnis: Anzahl reparierter Bindungen.
+    """
+    n = 0
+    for o in doc.Objects:
+        if hasattr(o, "Helpers") and hasattr(o, "Reference1") and helpersBroken(o):
+            try:
+                syncHelpers(o)
+                n += 1
+            except Exception as e:
+                App.Console.PrintWarning("DOF-Bindung {}: {}\n".format(o.Label, e))
+    return n
 
 
 def deleteDofJoint(dj):

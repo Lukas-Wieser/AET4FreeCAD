@@ -21,6 +21,14 @@ for _what, _fn in (
     except Exception as _e:
         FreeCAD.Console.PrintError("AET4FreeCAD ({}): {}\n".format(_what, _e))
 
+# View-Provider-Module vorab laden (siehe Init.py: sonst blockiert FreeCAD den
+# Import beim Oeffnen eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
+for _m in ("DofGui", "DofPatternGui", "FstGarniturGui"):
+    try:
+        __import__(_m)
+    except Exception as _e:
+        FreeCAD.Console.PrintWarning("AET4FreeCAD: {} nicht geladen: {}\n".format(_m, _e))
+
 # Rubrik "Cost" im Dialog Masseeigenschaften (Std_MassProperties), in allen Arbeitsbereichen.
 try:
     import MassCost

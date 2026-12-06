@@ -135,6 +135,56 @@ def holeDiameter(diam, clearance="mittel"):
     return n * (1.06, 1.1, 1.2)[idx]
 
 
+# Lochspiel je Teil: Eintraege "Zielname=Wert" in data.HoleOverrides.
+# Wert: "fein" | "mittel" | "grob" (ISO 273) oder eine Zahl = Spiel in mm
+# (Bohrung = Nenndurchmesser + Spiel). Ohne Eintrag gilt HoleClearance.
+
+
+def holeOverrides(data):
+    res = {}
+    for entry in getattr(data, "HoleOverrides", []) or []:
+        if "=" in entry:
+            k, v = entry.split("=", 1)
+            res[k] = v
+    return res
+
+
+def setHoleOverride(data, target, value):
+    """value None oder "" entfernt den Eintrag (Standard)."""
+    ov = holeOverrides(data)
+    if value in (None, ""):
+        ov.pop(target, None)
+    else:
+        ov[target] = str(value)
+    data.HoleOverrides = ["{}={}".format(k, v) for k, v in sorted(ov.items())]
+
+
+def diameterForValue(diam, value, default):
+    if value in CLEARANCES:
+        return holeDiameter(diam, value)
+    try:
+        return nominal(diam) + max(0.0, float(str(value).replace(",", ".")))
+    except (TypeError, ValueError):
+        return default
+
+
+def holeDiameterFor(data, target=None):
+    """Bohrungsdurchmesser fuer ein Teil (Zielname) unter Beachtung der Abweichungen."""
+    default = data.HoleDiameter.Value
+    if target:
+        v = holeOverrides(data).get(target)
+        if v is not None:
+            return diameterForValue(data.Diameter, v, default)
+    return default
+
+
+def maxHoleDiameter(data):
+    ds = [data.HoleDiameter.Value]
+    for v in holeOverrides(data).values():
+        ds.append(diameterForValue(data.Diameter, v, ds[0]))
+    return max(ds)
+
+
 # ---------------------------------------------------------------------------
 # Lagen und Koordinatensysteme
 # ---------------------------------------------------------------------------
@@ -325,6 +375,27 @@ def _ownerSolid(doc, rootName, sub):
         return None
 
 
+def interiorPoint(face):
+    """Punkt auf der Flaeche: der Schwerpunkt, falls er auf ihr liegt (bei
+    L- oder U-foermigen Flaechen liegt er daneben), sonst die Mitte des
+    groessten Dreiecks der Vernetzung."""
+    c = face.CenterOfMass
+    try:
+        u, v = face.Surface.parameter(c)
+        if face.distToShape(Part.Vertex(face.Surface.value(u, v)))[0] < 1e-6:
+            return c
+        pts, tris = face.tessellate(max(0.1, face.BoundBox.DiagonalLength / 200))
+    except Exception:
+        return c
+    best, area = c, -1.0
+    for a, b, t in tris:
+        pa, pb, pc = pts[a], pts[b], pts[t]
+        ar = (pb - pa).cross(pc - pa).Length
+        if ar > area:
+            best, area = (pa + pb + pc) * (1.0 / 3.0), ar
+    return best
+
+
 def faceFrame(doc, rootName, faceSub, pointSub="", dirSub=""):
     """Globales System auf der Flaeche: Ursprung, z nach aussen, x = Richtung."""
     face = subShape(doc, rootName, faceSub)
@@ -340,7 +411,7 @@ def faceFrame(doc, rootName, faceSub, pointSub="", dirSub=""):
         if v is not None and v.Vertexes:
             p = v.Vertexes[0].Point
     if p is None:
-        p = face.CenterOfMass
+        p = interiorPoint(face)
     u, v = face.Surface.parameter(p)
     p = face.Surface.value(u, v)
     n = face.normalAt(u, v)
@@ -369,9 +440,69 @@ def faceFrame(doc, rootName, faceSub, pointSub="", dirSub=""):
     return App.Placement(p, App.Rotation(m)), face
 
 
+# Rasterweiten fuer das Einrasten beim Platzieren (mm), passend zur Zoomstufe
+SNAP_STEPS = (0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 25.0, 50.0)
+SNAP_MIN_PIXELS = 12  # ein Rasterschritt soll mindestens so viele Bildpunkte haben
+
+
+def snapStep(mmPerPixel):
+    """Kleinste Rasterweite, die auf dem Bildschirm noch SNAP_MIN_PIXELS breit ist."""
+    for s in SNAP_STEPS:
+        if s >= mmPerPixel * SNAP_MIN_PIXELS - 1e-12:
+            return s
+    return SNAP_STEPS[-1]
+
+
+def snapValue(v, step):
+    return round(round(v / step) * step, 6)
+
+
+def parseSpacing(text):
+    """Abstandsliste im Tekla-Stil: "70 70", "3*70", "50 2*70 50" (Komma als Dezimalzeichen erlaubt).
+
+    Ergebnis: Liste der Abstaende (mm). Unlesbare Eintraege werden uebergangen.
+    """
+    res = []
+    for tok in (text or "").replace(";", " ").split():
+        tok = tok.replace(",", ".")
+        n = 1
+        if "*" in tok:
+            a, b = tok.split("*", 1)
+            try:
+                n = max(0, int(float(a)))
+            except ValueError:
+                continue
+            tok = b
+        try:
+            v = float(tok)
+        except ValueError:
+            continue
+        if v > EPS:
+            res.extend([v] * n)
+    return res
+
+
+def _axisPositions(text, centered):
+    pos = [0.0]
+    for d in parseSpacing(text):
+        pos.append(pos[-1] + d)
+    if centered:
+        shift = pos[-1] / 2.0
+        pos = [p - shift for p in pos]
+    return pos
+
+
 def boltPositions(data):
-    """Lagen der Schrauben im Garnitur-System (x, y). Vorerst eine Schraube."""
-    return [(0.0, 0.0)]
+    """Lagen der Schrauben im Garnitur-System (x, y), zeilenweise.
+
+    Lochbild wie in Tekla: PatternX/PatternY sind Abstandslisten ab der ersten
+    Schraube (am Bezugspunkt), mit PatternCentered liegt die Mitte des
+    Lochbilds am Bezugspunkt.
+    """
+    centered = bool(getattr(data, "PatternCentered", False))
+    xs = _axisPositions(getattr(data, "PatternX", ""), centered)
+    ys = _axisPositions(getattr(data, "PatternY", ""), centered)
+    return [(x, y) for y in ys for x in xs]
 
 
 # ---------------------------------------------------------------------------
@@ -494,9 +625,20 @@ class GarniturData:
         if add("App::PropertyEnumeration", "HoleClearance", "Bohrung", "Durchgangsloch nach ISO 273"):
             obj.HoleClearance = CLEARANCES
             obj.HoleClearance = "mittel"
-        add("App::PropertyLength", "HoleDiameter", "Bohrung", "Bohrungsdurchmesser", 1)
-        add("App::PropertyString", "PatternX", "Lochbild", "Abstaende in x (Tekla-Stil, spaeter)", 2)
-        add("App::PropertyString", "PatternY", "Lochbild", "Abstaende in y (Tekla-Stil, spaeter)", 2)
+        add("App::PropertyLength", "HoleDiameter", "Bohrung", "Bohrungsdurchmesser (Standard)", 1)
+        add(
+            "App::PropertyStringList", "HoleOverrides", "Bohrung",
+            "Lochspiel je Teil: Zielname=fein|mittel|grob oder Spiel in mm",
+        )
+        add("App::PropertyStringList", "ClampedTargets", "Pruefung", "Geklemmte Teile (Zielobjekte)", 2)
+        add("App::PropertyStringList", "HoleMirrors", "Intern", "Gespiegelte Teile mit Bohrung (Namen)", 2)
+        add("App::PropertyString", "PatternX", "Lochbild", "Abstaende in x, z. B. '70 70' oder '2*70' (leer = eine Reihe)")
+        add("App::PropertyString", "PatternY", "Lochbild", "Abstaende in y, z. B. '50' (leer = eine Reihe)")
+        add("App::PropertyBool", "PatternCentered", "Lochbild", "Lochbild mittig zum Bezugspunkt")
+        add("App::PropertyFloatList", "BoltClamps", "Intern", "Klemmlaenge je Schraube", 2)
+        for p in ("PatternX", "PatternY"):
+            if obj.getEditorMode(p):
+                obj.setEditorMode(p, 0)  # aeltere Dateien: Lochbild war ausgeblendet
         add("App::PropertyLinkListHidden", "Items", "Intern", "Schraube, Scheiben, Muttern")
         add("App::PropertyStringList", "ItemRoles", "Intern", "Rolle je Teil", 2)
         add("App::PropertyLinkHidden", "HoleTool", "Intern", "Bohrungskoerper")
@@ -747,77 +889,103 @@ def rebuild(part, refresh=False, measure=True):
     holeD = holeDiameter(diam, data.HoleClearance)
     data.HoleDiameter = holeD
 
-    # Klemmlaenge
-    clamp = data.ClampLength.Value
+    positions = boltPositions(data)
+    nb = len(positions)
+
+    # Garnituren auf Kopien des Bauteils (Anordnen/Spiegeln) nachziehen,
+    # bevor gemessen wird: auch ihre Klemmteile bekommen Bohrungen
+    syncFollowersFor(part, helpers=False)
+
+    # Klemmlaenge je Schraube
+    clamps = list(getattr(data, "BoltClamps", []) or [])
+    if len(clamps) != nb:
+        clamps = [data.ClampLength.Value] * nb
     if measure:
         asm = assemblyFor(doc, data.FaceRoot, data.FaceSub)
-        exclude = {part.Name}
-        clamp, hits = measureClamp(frame, data.CheckingDistance.Value, holeD / 2 + 0.3, exclude, asm)
-        data.ClampLength = clamp
+        probe = max(holeD, maxHoleDiameter(data)) / 2 + 0.3
+        dist = data.CheckingDistance.Value
+        found = {}
+        for obj, iframe in instanceList(part):
+            exclude = {part.Name, obj.Name}
+            host = followerHostTarget(obj)
+            if host is not None:
+                exclude.add(host)
+            for b, (x, y) in enumerate(positions):
+                bframe = iframe * App.Placement(App.Vector(x, y, 0), App.Rotation())
+                c, hs = measureClamp(bframe, dist, probe, exclude, asm)
+                if obj is part:
+                    clamps[b] = c
+                for h in hs:
+                    found.setdefault(h[2].Name, h)
+        hits = list(found.values())
         data.ClampedParts = ["/".join(h[0]) for h in hits]
-        if clamp < EPS:
+        data.ClampedTargets = [h[2].Name for h in hits]
+        if max(clamps) < EPS:
             msgs.append("Kein Material im Prüfabstand gefunden.")
+        elif min(clamps) < EPS:
+            msgs.append("{} von {} Schrauben ohne Material.".format(sum(1 for c in clamps if c < EPS), nb))
     else:
         hits = None
+    data.BoltClamps = clamps
+    clamp = max(clamps)
+    data.ClampLength = clamp
 
-    # Teile anlegen / anpassen
+    # Teile anlegen / anpassen: je Schraube ein vollstaendiger Satz
     spec = _stackSpec(data)
+    full = spec * nb
     old = [o for o in data.Items]
     roles = list(data.ItemRoles)
     items = []
-    for i, (role, ftype) in enumerate(spec):
+    for i, (role, ftype) in enumerate(full):
         cur = old[i] if i < len(old) and i < len(roles) and roles[i] == role else None
         if cur is None and i < len(old) and old[i] is not None:
             doc.removeObject(old[i].Name)
         items.append(_ensureItem(doc, part, cur, ftype))
-    for o in old[len(spec):]:
+    for o in old[len(full):]:
         if o is not None:
             doc.removeObject(o.Name)
     data.Items = items
-    data.ItemRoles = [r for r, _ in spec]
+    data.ItemRoles = [r for r, _ in full]
 
+    ns = len(spec)
     heights = []
-    for (role, _), it in zip(spec, items):
+    for k, ((role, _), it) in enumerate(zip(full, items)):
         _setDiameter(it, diam)
-        heights.append(0.0 if role == "screw" else _height(it))
+        if k < ns:
+            heights.append(0.0 if role == "screw" else _height(it))
     headSum = sum(h for (r, _), h in zip(spec, heights) if r == "head")
     nutSum = sum(h for (r, _), h in zip(spec, heights) if r == "nut")
 
-    # Laenge waehlen
-    _, sm = fasteners()
-    screw = items[len(data.HeadSide)]
-    need = headSum + clamp + nutSum + data.Protrusion.Value
-    lens = sm.GetAllLengths(screw.Type, screw.Diameter, False)
-    nums = [(float(l), l) for l in lens if _isNumber(l)]
-    ok = [l for v, l in nums if v >= need - 1e-6]
-    if ok:
-        length = ok[0]
-    elif nums:
-        length = nums[-1][1]
-        msgs.append("Keine Normlänge ≥ {:.1f} mm, längste gewählt.".format(need))
-    else:
-        length = None
-    if length is not None and screw.Length != length:
-        screw.Length = length
-    screw.recompute()
-    data.ScrewLength = str(length) if length else ""
+    lengths = []
+    for b, (x, y) in enumerate(positions):
+        bitems = items[b * ns:(b + 1) * ns]
+        cb = clamps[b]
+        screw = bitems[len(data.HeadSide)]
+        length = _pickLength(screw, headSum + cb + nutSum + data.Protrusion.Value, msgs)
+        if length is not None and screw.Length != length:
+            screw.Length = length
+        screw.recompute()
+        lengths.append(length or "?")
 
-    # Lagen (im Garnitur-System; Material bei z < 0)
-    flip = App.Placement(App.Vector(0, 0, -clamp), App.Rotation(App.Vector(1, 0, 0), 180))
-    s_head = 0.0
-    s_nut = 0.0
-    for (role, _), it, h in zip(spec, items, heights):
-        if role == "head":
-            local = App.Placement(App.Vector(0, 0, s_head), App.Rotation())
-            s_head += h
-        elif role == "screw":
-            local = App.Placement(App.Vector(0, 0, headSum), App.Rotation())
-        else:
-            local = App.Placement(
-                App.Vector(0, 0, -clamp - s_nut), App.Rotation(App.Vector(1, 0, 0), 180)
-            )
-            s_nut += h
-        it.Placement = flip * local if data.Reverse else local
+        # Lagen (im Garnitur-System; Material bei z < 0)
+        at = App.Placement(App.Vector(x, y, 0), App.Rotation())
+        flip = App.Placement(App.Vector(0, 0, -cb), App.Rotation(App.Vector(1, 0, 0), 180))
+        s_head = 0.0
+        s_nut = 0.0
+        for (role, _), it, h in zip(spec, bitems, heights):
+            if role == "head":
+                local = App.Placement(App.Vector(0, 0, s_head), App.Rotation())
+                s_head += h
+            elif role == "screw":
+                local = App.Placement(App.Vector(0, 0, headSum), App.Rotation())
+            else:
+                local = App.Placement(
+                    App.Vector(0, 0, -cb - s_nut), App.Rotation(App.Vector(1, 0, 0), 180)
+                )
+                s_nut += h
+            it.Placement = at * (flip * local if data.Reverse else local)
+    uniq = sorted(set(lengths), key=lambda l: float(l) if _isNumber(l) else 1e9)
+    data.ScrewLength = "/".join(str(l) for l in uniq)
 
     # Bohrungen
     import FstHole
@@ -827,11 +995,25 @@ def rebuild(part, refresh=False, measure=True):
     # in der Baugruppe am Bauteil halten
     _syncHoldJoint(part, data)
 
-    part.Label = "Garnitur {}x{}".format(diam, data.ScrewLength or "?")
+    count = "{}× ".format(nb) if nb > 1 else ""
+    part.Label = "Garnitur {}{}x{}".format(count, diam, data.ScrewLength or "?")
+    for f in FstHole._features(data):  # Bezeichnung der Bohrungen nachfuehren
+        f.Label = "Bohrung ({})".format(part.Label)
     data.Status = "; ".join(msgs) if msgs else "Klemmlänge {:.1f} mm, {} Teil(e)".format(
         clamp, len(data.ClampedParts)
     )
     doc.recompute()
+    if followersOf(part):
+        syncFollowersFor(part)  # Hilfsbindungen brauchen die fertige Form
+        doc.recompute()
+    # Bohrungen aendern die Elementnamen der Teile; Hilfsbindungen neu setzen
+    try:
+        import DofCore
+
+        if DofCore.repairHelpers(doc):
+            doc.recompute()
+    except ImportError:
+        pass
     return data
 
 
@@ -841,6 +1023,22 @@ def _isNumber(s):
         return True
     except (TypeError, ValueError):
         return False
+
+
+def _pickLength(screw, need, msgs):
+    """Kuerzeste Normlaenge >= need (sonst die laengste, mit Hinweis)."""
+    _, sm = fasteners()
+    lens = sm.GetAllLengths(screw.Type, screw.Diameter, False)
+    nums = [(float(l), l) for l in lens if _isNumber(l)]
+    ok = [l for v, l in nums if v >= need - 1e-6]
+    if ok:
+        return ok[0]
+    if nums:
+        msg = "Keine Normlänge ≥ {:.1f} mm, längste gewählt.".format(need)
+        if msg not in msgs:
+            msgs.append(msg)
+        return nums[-1][1]
+    return None
 
 
 def _syncHoldJoint(part, data):
@@ -860,6 +1058,7 @@ def _syncHoldJoint(part, data):
             App.Console.PrintWarning("Garnitur: Bindung nicht erstellt: {}\n".format(e))
             return
         dj.Label = "{} → {}".format(part.Label, comp.Label)
+        _mark(dj, HOLD_MARK, part.Name)
         data.HoldJoint = dj.Name
         for a in DofCore.AXES:
             setattr(dj, DofCore.tProp(a), True)
@@ -868,29 +1067,84 @@ def _syncHoldJoint(part, data):
     DofCore.syncHelpers(dj)
 
 
-def instances(part):
-    """Globale Lagen der Garnitur und aller Links darauf (z. B. Anordnungs-Kopien)."""
-    res = [childFrame(parentFrameOf(part), part)]
+# Markierungen (versteckte Eigenschaften) an Objekten, die zur Garnitur gehoeren
+HOLD_MARK = "AetGarniturHold"      # DOF-Bindung Garnitur -> Bauteil (Wert: Name der Garnitur)
+FOLLOW_HOST = "AetFollowHost"      # Folge-Garnitur: Name der Kopie, auf der sie sitzt
+FOLLOW_PATTERN = "AetFollowPattern"  # Folge-Garnitur: Name des Musters
+FOLLOW_JOINT = "AetFollowJoint"    # Folge-Garnitur: Name ihrer Bindung zur Kopie
+
+
+def _mark(obj, name, value):
+    if not hasattr(obj, name):
+        obj.addProperty("App::PropertyString", name, "AET4FreeCAD", "intern")
+        obj.setEditorMode(name, 2)
+    setattr(obj, name, value)
+
+
+def isFollower(obj):
+    return bool(getattr(obj, FOLLOW_HOST, ""))
+
+
+def followerHostTarget(obj):
+    """Name des Objekts, dessen Geometrie die Kopie unter einer Folge-Garnitur zeigt.
+
+    Diese Kopie hat die Bohrung schon, weil sie die Geometrie des Originals
+    (mit dessen Bohrung) zeigt bzw. spiegelt. Sonst None.
+    """
+    if not isFollower(obj):
+        return None
+    host = obj.Document.getObject(getattr(obj, FOLLOW_HOST))
+    if host is None:
+        return None
+    return linkTarget(host)[0].Name
+
+
+def instanceList(part):
+    """[(Objekt, globale Lage)] der Garnitur und aller Links darauf
+    (Anordnungs-Kopien der Garnitur, Folge-Garnituren auf Bauteil-Kopien)."""
+    res = [(part, childFrame(parentFrameOf(part), part))]
     for o in part.InList:
         if isLink(o) and o.LinkedObject == part:
-            res.append(childFrame(parentFrameOf(o), o))
+            res.append((o, childFrame(parentFrameOf(o), o)))
     return res
 
 
-def holeTool(part, toLocal=None):
-    """Bohrungszylinder aller Exemplare (global oder mit toLocal umgerechnet)."""
+def instances(part):
+    """Globale Lagen der Garnitur und aller Links darauf."""
+    return [f for _, f in instanceList(part)]
+
+
+def holeTool(part, toLocal=None, target=None):
+    """Bohrungszylinder aller Exemplare und Schrauben (global oder mit toLocal umgerechnet).
+
+    target: Name des gebohrten Teils (Lochspiel; Folge-Garnituren bohren ihre
+    eigene Kopie nicht noch einmal). Gleiche Bohrungen kommen nur einmal vor.
+    """
     data = dataOf(part)
     if data is None:
         return None
-    r = data.HoleDiameter.Value / 2
-    clamp = data.ClampLength.Value
-    if r < EPS or clamp < EPS:
+    r = holeDiameterFor(data, target) / 2
+    positions = boltPositions(data)
+    clamps = list(getattr(data, "BoltClamps", []) or [])
+    if len(clamps) != len(positions):
+        clamps = [data.ClampLength.Value] * len(positions)
+    if r < EPS:
         return None
     solids = []
-    for inst in instances(part):
-        for x, y in boltPositions(data):
+    seen = []
+    for obj, inst in instanceList(part):
+        if target is not None and followerHostTarget(obj) == target:
+            continue
+        plc = inst if toLocal is None else toLocal * inst
+        for (x, y), clamp in zip(positions, clamps):
+            if clamp < EPS:
+                continue
+            axis0 = plc.multVec(App.Vector(x, y, 0))
+            axisd = plc.Rotation.multVec(App.Vector(0, 0, 1))
+            if any((axis0 - a).Length < 1e-3 and abs(abs(axisd.dot(d)) - 1) < 1e-6 for a, d in seen):
+                continue  # doppelte Bohrung
+            seen.append((axis0, axisd))
             cyl = Part.makeCylinder(r, clamp + 0.2, App.Vector(x, y, -clamp - 0.1))
-            plc = inst if toLocal is None else toLocal * inst
             cyl.Placement = plc * cyl.Placement
             solids.append(cyl)
     if not solids:
@@ -898,12 +1152,43 @@ def holeTool(part, toLocal=None):
     return Part.makeCompound(solids) if len(solids) > 1 else solids[0]
 
 
+def followersOf(part):
+    return [o for o in part.InList if isLink(o) and o.LinkedObject == part and isFollower(o)]
+
+
+def removeFollower(link):
+    doc = link.Document
+    jn = getattr(link, FOLLOW_JOINT, "")
+    dj = doc.getObject(jn) if jn else None
+    if dj is not None:
+        import DofCore
+
+        DofCore.deleteDofJoint(dj)
+    doc.removeObject(link.Name)
+
+
+def syncFollowersFor(part, helpers=True):
+    """Muster, deren Original das Bauteil der Garnitur ist, ziehen die Garnitur mit."""
+    data = dataOf(part)
+    if data is None or not data.Component:
+        return
+    try:
+        import DofPattern
+    except ImportError:
+        return
+    for o in part.Document.Objects:
+        if DofPattern.isPatternObj(o) and o.Source is not None and o.Source.Name == data.Component:
+            DofPattern.syncFollowers(o, helpers)
+
+
 def remove(part):
-    """Garnitur mit Bohrungen und Bindung loeschen."""
+    """Garnitur mit Bohrungen, Bindung und Folge-Garnituren loeschen."""
     import FstHole
 
     doc = part.Document
     data = dataOf(part)
+    for f in followersOf(part):
+        removeFollower(f)
     if data is not None:
         FstHole.removeAll(part)
         if data.HoldJoint:
@@ -915,3 +1200,53 @@ def remove(part):
     for o in list(part.Group):
         doc.removeObject(o.Name)
     doc.removeObject(part.Name)
+
+
+def cleanupOrphans(doc):
+    """Reste geloeschter Garnituren entfernen (Bohrungen, Spiegel-Eintraege,
+    Bindungen, Folge-Garnituren, Teile ohne Garnitur). Nicht im Recompute aufrufen.
+    Ergebnis: Anzahl entfernter/korrigierter Objekte."""
+    import FstHole
+
+    n = 0
+    names = {o.Name for o in doc.Objects}
+
+    def alive(o):
+        try:
+            return o is not None and o.Name in names and isGarniturPart(o)
+        except ReferenceError:
+            return False
+
+    for o in list(doc.Objects):
+        try:
+            if o.Name not in names:
+                continue
+        except ReferenceError:  # schon mit einem anderen Objekt geloescht
+            continue
+        if FstHole.isHole(o) and not alive(o.Garnitur):
+            FstHole.removeFeature(o)
+            n += 1
+        elif FstHole.isMirror(o) and any(not alive(s) for s in o.HoleSources):
+            keep = [(s, p) for s, p in zip(o.HoleSources, list(o.HolePaths) + [""] * len(o.HoleSources)) if alive(s)]
+            o.HoleSources = [s for s, _ in keep]
+            o.HolePaths = [p for _, p in keep]
+            o.touch()
+            n += 1
+        elif isData(o) and partOf(o) is None:
+            for it in list(o.Items):
+                if it is not None:
+                    doc.removeObject(it.Name)
+            if o.HoleTool is not None:
+                doc.removeObject(o.HoleTool.Name)
+            doc.removeObject(o.Name)
+            n += 1
+        elif isFollower(o) and not alive(getattr(o, "LinkedObject", None)):
+            removeFollower(o)
+            n += 1
+        elif getattr(o, HOLD_MARK, "") and not alive(doc.getObject(getattr(o, HOLD_MARK))):
+            import DofCore
+
+            DofCore.deleteDofJoint(o)
+            n += 1
+        names = {x.Name for x in doc.Objects}
+    return n

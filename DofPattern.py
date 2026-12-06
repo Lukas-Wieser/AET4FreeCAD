@@ -121,6 +121,14 @@ class MirrorShape:
         if not hasattr(obj, "Normal"):
             obj.addProperty("App::PropertyVector", "Normal", "Spiegeln", "Normale der Spiegelebene")
             obj.Normal = App.Vector(1, 0, 0)
+        # Bohrungen von Garnituren (FstHole); global, weil die Garnitur in
+        # einer Baugruppe liegt und dieses Objekt in der Dokumentwurzel
+        if not hasattr(obj, "HoleSources"):
+            obj.addProperty("App::PropertyLinkListGlobal", "HoleSources", "Bohrungen", "Garnituren mit Bohrung")
+            obj.setEditorMode("HoleSources", 2)
+        if not hasattr(obj, "HolePaths"):
+            obj.addProperty("App::PropertyStringList", "HolePaths", "Bohrungen", "Pfad der Kopie je Garnitur")
+            obj.setEditorMode("HolePaths", 2)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
@@ -139,6 +147,13 @@ class MirrorShape:
         if normal.Length < 1e-12:
             normal = App.Vector(1, 0, 0)
         result = shape.mirror(App.Vector(obj.Base), normal)
+        if getattr(obj, "HoleSources", None):
+            try:
+                import FstHole
+
+                result = FstHole.cutMirror(obj, result)
+            except Exception as e:
+                App.Console.PrintWarning("AET4FreeCAD (Spiegeln): Bohrung: {}\n".format(e))
         result.Placement = App.Placement()
         obj.Shape = result
         obj.Placement = App.Placement()
@@ -315,6 +330,14 @@ def syncPattern(pat):
     pat.Joints = joints
     pat.Status = "{} Kopie(n)".format(len(copies))
     _notifyCopiesChanged(src)
+    # Garnituren auf dem Original mitkopieren und ihre Bohrungen anpassen
+    for g in garniturenOn(src):
+        try:
+            import FstGarnitur
+
+            FstGarnitur.rebuild(g)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD: Garnitur {}: {}\n".format(g.Label, e))
 
 
 def _notifyCopiesChanged(src):
@@ -325,6 +348,144 @@ def _notifyCopiesChanged(src):
         FstHole.touchForSource(src)
     except Exception as e:
         App.Console.PrintWarning("AET4FreeCAD: Bohrungen der Kopien: {}\n".format(e))
+
+
+# ---------------------------------------------------------------------------
+# Garnituren auf Kopien (Folge-Garnituren)
+# ---------------------------------------------------------------------------
+
+
+def garniturenOn(src):
+    """Garnituren, die auf dem Bauteil src sitzen."""
+    try:
+        import FstGarnitur as G
+    except ImportError:
+        return []
+    res = []
+    for o in src.Document.Objects:
+        if G.isGarniturPart(o):
+            d = G.dataOf(o)
+            if d is not None and d.Component == src.Name:
+                res.append(o)
+    return res
+
+
+def _mirrorPoint(p, base, n):
+    return p - n * (2.0 * (p - base).dot(n))
+
+
+def copyMap(pat, copy):
+    """Funktion: globale Lage auf dem Original -> globale Lage auf der Kopie.
+
+    Anordnen: starre Verschiebung/Drehung. Spiegeln: Punkt und Richtungen
+    werden gespiegelt, y wird aus z und x neu gebildet (rechtshaendig), damit
+    eine Garnitur als normales Bauteil (Link) gesetzt werden kann.
+    """
+    import FstGarnitur as G
+
+    src = pat.Source
+    fsrc = G.childFrame(G.parentFrameOf(src), src)
+    fcopy = G.childFrame(G.parentFrameOf(copy), copy)
+    if pat.PatternType != "Spiegeln" or pat.MirrorShape is None:
+        t = fcopy * fsrc.inverse()
+        return lambda plc: t * plc
+
+    m = pat.MirrorShape
+    a = (G.parentFrameOf(src) * displayTransform(src)).inverse()
+    base = App.Vector(m.Base)
+    n = App.Vector(m.Normal)
+    n = n.normalize() if n.Length > 1e-12 else App.Vector(1, 0, 0)
+
+    def pmap(p):
+        return fcopy.multVec(_mirrorPoint(a.multVec(p), base, n))
+
+    def dmap(d):
+        dl = a.Rotation.multVec(d)
+        return fcopy.Rotation.multVec(dl - n * (2.0 * dl.dot(n)))
+
+    def f(plc):
+        o = pmap(plc.Base)
+        x = dmap(plc.Rotation.multVec(App.Vector(1, 0, 0)))
+        z = dmap(plc.Rotation.multVec(App.Vector(0, 0, 1)))
+        y = z.cross(x)
+        mat = App.Matrix(x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, 0, 0, 0, 1)
+        return App.Placement(o, App.Rotation(mat))
+
+    return f
+
+
+def isPatternObj(obj):
+    return isPattern(obj) or (hasattr(obj, "PatternType") and hasattr(obj, "Copies") and hasattr(obj, "Joints"))
+
+
+def _followers(pat):
+    import FstGarnitur as G
+
+    return [
+        o for o in pat.Document.Objects
+        if G.isFollower(o) and getattr(o, G.FOLLOW_PATTERN, "") == pat.Name
+    ]
+
+
+def syncFollowers(pat, helpers=True):
+    """Folge-Garnituren: je Garnitur auf dem Original und je Kopie ein Link auf
+    die Garnitur, an der Kopie fest gebunden. Ihre Bohrungen in der Kopie
+    entstehen nicht doppelt (die Kopie zeigt die Geometrie des Originals).
+
+    Nicht waehrend eines Recompute aufrufen.
+    """
+    try:
+        import FstGarnitur as G
+    except ImportError:
+        return
+    doc = pat.Document
+    src = pat.Source
+    assembly = DofCore.getAssembly(pat)
+    existing = _followers(pat)
+    if src is None or assembly is None:
+        for f in existing:
+            G.removeFollower(f)
+        return
+    garns = garniturenOn(src) if getattr(pat, "IncludeGarnituren", True) else []
+    copies = [c for c in pat.Copies if c is not None]
+    have = {}
+    for f in existing:
+        key = (f.LinkedObject.Name if f.LinkedObject is not None else "", getattr(f, G.FOLLOW_HOST))
+        if key in have:
+            G.removeFollower(f)
+        else:
+            have[key] = f
+    wanted = [(g, c) for g in garns for c in copies]
+    keys = {(g.Name, c.Name) for g, c in wanted}
+    for key, f in list(have.items()):
+        if key not in keys:
+            G.removeFollower(f)
+            del have[key]
+
+    for g, c in wanted:
+        f = have.get((g.Name, c.Name))
+        if f is None:
+            f = assembly.newObject("App::Link", "GarniturKopie")
+            f.LinkedObject = g
+            G._mark(f, G.FOLLOW_HOST, c.Name)
+            G._mark(f, G.FOLLOW_PATTERN, pat.Name)
+        f.Label = "{} ({})".format(g.Label, c.Label)
+        gplc = G.childFrame(G.parentFrameOf(g), g)
+        target = copyMap(pat, c)(gplc)
+        f.Placement = G.parentFrameOf(f).inverse() * target
+        jn = getattr(f, G.FOLLOW_JOINT, "")
+        dj = doc.getObject(jn) if jn else None
+        if dj is None:
+            dj = DofCore.createDofJoint(assembly, wholeRef(c), wholeRef(f))
+            DofCore.hideInTree(dj)
+            for a in DofCore.AXES:
+                setattr(dj, DofCore.tProp(a), True)
+                setattr(dj, DofCore.rProp(a), True)
+            G._mark(f, G.FOLLOW_JOINT, dj.Name)
+        dj.Label = "{} → {}".format(f.Label, c.Label)
+        DofCore.captureCurrent(dj)
+        if helpers:  # braucht die fertige Form der Garnitur (Ecken)
+            DofCore.syncHelpers(dj)
 
 
 class DofPattern:
@@ -365,6 +526,8 @@ class DofPattern:
         if add("App::PropertyVector", "PlaneNormal", "Spiegeln", "Normale der Spiegelebene (Baugruppe)"):
             obj.PlaneNormal = App.Vector(1, 0, 0)
         add("App::PropertyLinkGlobal", "MirrorShape", "Spiegeln", "Gespiegelter Koerper")
+        if add("App::PropertyBool", "IncludeGarnituren", "Muster", "Garnituren auf dem Original mitkopieren"):
+            obj.IncludeGarnituren = True
         add("App::PropertyLinkListHidden", "Copies", "Muster", "Kopien")
         add("App::PropertyLinkListHidden", "Joints", "Muster", "Bindungen der Kopien")
         add("App::PropertyString", "Status", "Muster", "Zustand")
@@ -429,6 +592,13 @@ def createPattern(assembly, source, ptype):
 
 def deletePattern(pat, keepCopies=False):
     doc = pat.Document
+    try:
+        import FstGarnitur as G
+
+        for f in _followers(pat):
+            G.removeFollower(f)
+    except ImportError:
+        pass
     for j in list(pat.Joints):
         if j is not None:
             DofCore.deleteDofJoint(j)

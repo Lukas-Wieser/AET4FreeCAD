@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Garnitur: Befehl, Aufgaben-Dialog, View-Provider, direkte Platzierung."""
 
+import math
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
@@ -73,20 +74,9 @@ class ViewProviderGarniturData:
         menu.addAction("Bezug neu einlesen").triggered.connect(lambda: _rebuildCmd(data, True))
 
     def onDelete(self, vobj, subelements):
-        # Bohrungen und Bindung gehoeren zur Garnitur und gehen mit
-        part = G.partOf(vobj.Object)
-        if part is not None:
-            import FstHole
-
-            FstHole.removeAll(part)
-            data = vobj.Object
-            if data.HoldJoint:
-                dj = part.Document.getObject(data.HoldJoint)
-                if dj is not None:
-                    import DofCore
-
-                    DofCore.deleteDofJoint(dj)
-                data.HoldJoint = ""
+        # Bohrungen, Bindung und Folge-Garnituren gehoeren zur Garnitur. Sie
+        # werden *nach* dem Loeschen entfernt (_CleanupObserver): waehrend
+        # Std_Delete selbst Objekte zu loeschen, bringt den Befehl durcheinander.
         return True
 
     def dumps(self):
@@ -160,8 +150,33 @@ def selectionRefs():
 # ---------------------------------------------------------------------------
 
 
-def _fmt(v):
-    return "{:.1f}".format(v).replace(".", ",")
+def _decimals(step):
+    for n in range(0, 4):
+        if abs(step * 10 ** n - round(step * 10 ** n)) < 1e-9:
+            return max(1, n)
+    return 2
+
+
+def textWidth(text, size=TEXT_SIZE):
+    """Geschaetzte Breite einer Overlay-Beschriftung in Bildschirmpunkten."""
+    return len(text) * size * 0.62
+
+
+def _fmt(v, decimals=1):
+    return "{:.{}f}".format(v, decimals).replace(".", ",")
+
+
+snapStep = G.snapStep
+snapValue = G.snapValue
+
+# Groessen des Overlays in Bildschirmpunkten (unabhaengig von der Zoomstufe)
+CROSS_PX = 22       # halbe Laenge des Fadenkreuzes
+SPHERE_PX = 4.5     # Radius der Positionierungskugel
+INFO_PX = 26        # Abstand der Info-Zeile (X/Y/Raster) vom Fadenkreuz
+LABEL_MAX_PX = 90   # Masszahl hoechstens so weit vom Fadenkreuz
+LABEL_MIN_PX = 40   # kuerzere Masslinien: Zahl hinter dem Rand
+LABEL_OUT_PX = 18   # Abstand hinter dem Rand
+LABEL_SIDE_PX = 8   # seitlicher Abstand von der Masslinie
 
 
 class Placer:
@@ -177,34 +192,173 @@ class Placer:
         self.cbKey = None
         self.active = False
         self.last = None
+        self.step = None
+        self.shown = None  # (Punkt, live) der aktuellen Anzeige
+        # Groessen haengen von der Zoomstufe ab: bei Kamera-Aenderung neu zeichnen
+        self.camKey = None
+        self.camTimer = QtCore.QTimer()
+        self.camTimer.setInterval(150)
+        self.camTimer.timeout.connect(self._checkCamera)
+        self.camTimer.start()
 
     # -- Anzeige ----------------------------------------------------------
 
-    def show(self, point, live=False):
+    def mmPerPixel(self, point):
+        """Wie viele mm ein Bildschirmpunkt an diesem Punkt der Flaechenebene misst."""
+        try:
+            sp = self.view.getPointOnViewport(point)
+            p0 = self._planePoint((sp[0], sp[1]))
+            p1 = self._planePoint((sp[0] + 1, sp[1]))
+            if p0 is not None and p1 is not None and (p1 - p0).Length > 1e-12:
+                return (p1 - p0).Length
+        except Exception:
+            pass
+        return max(0.01, self.data.HoleDiameter.Value / 25.0)
+
+    def show(self, point, live=False, step=None, mmpp=None):
+        """Overlay zeichnen. Alle Groessen in Bildschirmpunkten, also unabhaengig vom Zoom."""
         self.overlay.clear()
+        self.shown = (point, live) if point is not None else None
         if point is None:
             return
+        px = mmpp or self.mmPerPixel(point)
         face = G.faceAt(self.data, point)
         f = G.baseFrame(self.data)
         x = f.Rotation.multVec(App.Vector(1, 0, 0))
         y = f.Rotation.multVec(App.Vector(0, 1, 0))
-        size = max(3.0, self.data.HoleDiameter.Value)
+        nrm = f.Rotation.multVec(App.Vector(0, 0, 1))
+        size = CROSS_PX * px
         color = MARK if live else DIM
+        dec = _decimals(step) if step else 1
         self.overlay.add(DofGlyphs.line(point - x * size, point + x * size, color))
         self.overlay.add(DofGlyphs.line(point - y * size, point + y * size, color))
-        self.overlay.add(DofGlyphs.sphere(point, size * 0.12, color))
-        if face is None:
-            return
-        for name, q, d in G.edgeDistances(self.data, point, face):
-            self.overlay.add(DofGlyphs.line(point, q, DIM))
-            mid = (point + q) * 0.5
-            self.overlay.add(DofGlyphs._label(_fmt(d), mid, TEXT, TEXT_SIZE))
+        self.overlay.add(DofGlyphs.sphere(point, SPHERE_PX * px, color))
+        # weitere Schrauben des Lochbilds
+        rot = f.Rotation * App.Rotation(App.Vector(0, 0, 1), self.data.Angle.Value)
+        bx = rot.multVec(App.Vector(1, 0, 0))
+        by = rot.multVec(App.Vector(0, 1, 0))
+        r = size * 0.5
+        for bpx, bpy in G.boltPositions(self.data):
+            if abs(bpx) < 1e-9 and abs(bpy) < 1e-9:
+                continue
+            c = point + bx * bpx + by * bpy
+            self.overlay.add(DofGlyphs.line(c - bx * r, c + bx * r, color))
+            self.overlay.add(DofGlyphs.line(c - by * r, c + by * r, color))
+            self.overlay.add(DofGlyphs.sphere(c, SPHERE_PX * 0.8 * px, color))
+        sp = self._screen(point)
+        boxes = []  # belegte Textflaechen (Bildschirm), fuer die Info-Zeile
+        if face is not None:
+            for name, q, d in G.edgeDistances(self.data, point, face):
+                self.overlay.add(DofGlyphs.line(point, q, DIM))
+                txt = _fmt(d, dec)
+                pos = None
+                sq = self._screen(q)
+                if sp is not None and sq is not None:
+                    a = self.labelAnchor(sp, sq, textWidth(txt), TEXT_SIZE)
+                    if a is not None:
+                        boxes.append((a[0], a[1], textWidth(txt), TEXT_SIZE))
+                        pos = self._planePoint(a)
+                if pos is None:  # Ersatz: Mitte der Masslinie
+                    pos = (point + q) * 0.5
+                self.overlay.add(DofGlyphs._label(txt, pos, TEXT, TEXT_SIZE))
+        if live and step:
+            ox, oy = G.offsetsFromPoint(self.data, point)
+            txt = "X {}  Y {}  (Raster {})".format(_fmt(ox, dec), _fmt(oy, dec), _fmt(step, _decimals(step)))
+            pos = None
+            if sp is not None:
+                a = self.infoAnchor(sp, textWidth(txt), TEXT_SIZE, boxes)
+                pos = self._planePoint(a)
+            if pos is None:
+                pos = point + (x - y) * (INFO_PX * px)
+            self.overlay.add(DofGlyphs._label(txt, pos, MARK, TEXT_SIZE))
+
+    @staticmethod
+    def infoAnchor(s0, w, h, boxes):
+        """Freier Platz fuer die Info-Zeile neben dem Fadenkreuz (Bildschirmpunkte).
+
+        Probiert unten rechts, oben rechts, unten links, oben links und dann
+        weiter entfernt; nimmt die erste Lage ohne Ueberlagerung mit den Masszahlen.
+        """
+        def free(a):
+            for bx, by, bw, bh in boxes:
+                if a[0] < bx + bw and bx < a[0] + w and a[1] < by + bh and by < a[1] + h:
+                    return False
+            return True
+
+        x0, y0 = s0
+        for k in (1, 2, 3):
+            d = INFO_PX * k
+            for a in ((x0 + d, y0 - d - h), (x0 + d, y0 + d),
+                      (x0 - d - w, y0 - d - h), (x0 - d - w, y0 + d)):
+                if free(a):
+                    return a
+        return (x0 + INFO_PX, y0 - INFO_PX - h)
+
+    def _screen(self, point):
+        try:
+            s = self.view.getPointOnViewport(point)
+            return (float(s[0]), float(s[1]))
+        except Exception:
+            return None
+
+    @staticmethod
+    def labelAnchor(s0, s1, w, h):
+        """Ankerpunkt (links unten, Bildschirmpunkte) einer Masszahl.
+
+        s0 = Fadenkreuz, s1 = Fusspunkt am Rand (Bildschirm, y nach oben),
+        w/h = Textgroesse. Alles in Bildschirmpunkten, also zoomunabhaengig:
+        - lange Linie: Zahl in der Mitte, hoechstens LABEL_MAX_PX vom Fadenkreuz
+          (bleibt beim starken Hineinzoomen im Bild),
+        - kurze Linie (weit herausgezoomt): Zahl hinter dem Rand, mindestens
+          ausserhalb des Fadenkreuzes, damit sich die vier Werte nicht ueberlagern,
+        - seitlich neben der Linie, auf der Seite weg von der Info-Zeile (unten rechts).
+        """
+        dx, dy = s1[0] - s0[0], s1[1] - s0[1]
+        L = math.hypot(dx, dy)
+        if L < 1e-9:
+            return None
+        ux, uy = dx / L, dy / L
+        # halbe Ausdehnung des Textkastens in Linienrichtung
+        ext = abs(ux) * w * 0.5 + abs(uy) * h * 0.5
+        if L < 2 * LABEL_MIN_PX:
+            t = max(L, CROSS_PX) + LABEL_OUT_PX + ext
+            side = 0.0  # auf der Verlaengerung: kein Versatz noetig
+        else:
+            t = min(L * 0.5, LABEL_MAX_PX)
+            side = LABEL_SIDE_PX
+        # Normale zur Linie, nach oben bzw. links (weg von der Info-Zeile)
+        nx, ny = -uy, ux
+        if ny < 0 or (abs(ny) < 1e-9 and nx > 0):
+            nx, ny = -nx, -ny
+        sext = abs(nx) * w * 0.5 + abs(ny) * h * 0.5
+        off = side + sext if side else 0.0
+        cx = s0[0] + ux * t + nx * off
+        cy = s0[1] + uy * t + ny * off
+        return (cx - w * 0.5, cy - h * 0.5)
 
     def showCurrent(self):
         try:
             self.show(G.garniturFrame(self.data).Base)
         except Exception:
             self.overlay.clear()
+
+    def _checkCamera(self):
+        try:
+            key = self.view.getCamera()
+        except Exception:
+            return
+        if key == self.camKey:
+            return
+        self.camKey = key
+        if self.shown is None:
+            return
+        point, live = self.shown
+        if live:
+            px = self.mmPerPixel(point)
+            self.step = G.snapStep(px)
+            self.show(point, live=True, step=self.step, mmpp=px)
+        else:
+            self.showCurrent()
 
     # -- Platziermodus ------------------------------------------------------
 
@@ -231,6 +385,7 @@ class Placer:
         self.active = False
 
     def remove(self):
+        self.camTimer.stop()
         self.stop()
         self.overlay.remove()
 
@@ -260,12 +415,31 @@ class Placer:
         t = (f.Base - p0).dot(n) / den
         return p0 + d * t
 
+    def snapped(self, pos):
+        """Punkt auf der Flaechenebene am Mauspunkt, auf das Zoom-Raster gerundet.
+
+        Ergebnis: (Punkt, Rasterweite) oder (None, None) neben der Flaeche.
+        """
+        p = self._planePoint(pos)
+        if p is None or G.faceAt(self.data, p) is None:
+            return None, None
+        q = self._planePoint((pos[0] + 1, pos[1]))
+        mmpp = (q - p).Length if q is not None else 1.0
+        self.mmpp = mmpp
+        step = snapStep(mmpp)
+        x, y = G.offsetsFromPoint(self.data, p)
+        sp = G.baseFrame(self.data).multVec(App.Vector(snapValue(x, step), snapValue(y, step), 0))
+        if G.faceAt(self.data, sp) is None:  # am Rand: nicht ueber die Flaeche hinaus
+            return p, None
+        return sp, step
+
     def _move(self, cb):
         ev = cb.getEvent()
-        p = self._planePoint(ev.getPosition().getValue())
-        if p is not None and G.faceAt(self.data, p) is not None:
+        p, step = self.snapped(ev.getPosition().getValue())
+        if p is not None:
             self.last = p
-            self.show(p, live=True)
+            self.step = step
+            self.show(p, live=True, step=step, mmpp=getattr(self, "mmpp", None))
         else:
             self.last = None
             self.overlay.clear()
@@ -274,8 +448,8 @@ class Placer:
         ev = cb.getEvent()
         if not coin.SoMouseButtonEvent.isButtonPressEvent(ev, coin.SoMouseButtonEvent.BUTTON1):
             return
-        p = self._planePoint(ev.getPosition().getValue())
-        if p is None or G.faceAt(self.data, p) is None:
+        p, _ = self.snapped(ev.getPosition().getValue())
+        if p is None:
             return
         cb.setHandled()
         self.stop()
@@ -403,8 +577,8 @@ class TaskGarnitur:
         # Position
         box = QtWidgets.QGroupBox("Position")
         g = QtWidgets.QGridLayout(box)
-        self.offX = _spin(d.OffsetX.Value, -1e5, 1e5)
-        self.offY = _spin(d.OffsetY.Value, -1e5, 1e5)
+        self.offX = _spin(d.OffsetX.Value, -1e5, 1e5, decimals=2)
+        self.offY = _spin(d.OffsetY.Value, -1e5, 1e5, decimals=2)
         self.angle = _spin(d.Angle.Value, -360, 360, " °", 1, 15)
         g.addWidget(QtWidgets.QLabel("Versatz X:"), 0, 0)
         g.addWidget(self.offX, 0, 1)
@@ -416,10 +590,33 @@ class TaskGarnitur:
         self.btnPlace.setCheckable(True)
         self.btnPlace.setToolTip(
             "Maus über die Fläche bewegen: Abstände zu den Kanten werden angezeigt.\n"
+            "Die Werte rasten je nach Zoomstufe ein (50 mm … 0,01 mm).\n"
             "Klick übernimmt die Position, Esc bricht ab."
         )
         self.btnPlace.toggled.connect(self.togglePlace)
         g.addWidget(self.btnPlace, 3, 0, 1, 2)
+        lay.addWidget(box)
+
+        # Lochbild (Tekla-Stil)
+        box = QtWidgets.QGroupBox("Lochbild")
+        g = QtWidgets.QGridLayout(box)
+        self.patX = QtWidgets.QLineEdit(d.PatternX)
+        self.patY = QtWidgets.QLineEdit(d.PatternY)
+        for w in (self.patX, self.patY):
+            w.setPlaceholderText("leer = eine Reihe, z. B. 70 70 oder 2*70")
+            w.setToolTip(
+                "Abstände zwischen den Schrauben (mm), getrennt durch Leerzeichen.\n"
+                "n*a = n-mal Abstand a, z. B. '50 2*70 50'. Leer = eine Schraube in dieser Richtung."
+            )
+        self.patCentered = QtWidgets.QCheckBox("Mittig zum Bezugspunkt")
+        self.patCentered.setChecked(d.PatternCentered)
+        self.lblPattern = QtWidgets.QLabel()
+        g.addWidget(QtWidgets.QLabel("Abstände X:"), 0, 0)
+        g.addWidget(self.patX, 0, 1)
+        g.addWidget(QtWidgets.QLabel("Abstände Y:"), 1, 0)
+        g.addWidget(self.patY, 1, 1)
+        g.addWidget(self.patCentered, 2, 0, 1, 2)
+        g.addWidget(self.lblPattern, 3, 0, 1, 2)
         lay.addWidget(box)
 
         # Schraube
@@ -477,8 +674,24 @@ class TaskGarnitur:
         self.clearance.addItems(G.CLEARANCES)
         self.clearance.setCurrentText(d.HoleClearance)
         g.addWidget(self.holes, 0, 0, 1, 2)
-        g.addWidget(QtWidgets.QLabel("Durchgangsloch ISO 273:"), 1, 0)
+        g.addWidget(QtWidgets.QLabel("Standard (ISO 273):"), 1, 0)
         g.addWidget(self.clearance, 1, 1)
+        self.holeTable = QtWidgets.QTableWidget(0, 3)
+        self.holeTable.setHorizontalHeaderLabels(["Teil", "Lochspiel", "Ø"])
+        self.holeTable.verticalHeader().setVisible(False)
+        self.holeTable.horizontalHeader().setStretchLastSection(False)
+        self.holeTable.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+        self.holeTable.horizontalHeader().setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeToContents)
+        self.holeTable.horizontalHeader().setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeToContents)
+        self.holeTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.holeTable.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
+        self.holeTable.setToolTip(
+            "Lochspiel je geklemmtem Teil.\n"
+            "Standard: wie oben (ISO 273). Spiel: Bohrung = Nenndurchmesser + Spiel."
+        )
+        self.holeTable.setMaximumHeight(130)
+        g.addWidget(self.holeTable, 2, 0, 1, 2)
+        self._tableTargets = None
         lay.addWidget(box)
 
         self.lblStatus = QtWidgets.QLabel()
@@ -496,6 +709,9 @@ class TaskGarnitur:
             w.valueChanged.connect(self.schedule)
         self.cbType.currentIndexChanged.connect(self.typeChanged)
         self.cbDia.currentIndexChanged.connect(self.schedule)
+        self.patX.editingFinished.connect(self.schedule)
+        self.patY.editingFinished.connect(self.schedule)
+        self.patCentered.toggled.connect(self.schedule)
         self.reverse.toggled.connect(self.schedule)
         self.holes.toggled.connect(self.schedule)
         self.clearance.currentIndexChanged.connect(self.schedule)
@@ -504,6 +720,9 @@ class TaskGarnitur:
 
         self.placer = Placer(self.data, self.placed)
         self.refresh()
+        if created:
+            # neue Garnitur: gleich mit der Maus platzieren
+            QtCore.QTimer.singleShot(0, lambda: self.btnPlace.setChecked(True))
 
     # -- Werte --------------------------------------------------------------
 
@@ -542,6 +761,11 @@ class TaskGarnitur:
         d.NutSide = self.nut.types()
         d.MakeHoles = self.holes.isChecked()
         d.HoleClearance = self.clearance.currentText()
+        if d.PatternX != self.patX.text():
+            d.PatternX = self.patX.text()
+        if d.PatternY != self.patY.text():
+            d.PatternY = self.patY.text()
+        d.PatternCentered = self.patCentered.isChecked()
         try:
             QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
             G.rebuild(self.part, refresh=refresh)
@@ -565,8 +789,69 @@ class TaskGarnitur:
             )
         )
         self.lblStatus.setText(d.Status)
+        n = len(G.boltPositions(d))
+        nx = len(G.parseSpacing(d.PatternX)) + 1
+        ny = len(G.parseSpacing(d.PatternY)) + 1
+        self.lblPattern.setText("{} Schraube(n) ({} × {})".format(n, nx, ny))
+        self.fillHoleTable()
         if not self.placer.active:
             self.placer.showCurrent()
+
+    # -- Lochspiel je Teil ------------------------------------------------------
+
+    OPTIONS = [("Standard", ""), ("fein", "fein"), ("mittel", "mittel"), ("grob", "grob"), ("Spiel …", "spiel")]
+
+    def _targets(self):
+        d = self.data
+        res = []
+        for name, path in zip(d.ClampedTargets, d.ClampedParts):
+            o = self.doc.getObject(path.split("/")[-1]) if path else None
+            res.append((name, o.Label if o is not None else name))
+        return res
+
+    def fillHoleTable(self):
+        d = self.data
+        targets = self._targets()
+        ov = G.holeOverrides(d)
+        if targets != self._tableTargets:
+            self._tableTargets = targets
+            t = self.holeTable
+            t.setRowCount(len(targets))
+            for row, (name, label) in enumerate(targets):
+                t.setItem(row, 0, QtWidgets.QTableWidgetItem(label))
+                cell = QtWidgets.QWidget()
+                hl = QtWidgets.QHBoxLayout(cell)
+                hl.setContentsMargins(0, 0, 0, 0)
+                combo = QtWidgets.QComboBox()
+                for text, key in self.OPTIONS:
+                    combo.addItem(text, key)
+                spin = _spin(1.0, 0, 50, decimals=2, step=0.5)
+                hl.addWidget(combo)
+                hl.addWidget(spin)
+                t.setCellWidget(row, 1, cell)
+                t.setItem(row, 2, QtWidgets.QTableWidgetItem(""))
+                v = ov.get(name, "")
+                key = v if v in G.CLEARANCES or v == "" else "spiel"
+                combo.setCurrentIndex(max(0, combo.findData(key)))
+                if key == "spiel":
+                    try:
+                        spin.setValue(float(v))
+                    except ValueError:
+                        pass
+                spin.setEnabled(key == "spiel")
+                combo.currentIndexChanged.connect(lambda i, n=name, c=combo, s=spin: self._holeChanged(n, c, s))
+                spin.valueChanged.connect(lambda v, n=name, c=combo, s=spin: self._holeChanged(n, c, s))
+        for row, (name, label) in enumerate(targets):
+            it = self.holeTable.item(row, 2)
+            if it is not None:
+                it.setText(_fmt(G.holeDiameterFor(d, name), 2))
+
+    def _holeChanged(self, name, combo, spin):
+        key = combo.currentData()
+        spin.setEnabled(key == "spiel")
+        value = "{:g}".format(spin.value()) if key == "spiel" else key
+        G.setHoleOverride(self.data, name, value)
+        self.schedule()
 
     def takeSelection(self):
         root, face, point, edge = selectionRefs()
@@ -650,30 +935,121 @@ class CommandGarnitur:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        root, face, point, edge = selectionRefs()
-        if not face:
-            QtWidgets.QMessageBox.information(
-                Gui.getMainWindow(),
-                "Garnitur",
-                "Bitte zuerst eine ebene Fläche wählen.\n"
-                "Optional zusätzlich eine Ecke (Startpunkt) und eine Kante (Richtung).",
-            )
+        if selectionRefs()[1]:
+            createFromSelection()
+        else:
+            # erst Befehl, dann Flaeche waehlen
+            Gui.Control.showDialog(TaskPickFace())
+
+
+def createFromSelection():
+    root, face, point, edge = selectionRefs()
+    if not face:
+        return False
+    doc = App.ActiveDocument
+    doc.openTransaction("Garnitur einfügen")
+    try:
+        part = G.create(doc, root, face, point, edge)
+    except Exception as e:
+        doc.abortTransaction()
+        QtWidgets.QMessageBox.warning(Gui.getMainWindow(), "Garnitur", str(e))
+        return False
+    Gui.Selection.clearSelection()
+    Gui.Control.showDialog(TaskGarnitur(part, created=True))
+    return True
+
+
+class TaskPickFace:
+    """Wartet auf die Auswahl einer Flaeche und legt dann die Garnitur an."""
+
+    def __init__(self):
+        self.form = QtWidgets.QWidget()
+        self.form.setWindowTitle("Garnitur einfügen")
+        self.form.setWindowIcon(QtGui.QIcon(icon("Garnitur.svg")))
+        lay = QtWidgets.QVBoxLayout(self.form)
+        lbl = QtWidgets.QLabel(
+            "Ebene Fläche in der 3D-Ansicht wählen.\n\n"
+            "Optional vorher mit Strg eine Ecke (Startpunkt) und eine Kante "
+            "(Richtung) dazuwählen; die Fläche zuletzt."
+        )
+        lbl.setWordWrap(True)
+        lay.addWidget(lbl)
+        lay.addStretch(1)
+        self.done = False
+        Gui.Selection.addObserver(self)
+
+    # Auswahl-Beobachter
+    def addSelection(self, doc, obj, sub, pnt):
+        if self.done or not _element(plainSub(sub or "")).startswith("Face"):
             return
-        doc = App.ActiveDocument
-        doc.openTransaction("Garnitur einfügen")
+        self.done = True
+        QtCore.QTimer.singleShot(0, self._proceed)
+
+    def _proceed(self):
+        self._close()
+        if not createFromSelection():
+            # z. B. keine ebene Flaeche: erneut warten
+            Gui.Control.showDialog(TaskPickFace())
+
+    def _close(self):
         try:
-            part = G.create(doc, root, face, point, edge)
-        except Exception as e:
-            doc.abortTransaction()
-            QtWidgets.QMessageBox.warning(Gui.getMainWindow(), "Garnitur", str(e))
+            Gui.Selection.removeObserver(self)
+        except Exception:
+            pass
+        Gui.Control.closeDialog()
+
+    def getStandardButtons(self):
+        return QtWidgets.QDialogButtonBox.Cancel
+
+    def reject(self):
+        self._close()
+        return True
+
+
+class _CleanupObserver:
+    """Wird eine Garnitur geloescht (egal wie: Baum, Bauteil samt Inhalt,
+    nur das Bauteil ...), bleiben sonst Bohrungen in den Nachbarteilen,
+    Bindungen oder Folge-Garnituren zurueck. Nach dem Loeschen aufraeumen."""
+
+    TYPES = ("App::Part", "App::FeaturePython", "App::Link")
+
+    def __init__(self):
+        self.pending = set()
+
+    def slotDeletedObject(self, obj):
+        try:
+            if obj.TypeId not in self.TYPES:
+                return
+            name = obj.Document.Name
+        except Exception:
             return
-        Gui.Selection.clearSelection()
-        Gui.Control.showDialog(TaskGarnitur(part, created=True))
+        if name in self.pending:
+            return
+        self.pending.add(name)
+        QtCore.QTimer.singleShot(0, lambda: self._run(name))
+
+    def _run(self, name):
+        self.pending.discard(name)
+        if name not in App.listDocuments():
+            return
+        doc = App.getDocument(name)
+        try:
+            if G.cleanupOrphans(doc):
+                doc.recompute()
+        except Exception as e:
+            App.Console.PrintWarning("Garnitur aufräumen: {}\n".format(e))
+
+
+_cleanup = None
 
 
 def register():
+    global _cleanup
     if CMD not in Gui.listCommands():
         Gui.addCommand(CMD, CommandGarnitur())
+    if _cleanup is None:
+        _cleanup = _CleanupObserver()
+        App.addDocumentObserver(_cleanup)
 
 
 def registerInFasteners(fc):
