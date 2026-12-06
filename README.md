@@ -6,7 +6,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 
 | | Werkzeug | Funktion |
 |---|---|---|
-| <img src="icons/DofJoint.svg" width="32"> | **DOF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
+| <img src="icons/DofJoint.svg" width="32"> | **DoF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
 | <img src="icons/ShowDof.svg" width="32"> | **Freiheitsgrade anzeigen** | Verbleibende Freiheitsgrade eines Bauteils anzeigen |
 | <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Bauteil in einer oder zwei Richtungen vervielfältigen |
 | <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Bauteil um eine Achse vervielfältigen |
@@ -57,11 +57,11 @@ Wo die Befehle erscheinen:
 
 ## <img src="icons/DofJoint.svg" width="24"> DOF-Bindung
 
-![DOF-Bindung](docs/images/dof-bindung.png)
+![DoF-Bindung](docs/images/dof-bindung.png)
 
 1. Zwei Elemente aus zwei Bauteilen auswählen: Fläche, Kante, Ecke,
    Ursprungsebene, Ursprungspunkt oder Koordinatensystem. Das erste ist der Bezug.
-2. **DOF-Bindung** klicken. Nichts bewegt sich, weil die aktuelle Lage übernommen wird.
+2. **DoF-Bindung** klicken. Nichts bewegt sich, weil die aktuelle Lage übernommen wird.
 3. Freiheitsgrade sperren, per Haken oder Klick auf das Symbol in der 3D-Ansicht:
    - **grün** = frei
    - **rot** = gesperrt
@@ -71,19 +71,6 @@ Wo die Befehle erscheinen:
 Weil schon gesperrte Freiheitsgrade grau und nicht wählbar sind, entsteht keine
 Überbestimmung. Mittelebenen und Ursprünge lassen sich direkt als Bezug nutzen.
 Ein Teil kann so zum Beispiel mittig bleiben, auch wenn sich die Maße ändern.
-
-**Anzeige**: Nach dem Erstellen ist die DOF-Bindung ausgeblendet. Blendet man sie
-im Baum ein (Leertaste), zeigt die 3D-Ansicht die Achsenkreuze beider Elemente
-(x rot, y grün, z blau) und eine gestrichelte Verbindungslinie.
-
-**Bezug verloren**: Ändert sich die Form eines Teils (Ausschnitt, Bohrung,
-Neuberechnung eines SheetMetal-Teils), vergibt FreeCAD Flächen- und Eckennamen
-manchmal neu. AET4FreeCAD merkt sich zu jedem Bezug Lage und Form des Elements
-und hängt Bindungen nach dem Neuberechnen selbst um. Das gilt für DOF-Bindungen und
-für die normalen FreeCAD-Bindungen (z. B. *Distance*). Lässt sich ein Element
-nicht eindeutig wiederfinden, steht im Baum ein **!** an der Bindung, und das
-Ausgabefenster nennt den fehlenden Bezug. Bei einer DOF-Bindung bleibt das
-Bauteil dann an seiner Stelle, statt wegzuspringen. Im Dialog die Elemente neu wählen.
 
 ## <img src="icons/ShowDof.svg" width="24"> Freiheitsgrade anzeigen
 
@@ -124,20 +111,9 @@ Bohrungen werden in die geklemmten Teile geschnitten.
 
 1. Eine **ebene Fläche** wählen. Optional dazu eine **Ecke** (Startpunkt, sonst
    die Flächenmitte) und eine **Kante** (x-Richtung, sonst die längste Kante).
-   Man kann auch zuerst den Befehl starten und dann die Fläche anklicken.
 2. **Garnitur einfügen** klicken. Der Dialog öffnet sich, alle Änderungen
    werden sofort angezeigt:
-   - **Position**: Versatz X/Y vom Startpunkt und Drehung. **In 3D-Ansicht
-     platzieren** ist bei einer neuen Garnitur gleich aktiv: Ein Fadenkreuz folgt
-     der Maus über die Fläche und zeigt die Abstände zu den nächsten
-     Flächenkanten in ±x und ±y. Eingerastet wird auf diese **Kantenabstände**
-     (nicht auf die X/Y-Werte des Bezugspunkts), je nach Zoomstufe auf
-     50 / 25 / 10 / 5 / 2,5 / 1 / 0,5 / 0,25 / 0,1 / 0,05 / 0,01 mm. Das aktuelle
-     Raster steht neben dem Fadenkreuz. Fadenkreuz, Kugel und
-     Maßzahlen haben bei jeder Zoomstufe dieselbe Bildschirmgröße. Weit
-     herausgezoomt stehen die Werte hinter dem Flächenrand, damit sie sich nicht
-     überlagern. Stark hineingezoomt bleiben sie nahe am Fadenkreuz. Ein Klick
-     übernimmt die Position, Esc bricht ab.
+   - **Position**: Versatz X/Y vom Startpunkt und Drehung.
    - **Lochbild**: *Abstände X* und *Abstände Y* zwischen den
      Schrauben, getrennt durch Leerzeichen; `n*a` heißt n-mal der Abstand a.
      `50 2*70` ergibt zum Beispiel vier Schrauben in einer Reihe, leer heißt eine
