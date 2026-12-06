@@ -4,7 +4,7 @@
 Manches kann erst nach dem Recompute erledigt werden, weil der Assembly-Solver
 die Teile am Ende des Recompute bewegt:
 
-- Hilfsbindungen der DOF-Bindungen mit verlorenen Bezuegen neu setzen,
+- Hilfsbindungen der DoF-Bindungen mit verlorenen Bezuegen neu setzen,
 - Spiegelungen neu spiegeln, wenn sich das Original bewegt hat,
 - Bohrungen nachbohren, wenn sich Garnituren oder gebohrte Teile bewegt haben.
 

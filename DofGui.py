@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""DOF-Bindung: Oberflaeche (Befehle, Aufgabenpanel, View-Provider)."""
+"""DoF-Bindung: Oberflaeche (Befehle, Aufgabenpanel, View-Provider)."""
 
 import math
 import os
@@ -58,7 +58,7 @@ STATUS_TEXT = {
 
 def startEditDofJoint(dj):
     if Gui.Control.activeDialog():
-        App.Console.PrintWarning(tr("DOF-Bindung: Erst den offenen Aufgabendialog schliessen.\n"))
+        App.Console.PrintWarning(tr("DoF-Bindung: Erst den offenen Aufgabendialog schliessen.\n"))
         return True
     assembly = DofCore.getAssembly(dj)
     if assembly is None:
@@ -265,7 +265,7 @@ class ViewProviderDofJoint:
         return startEditDofJoint(vobj.Object)
 
     def setupContextMenu(self, vobj, menu):
-        action = menu.addAction(tr("DOF-Bindung bearbeiten"))
+        action = menu.addAction(tr("DoF-Bindung bearbeiten"))
         action.triggered.connect(lambda: startEditDofJoint(vobj.Object))
 
     def startEdit(self, obj):
@@ -365,7 +365,7 @@ def selectRef(assembly, ref):
 
 
 class TaskDofJoint:
-    """Erstellen und Bearbeiten einer DOF-Bindung.
+    """Erstellen und Bearbeiten einer DoF-Bindung.
 
     Die Elemente werden wie bei den FreeCAD-Bindungen per Auswahl bestimmt:
     das zuerst gewaehlte Element ist Element 1 (Bezugssystem).
@@ -380,11 +380,11 @@ class TaskDofJoint:
         self.status = {}
         self.selRefs = []
         self.doc.openTransaction(
-            tr("DOF-Bindung erstellen") if self.creating else tr("DOF-Bindung bearbeiten")
+            tr("DoF-Bindung erstellen") if self.creating else tr("DoF-Bindung bearbeiten")
         )
 
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(tr("DOF-Bindung"))
+        self.form.setWindowTitle(tr("DoF-Bindung"))
         self.form.setWindowIcon(QtGui.QIcon(icon("DofJoint.svg")))
         lay = QtWidgets.QVBoxLayout(self.form)
 
@@ -605,12 +605,12 @@ class TaskDofJoint:
         try:
             DofCore.syncHelpers(self.dj)
         except Exception as e:
-            QtWidgets.QMessageBox.warning(self.form, tr("DOF-Bindung"), str(e))
+            QtWidgets.QMessageBox.warning(self.form, tr("DoF-Bindung"), str(e))
         self.doc.recompute()
         try:
             self.assembly.solve()
         except Exception as e:
-            App.Console.PrintWarning(tr("DOF-Bindung: Solver: {}\n").format(e))
+            App.Console.PrintWarning(tr("DoF-Bindung: Solver: {}\n").format(e))
         self.refreshUi()
 
     def refreshUi(self):
@@ -662,7 +662,7 @@ class TaskDofJoint:
         try:
             self.status, doubled, unknown, _ = DofAnalysis.dofStatus(self.dj)
         except Exception as e:
-            App.Console.PrintWarning(tr("DOF-Bindung: Analyse fehlgeschlagen: {}\n").format(e))
+            App.Console.PrintWarning(tr("DoF-Bindung: Analyse fehlgeschlagen: {}\n").format(e))
             self.status, doubled, unknown = {}, [], []
         for a in DofCore.AXES:
             for kind, cb, prop in (
@@ -771,14 +771,14 @@ class TaskDofJoint:
     def accept(self):
         if self.dj is None:
             QtWidgets.QMessageBox.information(
-                self.form, tr("DOF-Bindung"), tr("Bitte zwei Elemente aus zwei Bauteilen auswählen.")
+                self.form, tr("DoF-Bindung"), tr("Bitte zwei Elemente aus zwei Bauteilen auswählen.")
             )
             return False
         self._cleanup()
         try:
             DofCore.syncHelpers(self.dj)
         except Exception as e:
-            App.Console.PrintError("DOF-Bindung: {}\n".format(e))
+            App.Console.PrintError("DoF-Bindung: {}\n".format(e))
         self.doc.recompute()
         try:
             self.assembly.solve()
@@ -809,7 +809,7 @@ class CommandCreateDofJoint:
     def GetResources(self):
         return {
             "Pixmap": icon("DofJoint.svg"),
-            "MenuText": tr("DOF-Bindung"),
+            "MenuText": tr("DoF-Bindung"),
             "ToolTip": (
                 tr("Zwei Elemente aus zwei Bauteilen binden und die Freiheitsgrade "
                 "einzeln sperren (Flächen, Kanten, Ecken, Ursprungsebenen, "
@@ -864,7 +864,7 @@ class PartDofViewer:
             try:
                 fr = DofAnalysis.partFreedom(assembly, part)
             except Exception as e:
-                App.Console.PrintWarning(tr("DOF-Anzeige: {}\n").format(e))
+                App.Console.PrintWarning(tr("DoF-Anzeige: {}\n").format(e))
                 continue
             c = part.Shape.BoundBox.Center
             size = DofGlyphs.glyphSize([part])
@@ -879,7 +879,7 @@ class PartDofViewer:
                 txt = tr("{}: {} FG").format(part.Label, fr["count"])
             ov.add(DofGlyphs._label(txt, c + App.Vector(0, 0, size * 1.3), (1, 1, 1)))
             App.Console.PrintMessage(
-                tr("DOF-Anzeige {}: {} Freiheitsgrad(e) ({} Verschiebung, {} Drehung){}\n").format(
+                tr("DoF-Anzeige {}: {} Freiheitsgrad(e) ({} Verschiebung, {} Drehung){}\n").format(
                     part.Label,
                     fr["count"],
                     len(fr["translations"]),
@@ -912,10 +912,10 @@ class CommandShowDof:
         if not on and PartDofViewer.instance is not None:
             PartDofViewer.instance.stop()
             PartDofViewer.instance = None
-            App.Console.PrintMessage(tr("DOF-Anzeige aus\n"))
+            App.Console.PrintMessage(tr("DoF-Anzeige aus\n"))
         elif on and PartDofViewer.instance is None:
             PartDofViewer.instance = PartDofViewer()
-            App.Console.PrintMessage(tr("DOF-Anzeige an: Bauteil auswählen\n"))
+            App.Console.PrintMessage(tr("DoF-Anzeige an: Bauteil auswählen\n"))
 
 
 # ---------------------------------------------------------------------------
@@ -933,7 +933,7 @@ PATTERN_TASK_COMMANDS = [
 
 class _ControlProxy:
     """Leitet alles an Gui.Control weiter, ergaenzt aber die Befehlsliste
-    des Assembly-Watchers 'Randbedingungen' um die DOF-Befehle."""
+    des Assembly-Watchers 'Randbedingungen' um die DoF-Befehle."""
 
     def __init__(self, real):
         self._real = real
@@ -977,7 +977,7 @@ def _onWorkbenchActivated(name):
     if name != "AssemblyWorkbench":
         return
     if _patchAssemblyWorkbench():
-        # Watcher wurden gerade schon ohne DOF-Befehle gesetzt: neu setzen
+        # Watcher wurden gerade schon ohne DoF-Befehle gesetzt: neu setzen
         Gui.Control.clearTaskWatcher()
         Gui.getWorkbench("AssemblyWorkbench").setWatchers()
 
@@ -995,7 +995,7 @@ def _repairRun(doc):
     """Hilfsbindungen mit verlorenen Bezuegen neu setzen (z. B. nach dem Neuberechnen
     von SheetMetal-Teilen oder wenn eine Bohrung dazukommt)."""
     if DofCore.repairHelpers(doc):
-        App.Console.PrintMessage(tr("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n"))
+        App.Console.PrintMessage(tr("DoF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n"))
         return True
     return False
 
@@ -1025,7 +1025,7 @@ def _refObj(ref):
 
 
 class _DeleteObserver:
-    """DOF-Bindungen verweisen ueber versteckte Links auf ihre Bauteile; FreeCAD
+    """DoF-Bindungen verweisen ueber versteckte Links auf ihre Bauteile; FreeCAD
     sieht sie deshalb nicht als abhaengig an und laesst sie beim Loeschen eines
     Bauteils stehen. Hier: Bindungen merken, deren Bauteil geloescht wird, und
     danach (ausserhalb des Loeschens, als eigener Rueckgaengig-Schritt) entfernen."""
@@ -1076,12 +1076,12 @@ class _DeleteObserver:
                 dead.append(dj)
         if not dead:
             return
-        doc.openTransaction(tr("DOF-Bindung entfernen"))
+        doc.openTransaction(tr("DoF-Bindung entfernen"))
         try:
             for dj in dead:
                 label = dj.Label
                 DofCore.deleteDofJoint(dj)
-                App.Console.PrintMessage(tr("DOF-Bindung „{}“ entfernt (Bauteil gelöscht).\n").format(label))
+                App.Console.PrintMessage(tr("DoF-Bindung „{}“ entfernt (Bauteil gelöscht).\n").format(label))
         finally:
             doc.commitTransaction()
         doc.recompute()
@@ -1125,7 +1125,7 @@ def _refsRun(doc):
 
 
 def _markersCheck(doc):
-    """Nach dem Loesen (Bauteile bewegt) die sichtbaren DOF-Bindungen und
+    """Nach dem Loesen (Bauteile bewegt) die sichtbaren DoF-Bindungen und
     Spiegelebenen neu zeichnen. Nie faellig, nur Anzeige."""
     for o in doc.Objects:
         vp = getattr(getattr(o, "ViewObject", None), "Proxy", None)
@@ -1137,9 +1137,9 @@ def _markersCheck(doc):
 def registerFollowUps():
     import AetRecompute
 
-    AetRecompute.register(AetRecompute.Task("DOF-Anzeige", _markersCheck, lambda doc: False))
+    AetRecompute.register(AetRecompute.Task("DoF-Anzeige", _markersCheck, lambda doc: False))
     AetRecompute.register(AetRecompute.Task("Bezüge", _refsCheck, _refsRun, waitForDialog=True))
-    AetRecompute.register(AetRecompute.Task("DOF-Hilfsbindungen", _repairCheck, _repairRun))
+    AetRecompute.register(AetRecompute.Task("DoF-Hilfsbindungen", _repairCheck, _repairRun))
     AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
     AetRecompute.install()
     global _deleteObserver

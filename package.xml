@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>AET4FreeCAD</name>
-  <description>Advanced Engineering Tools for FreeCAD: DOF-Bindungen mit einzeln sperrbaren Freiheitsgraden, Freiheitsgrad-Anzeige, Rechteck- und Radial-Anordnung sowie Spiegeln von Bauteilen; Schraubengarnituren mit automatischer Laenge und Bohrungen sowie Nieten (DIN 660, ISO 15977, ISO 15978) fuer die Fasteners Workbench; Kosten-Abschnitt im Dialog Masseeigenschaften.</description>
+  <description>Advanced Engineering Tools for FreeCAD: DoF joints with individually lockable degrees of freedom, degree-of-freedom display, rectangular and polar patterns and mirroring of parts; bolt assemblies with automatic length and holes, plus rivets (DIN 660, ISO 15977, ISO 15978) for the Fasteners workbench; cost section in the Mass Properties dialog. Interface in English and German.</description>
   <version>0.2.0</version>
   <date>2026-12-06</date>
   <maintainer email="none@example.invalid">AET4FreeCAD contributors</maintainer>

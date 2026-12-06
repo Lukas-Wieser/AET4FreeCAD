@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""DOF-Bindung: Kernlogik ohne GUI.
+"""DoF-Bindung: Kernlogik ohne GUI.
 
-Eine DOF-Bindung verbindet zwei Elemente (Flaeche, Kante, Ecke, Ursprungsebene,
+Eine DoF-Bindung verbindet zwei Elemente (Flaeche, Kante, Ecke, Ursprungsebene,
 Ursprungspunkt, LCS ...) zweier Bauteile und sperrt gezielt einzelne
 Freiheitsgrade (Tx, Ty, Tz, Rx, Ry, Rz) im Koordinatensystem von Element 1.
 
 Der eingebaute Assembly-Solver (Ondsel/MbD) kennt nur feste Bindungstypen.
-Deshalb erzeugt jede DOF-Bindung unsichtbare Hilfsbindungen (Unterklassen der
+Deshalb erzeugt jede DoF-Bindung unsichtbare Hilfsbindungen (Unterklassen der
 FreeCAD-Joint-Klasse), deren Koordinatensysteme (JCS) sie selbst berechnet:
 
     alle 6 gesperrt         -> Fest (Fixed)
@@ -19,6 +19,8 @@ FreeCAD-Joint-Klasse), deren Koordinatensysteme (JCS) sie selbst berechnet:
 So entstehen keine doppelt gesperrten Freiheitsgrade, auch nicht bei
 Ursprungsebenen und Ursprungspunkten.
 """
+
+import re
 
 import FreeCAD as App
 import Part
@@ -246,6 +248,61 @@ def syncHelpers(dj):
     return keep
 
 
+AUTO_LABEL = "AetAutoLabel"
+_NUMBERED = re.compile(r"^(.*?)\s*(\d{3})$")
+
+
+def baseName(label):
+    """'Fußwinkel 002' -> 'Fußwinkel' (Bezeichnung ohne laufende Nummer)."""
+    m = _NUMBERED.match(label or "")
+    return m.group(1) if m else (label or "")
+
+
+def _usedNumbers(doc, base, skip):
+    used = set()
+    for o in doc.Objects:
+        if o is skip:
+            continue
+        if o.Label == base:
+            used.add(1)  # 'Fußwinkel' belegt die 001
+            continue
+        m = _NUMBERED.match(o.Label)
+        if m and m.group(1) == base:
+            used.add(int(m.group(2)))
+    return used
+
+
+def autoLabel(obj, base, new=False, legacy=None):
+    """Bezeichnung 'base 001', 'base 002' ... setzen, solange sie automatisch ist.
+
+    Hat der Nutzer das Objekt umbenannt, bleibt sein Name. Aeltere Objekte
+    ohne Merker gelten als automatisch, wenn legacy(Label) zutrifft.
+    Eine vorhandene Nummer bleibt erhalten, wenn sie frei ist.
+    """
+    # eigene Eigenschaft: ein Link reicht die seines Ziels durch
+    own = AUTO_LABEL in obj.PropertiesList
+    stored = obj.getPropertyByName(AUTO_LABEL) if own else None
+    if stored is not None:
+        if obj.Label != stored:
+            return
+    elif not new and not (legacy and legacy(obj.Label)):
+        return
+    used = _usedNumbers(obj.Document, base, obj)
+    m = _NUMBERED.match(obj.Label) if not new else None
+    n = int(m.group(2)) if m else 0
+    if n < 1 or n in used:
+        n = 1
+        while n in used:
+            n += 1
+    label = "{} {:03d}".format(base, n)
+    if obj.Label != label:
+        obj.Label = label
+    if not own:
+        obj.addProperty("App::PropertyString", AUTO_LABEL, "AET4FreeCAD", "intern")
+        obj.setEditorMode(AUTO_LABEL, 2)
+    setattr(obj, AUTO_LABEL, obj.Label)
+
+
 def hideInTree(obj):
     """Hilfsobjekte nicht im Baum zeigen.
 
@@ -264,7 +321,7 @@ def createHelper(dj, role):
             group = o
             break
     if group is None:
-        raise RuntimeError(tr("DOF-Bindung liegt nicht in einer Bindungsgruppe."))
+        raise RuntimeError(tr("DoF-Bindung liegt nicht in einer Bindungsgruppe."))
     h = group.newObject("App::FeaturePython", "DofHelper")
     DofHelperJoint(h, dj, role)
     if App.GuiUp:
@@ -291,7 +348,7 @@ def parentRefsLost(helper):
 
 
 class DofHelperJoint(JointObject.Joint):
-    """Hilfsbindung fuer den Solver. Koordinatensysteme kommen von der DOF-Bindung."""
+    """Hilfsbindung fuer den Solver. Koordinatensysteme kommen von der DoF-Bindung."""
 
     def __init__(self, obj, parent, role):
         # bewusst nicht Joint.__init__: das wuerde setJointConnectors() und
@@ -306,8 +363,8 @@ class DofHelperJoint(JointObject.Joint):
         self.createProperties(obj)
         # global: kein Bereichs-Check ("links are out of scope"), falls Bindung und
         # Hilfsbindung kurzzeitig in verschiedenen Gruppen liegen (Loeschen, Umhaengen)
-        obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", tr("Zugehörige DOF-Bindung"))
-        obj.addProperty("App::PropertyString", "DofRole", "DOF", tr("Rolle der Hilfsbindung"))
+        obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DoF", tr("Zugehörige DoF-Bindung"))
+        obj.addProperty("App::PropertyString", "DofRole", "DoF", tr("Rolle der Hilfsbindung"))
         obj.DofParent = parent
         obj.DofRole = role
         for p in ("JointType", "DofParent", "DofRole"):
@@ -318,12 +375,12 @@ class DofHelperJoint(JointObject.Joint):
         if obj.getTypeIdOfProperty("DofParent") == "App::PropertyLink":
             dj = obj.DofParent  # aeltere Dateien auf globalen Link umstellen
             obj.removeProperty("DofParent")
-            obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", tr("Zugehörige DOF-Bindung"))
+            obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DoF", tr("Zugehörige DoF-Bindung"))
             obj.DofParent = dj
             obj.setEditorMode("DofParent", 1)
 
     def execute(self, obj):
-        # Bezug der DOF-Bindung verloren: Lage des Elements unbekannt (FreeCAD
+        # Bezug der DoF-Bindung verloren: Lage des Elements unbekannt (FreeCAD
         # rechnet dann am Ursprung des Ursprungsteils). Hilfsbindung aussetzen,
         # statt die Bauteile dorthin zu ziehen; wieder aktiv, sobald der Bezug passt.
         lost = parentRefsLost(obj)
@@ -375,14 +432,14 @@ class DofHelperJoint(JointObject.Joint):
         self.redrawJointPlacements(obj)
 
     def onChanged(self, obj, prop):
-        # Abstand wird von der DOF-Bindung gesetzt: kein eigenes Loesen ausloesen.
+        # Abstand wird von der DoF-Bindung gesetzt: kein eigenes Loesen ausloesen.
         if prop == "Distance":
             return
         super().onChanged(obj, prop)
 
 
 # ---------------------------------------------------------------------------
-# DOF-Bindung
+# DoF-Bindung
 # ---------------------------------------------------------------------------
 
 
@@ -418,8 +475,8 @@ class DofJoint:
             tr("Werte"),
             tr("Gehaltene Ausrichtung von Element 2 relativ zu Element 1"),
         )
-        add("App::PropertyLinkListHidden", "Helpers", "DOF", tr("Hilfsbindungen für den Solver"))
-        add("App::PropertyString", "Status", "DOF", tr("Zustand"))
+        add("App::PropertyLinkListHidden", "Helpers", "DoF", tr("Hilfsbindungen für den Solver"))
+        add("App::PropertyString", "Status", "DoF", tr("Zustand"))
         obj.setEditorMode("Status", 1)
 
     def onDocumentRestored(self, obj):
@@ -454,7 +511,7 @@ def getAssembly(obj):
 def createDofJoint(assembly, ref1, ref2):
     group = UtilsAssembly.getJointGroup(assembly)
     dj = group.newObject("App::FeaturePython", "DofJoint")
-    dj.Label = tr("DOF-Bindung")
+    dj.Label = tr("DoF-Bindung")
     DofJoint(dj)
     dj.Reference1 = ref1
     dj.Reference2 = ref2
@@ -512,7 +569,7 @@ def repairHelpers(doc):
                 syncHelpers(o)
                 n += 1
             except Exception as e:
-                App.Console.PrintWarning("DOF-Bindung {}: {}\n".format(o.Label, e))
+                App.Console.PrintWarning("DoF-Bindung {}: {}\n".format(o.Label, e))
     return n
 
 

@@ -215,7 +215,7 @@ def testAssembly():
     data = G.dataOf(part)
     check("Assembly: Garnitur ist Bauteil der Baugruppe", part in asm.Group)
     check("Assembly: Klemmlänge 25", near(data.ClampLength.Value, 25), "({:.3f})".format(data.ClampLength.Value))
-    check("Assembly: DOF-Bindung zum Blech", bool(data.HoldJoint) and doc.getObject(data.HoldJoint) is not None,
+    check("Assembly: DoF-Bindung zum Blech", bool(data.HoldJoint) and doc.getObject(data.HoldJoint) is not None,
           data.HoldJoint)
     check("Assembly: Bindung gehört zum Bauteil der Fläche", data.Component == top.Name, data.Component)
 
@@ -310,7 +310,7 @@ def testRefsMirror():
           "ΔV={:.1f}".format(vol_w - winkel.Shape.Volume))
     check("Bezug auf Seitenfläche bleibt gültig", not _broken(ref.Ref), str(ref.Ref[1]))
     helpers_ok = not any(_broken(h.Reference1) or _broken(h.Reference2) for h in dj.Helpers)
-    check("DOF-Hilfsbindungen gültig", helpers_ok)
+    check("DoF-Hilfsbindungen gültig", helpers_ok)
     G.remove(part)
     doc.recompute()
     check("Löschen: Body wieder sichtbar", winkel.Tip.Visibility and near(winkel.Shape.Volume, vol_w, 0.01),
@@ -438,6 +438,35 @@ def testFollowers():
     hv = math.pi * (data.HoleDiameter.Value / 2) ** 2
     fol = G.followersOf(part)
     check("Folge-Garnituren: Anordnung + Spiegel", len(fol) == 2, str([f.Label for f in fol]))
+    copies = [c for c in list(pat.Copies) + list(mir.Copies) if c is not None]
+    check("Bezeichnung Kopien: Lasche 002/003 (Original = 001)",
+          sorted(c.Label for c in copies) == ["Lasche 002", "Lasche 003"], str([c.Label for c in copies]))
+    gl = sorted([part.Label] + [f.Label for f in fol])
+    base = DofCore.baseName(part.Label)
+    check("Bezeichnung Garnituren: 001/002/003",
+          gl == [base + " 001", base + " 002", base + " 003"] and base.startswith("Garnitur M"), str(gl))
+    pg = DofPattern._plainGroup(lasche)
+    check("Bauteilgruppe: Original + Kopien, 'Lasche (3×)'",
+          DofPattern.isPartGroup(pg) and pg.Label == "Lasche (3×)"
+          and all(DofPattern._plainGroup(c) is pg for c in copies),
+          pg.Label if pg else "keine Gruppe")
+    grp = G.connectorGroup(asm)
+    check("Gruppe Verbindungsmittel: Garnitur + Kopien darin",
+          part in grp.Group and all(f in grp.Group for f in fol) and grp in asm.Group,
+          str([o.Label for o in grp.Group]))
+    # aeltere Datei: Garnituren direkt in der Baugruppe -> werden verschoben
+    for o in [part] + fol:
+        grp.removeObject(o)
+        asm.addObject(o)
+    doc.recompute()
+    moved = G.groupConnectors(asm)
+    doc.recompute()
+    check("Alte Datei: Garnituren in die Gruppe verschoben", moved == 3 and part in grp.Group, str(moved))
+    c0 = copies[0]
+    c0.Label = "Mein Name"
+    DofPattern.syncPattern(DofPattern.patternOf(c0) if hasattr(DofPattern, "patternOf") else pat)
+    DofPattern.syncPattern(mir)
+    check("Eigener Name bleibt nach Neuberechnen", c0.Label == "Mein Name", c0.Label)
     check("Lasche: nur eine Bohrung (keine doppelte)", near(vl - lasche.Shape.Volume, hv * 10, 1.0),
           "ΔV={:.1f}".format(vl - lasche.Shape.Volume))
     check("Spiegel: Bohrung einmal (vom Original)", near(mshape.Shape.Volume, lasche.Shape.Volume, 0.5),
@@ -692,7 +721,7 @@ def testRefRepair():
           not AetRefs.broken(j.Reference2) and normal(b, j.Reference2).z > 0.99, str(j.Reference2[1]))
     App.closeDocument(doc.Name)
 
-    # DOF-Bindung (alles gesperrt) mit verlorenem, nicht wiederzufindendem Bezug:
+    # DoF-Bindung (alles gesperrt) mit verlorenem, nicht wiederzufindendem Bezug:
     # Hilfsbindungen aussetzen, sonst zieht der Solver das Bauteil zum Ursprung
     doc, b, dj, j = setup("RefLost")
     doc.removeObject(j.Name)
@@ -710,10 +739,10 @@ def testRefRepair():
     for o in doc.Objects:
         o.touch()
     doc.recompute()
-    check("DOF-Bindung mit verlorenem Bezug: Hilfsbindungen ausgesetzt",
+    check("DoF-Bindung mit verlorenem Bezug: Hilfsbindungen ausgesetzt",
           AetRefs.broken(dj.Reference2) and len(dj.Helpers) > 0 and all(h.Suppressed for h in dj.Helpers),
           str([h.Suppressed for h in dj.Helpers]))
-    check("DOF-Bindung mit verlorenem Bezug meldet Fehler (Symbol „!“)", "Invalid" in dj.State, str(dj.State))
+    check("DoF-Bindung mit verlorenem Bezug meldet Fehler (Symbol „!“)", "Invalid" in dj.State, str(dj.State))
     check("Bauteil springt nicht zum Ursprung", b.Placement.isSame(before, 1e-6),
           "{} -> {}".format(before.Base, b.Placement.Base))
     # Bezug neu gewaehlt: Hilfsbindungen wieder aktiv
@@ -728,8 +757,54 @@ def testRefRepair():
     App.closeDocument(doc.Name)
 
 
+def testPartGroup():
+    """Original und Kopien in einer Gruppe; alte Dateien; Aufloesen."""
+    import JointObject
+    import DofPattern
+
+    doc = App.newDocument("Gruppe")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    winkel = plateBody(doc, "Winkel", 0, 10, parent=asm)
+    g = jg.newObject("App::FeaturePython", "GroundedJoint")
+    JointObject.GroundedJoint(g, winkel)
+    doc.recompute()
+    pat = DofPattern.createPattern(asm, winkel, "Rechteck")
+    pat.Count1, pat.Spacing1, pat.Dir1, pat.Count2 = 3, 150, App.Vector(1, 0, 0), 1
+    DofPattern.syncPattern(pat)
+    doc.recompute()
+    pg = DofPattern._plainGroup(winkel)
+    check("Gruppe: Winkel (3×)", pg is not None and pg.Label == "Winkel (3×)", pg.Label if pg else "-")
+    xs = sorted(round(c.Placement.Base.x) for c in pat.Copies)
+    check("Gruppe: Kopien an der richtigen Stelle", xs == [150, 300], str(xs))
+    # alte Datei: alles direkt in der Baugruppe
+    for o in list(pg.Group):
+        pg.removeObject(o)
+        asm.addObject(o)
+    doc.removeObject(pg.Name)
+    doc.recompute()
+    n = DofPattern.groupPattern(pat)
+    pg = DofPattern._plainGroup(winkel)
+    check("Alte Datei: gruppiert", n == 3 and pg is not None and len(pg.Group) == 3, str(n))
+    pat.Count1 = 2
+    DofPattern.syncPattern(pat)
+    check("Weniger Kopien: Bezeichnung nachgefuehrt", pg.Label == "Winkel (2×)", pg.Label)
+    try:
+        asm.solve()
+    except Exception as e:
+        print("solve:", e)
+    doc.recompute()
+    check("Nach dem Loesen: Kopie bleibt", round(pat.Copies[0].Placement.Base.x) == 150, str(pat.Copies[0].Placement.Base.x))
+    gname = pg.Name
+    DofPattern.deletePattern(pat)
+    doc.recompute()
+    check("Muster geloescht: Gruppe aufgeloest", doc.getObject(gname) is None and DofPattern._plainGroup(winkel) is None
+          and winkel in asm.Group, str([o.Label for o in asm.Group]))
+    App.closeDocument(doc.Name)
+
+
 def run():
-    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testDiameterChange, testRefRepair, testEdgeSnap):
+    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
         try:
             t()
         except Exception:

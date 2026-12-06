@@ -260,7 +260,7 @@ def locksBetween(assembly, partA, partB, exclude=()):
 
 
 def dofStatus(dj):
-    """Status der 6 Freiheitsgrade einer DOF-Bindung.
+    """Status der 6 Freiheitsgrade einer DoF-Bindung.
 
     Rueckgabe: dict 'Tx'.. 'Rz' -> 'frei' | 'gesperrt' | 'anderweitig'
     plus Liste der Bindungen, die nicht ausgewertet werden konnten.

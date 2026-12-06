@@ -18,7 +18,7 @@ Abhilfe in zwei Teilen:
   ohne gemerkte Geometrie (z. B. direkt nach dem Oeffnen schon verloren)
   dient die zuletzt berechnete Lage der Bindung (Placement1/2) als Anhalt.
 
-Betroffen sind FreeCAD-Bindungen und DOF-Bindungen (auch die Haltebindungen
+Betroffen sind FreeCAD-Bindungen und DoF-Bindungen (auch die Haltebindungen
 der Garnituren); die Hilfsbindungen setzt ``DofCore.repairHelpers`` neu.
 """
 
@@ -39,7 +39,7 @@ SIG_PROP = "AetRefSignature"  # versteckte Eigenschaft an der Bindung
 
 
 def isBindingJoint(obj):
-    """FreeCAD-Bindung oder DOF-Bindung (keine Hilfsbindung)."""
+    """FreeCAD-Bindung oder DoF-Bindung (keine Hilfsbindung)."""
     cls = getattr(getattr(obj, "Proxy", None), "__class__", None)
     return cls is not None and cls.__name__ in ("Joint", "DofJoint") and hasattr(obj, "Reference1")
 

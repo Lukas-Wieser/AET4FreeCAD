@@ -2,7 +2,7 @@
 """Muster fuer Baugruppen: Rechteck-Anordnung, Radial-Anordnung, Spiegeln.
 
 Jede Kopie ist ein eigenes Bauteil (App::Link) und wird mit einer voll
-gesperrten DOF-Bindung relativ zum Original gehalten. Bewegt sich das Original,
+gesperrten DoF-Bindung relativ zum Original gehalten. Bewegt sich das Original,
 folgen die Kopien beim Loesen.
 
 Richtungen, Achse und Spiegelebene werden in Baugruppen-Koordinaten gespeichert
@@ -20,6 +20,11 @@ from AetI18n import tr, trf
 
 PATTERN_TYPES = ["Rechteck", "Radial", "Spiegeln"]
 TYPE_LABEL = {"Rechteck": tr("Rechteck-Anordnung"), "Radial": tr("Radial-Anordnung"), "Spiegeln": tr("Spiegelung")}
+
+
+def _oldCopyLabel(label):
+    """Automatische Bezeichnung bis 0.2, z. B. 'Lasche (Spiegelung 1)'."""
+    return label.endswith(")")
 
 
 def wholeRef(part):
@@ -317,13 +322,125 @@ def migrateMirror(pat):
 # ---------------------------------------------------------------------------
 
 
+PART_GROUP = "AetPartGroup"
+
+
+def _plainGroup(obj):
+    """Einfache Gruppe (App::DocumentObjectGroup), in der obj liegt, oder None."""
+    try:
+        g = obj.getParentGroup()
+    except Exception:
+        return None
+    if g is not None and g.TypeId == "App::DocumentObjectGroup":
+        return g
+    return None
+
+
+def isPartGroup(obj):
+    return obj is not None and obj.TypeId == "App::DocumentObjectGroup" and PART_GROUP in obj.PropertiesList
+
+
+def _move(obj, frm, to):
+    if frm is not None:
+        frm.removeObject(obj)
+    to.addObject(obj)
+
+
+def copyContainer(pat, assembly):
+    """Ort der Kopien: neben dem Original.
+
+    Liegt das Original direkt in der Baugruppe, entsteht eine Gruppe
+    'Name (n×)' fuer Original und Kopien (Garnituren: 'Verbindungsmittel').
+    Liegt es schon in einer einfachen Gruppe, kommen die Kopien dorthin.
+    Sonst (z. B. Unterbaugruppe) bleiben sie direkt in der Baugruppe.
+    """
+    src = pat.Source
+    g = _plainGroup(src)
+    if g is not None:
+        return g
+    try:
+        par = src.getParentGroup()
+    except Exception:
+        par = None
+    if par not in (None, assembly) or src not in assembly.Group:
+        return assembly
+    try:
+        import FstGarnitur as G
+
+        if G.isGarniturPart(src) or (G.isLink(src) and G.isFollower(src)):
+            g = G.connectorGroup(assembly)
+            _move(src, assembly, g)
+            return g
+    except ImportError:
+        pass
+    g = assembly.newObject("App::DocumentObjectGroup", "Bauteilgruppe")
+    g.addProperty("App::PropertyString", PART_GROUP, "AET4FreeCAD", "intern")
+    g.setEditorMode(PART_GROUP, 2)
+    setattr(g, PART_GROUP, DofCore.baseName(src.Label))
+    _move(src, assembly, g)
+    syncGroupLabel(g)
+    return g
+
+
+def syncGroupLabel(g):
+    """'Fußwinkel (4×)'; ein selbst vergebener Name bleibt."""
+    if not isPartGroup(g):
+        return
+    own = DofCore.AUTO_LABEL in g.PropertiesList
+    if own and g.Label != g.getPropertyByName(DofCore.AUTO_LABEL):
+        return
+    label = "{} ({}×)".format(getattr(g, PART_GROUP) or g.Name, len(g.Group))
+    if g.Label != label:
+        g.Label = label
+    if not own:
+        g.addProperty("App::PropertyString", DofCore.AUTO_LABEL, "AET4FreeCAD", "intern")
+        g.setEditorMode(DofCore.AUTO_LABEL, 2)
+    setattr(g, DofCore.AUTO_LABEL, g.Label)
+
+
+def dissolveGroupIfSingle(g):
+    """Bauteilgruppe mit nur noch einem Teil aufloesen (letztes Muster geloescht)."""
+    if not isPartGroup(g):
+        return
+    assembly = DofCore.getAssembly(g)
+    if len(g.Group) > 1 or assembly is None:
+        syncGroupLabel(g)
+        return
+    for o in list(g.Group):
+        _move(o, g, assembly)
+    g.Document.removeObject(g.Name)
+
+
+def groupPattern(pat):
+    """Original und Kopien eines Musters zusammenfassen (auch fuer alte Dateien).
+
+    Bindungen verweisen direkt auf die Objekte; Pfade der FreeCAD-Bindungen
+    ('Teil.Face1' ab der Baugruppe) loesen mit und ohne Gruppe auf.
+    Rueckgabe: Anzahl verschobener Objekte.
+    """
+    assembly = DofCore.getAssembly(pat)
+    if assembly is None or pat.Source is None:
+        return 0
+    before = _plainGroup(pat.Source)
+    g = copyContainer(pat, assembly)
+    n = 0 if before is not None or g is assembly else 1
+    if g is assembly:
+        return 0
+    for c in pat.Copies:
+        if c is not None and _plainGroup(c) is not g:
+            _move(c, _plainGroup(c) or assembly, g)
+            n += 1
+    syncGroupLabel(g)
+    return n
+
+
 def _newCopy(pat, assembly, linkTarget, linkTransform, k):
     src = pat.Source
-    link = assembly.newObject("App::Link", "DofCopy")
+    link = copyContainer(pat, assembly).newObject("App::Link", "DofCopy")
     link.LinkedObject = linkTarget
     if hasattr(link, "LinkTransform"):
         link.LinkTransform = linkTransform
-    link.Label = "{} ({} {})".format(src.Label, TYPE_LABEL[pat.PatternType], k)
+    DofCore.autoLabel(link, DofCore.baseName(src.Label), new=True)
     return link
 
 
@@ -374,7 +491,7 @@ def syncPattern(pat):
             c = _newCopy(pat, assembly, target, lt, k + 1)
             copies.append(c)
             j = None
-        c.Label = "{} ({} {})".format(src.Label, TYPE_LABEL[pat.PatternType], k + 1)
+        DofCore.autoLabel(c, DofCore.baseName(src.Label), legacy=_oldCopyLabel)
         c.Placement = ps * rel  # schon passend legen, Solver muss nichts tun
         if j is None:
             j = DofCore.createDofJoint(assembly, wholeRef(src), wholeRef(c))
@@ -395,6 +512,7 @@ def syncPattern(pat):
     pat.Copies = copies
     pat.Joints = joints
     pat.Status = trf("{} Kopie(n)", len(copies))
+    syncGroupLabel(_plainGroup(src))
     if hasattr(pat, "SourceKey"):
         pat.SourceKey = mirrorKey(pat)
     _notifyCopiesChanged(src)
@@ -602,8 +720,9 @@ def syncFollowers(pat, helpers=True):
 
     for s, g, c in wanted:
         f = have.get((s.Name, c.Name))
+        created = None
         if f is None:
-            f = assembly.newObject("App::Link", "GarniturKopie")
+            f = created = G.connectorGroup(assembly).newObject("App::Link", "GarniturKopie")
             # immer auf die eigentliche Garnitur: so bohrt sie auch die
             # anderen geklemmten Teile an der Lage der Kopie
             f.LinkedObject = g
@@ -611,7 +730,7 @@ def syncFollowers(pat, helpers=True):
             G._mark(f, G.FOLLOW_PATTERN, pat.Name)
             if s is not g:
                 G._mark(f, G.FOLLOW_SOURCE, s.Name)
-        f.Label = "{} ({})".format(g.Label, c.Label)
+        DofCore.autoLabel(f, DofCore.baseName(g.Label), new=f is created, legacy=_oldCopyLabel)
         gplc = G.childFrame(G.parentFrameOf(s), s)
         target = copyMap(pat, c)(gplc)
         f.Placement = G.parentFrameOf(f).inverse() * target
@@ -680,6 +799,12 @@ class DofPattern:
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
+        if App.GuiUp:
+            # nach dem Laden: Original und Kopien in eine Gruppe (Dateien bis 0.2)
+            from PySide import QtCore
+
+            dn = obj.Document.Name
+            QtCore.QTimer.singleShot(0, lambda: _groupLater(dn))
         if App.GuiUp and _isOldMirror(getattr(obj, "MirrorShape", None)):
             # Nicht waehrend des Ladens am Dokument aendern: danach umstellen.
             from PySide import QtCore
@@ -695,6 +820,22 @@ class DofPattern:
 
     def loads(self, state):
         return None
+
+
+def _groupLater(docname):
+    try:
+        doc = App.getDocument(docname)
+    except Exception:
+        return
+    n = 0
+    for pat in [o for o in doc.Objects if isPattern(o)]:
+        try:
+            n += groupPattern(pat)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD: {}\n".format(e))
+    if n:
+        App.Console.PrintMessage(
+            trf("AET4FreeCAD: {} Bauteil(e) mit ihren Kopien gruppiert.\n", n))
 
 
 def _migrateLater(docname, name):
@@ -735,6 +876,7 @@ def createPattern(assembly, source, ptype):
 
 def deletePattern(pat, keepCopies=False):
     doc = pat.Document
+    group = _plainGroup(pat.Source) if pat.Source is not None else None
     try:
         import FstGarnitur as G
 
@@ -752,3 +894,5 @@ def deletePattern(pat, keepCopies=False):
         if pat.MirrorShape is not None:
             doc.removeObject(pat.MirrorShape.Name)
     doc.removeObject(pat.Name)
+    if group is not None:
+        dissolveGroupIfSingle(group)

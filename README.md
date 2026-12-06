@@ -1,246 +1,251 @@
 # AET4FreeCAD
 
-**Deutsch** · [English](README.en.md)
+**English** · [Deutsch](README.de.md)
 
-**Advanced Engineering Tools for FreeCAD**: Werkzeuge für den
-Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
-die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
+**Advanced Engineering Tools for FreeCAD**: tools for the Assembly workbench of
+**FreeCAD 26.3**, bolt assemblies and rivets for the Fasteners Workbench, and a
+cost calculation in the *Mass Properties* dialog.
 
-| | Werkzeug | Funktion |
+| | Tool | Function |
 |---|---|---|
-| <img src="icons/DofJoint.svg" width="32"> | **DoF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
-| <img src="icons/ShowDof.svg" width="32"> | **Freiheitsgrade anzeigen** | Verbleibende Freiheitsgrade eines Bauteils anzeigen |
-| <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Bauteil in einer oder zwei Richtungen vervielfältigen |
-| <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Bauteil um eine Achse vervielfältigen |
-| <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Gespiegeltes Bauteil an einer Ebene erzeugen |
-| <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
-| <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
-| <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
+| <img src="icons/DofJoint.svg" width="32"> | **DoF Joint** | Lock each degree of freedom individually, similar to Inventor |
+| <img src="icons/ShowDof.svg" width="32"> | **Show degrees of freedom** | Show the remaining degrees of freedom of a part |
+| <img src="icons/PatternRect.svg" width="32"> | **Rectangular pattern** | Copy a part in one or two directions |
+| <img src="icons/PatternRadial.svg" width="32"> | **Polar pattern** | Copy a part around an axis |
+| <img src="icons/Mirror.svg" width="32"> | **Mirror** | Create a mirrored part at a plane |
+| <img src="icons/Garnitur.svg" width="32"> | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
+| <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
+| <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
 
-Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
-Deren Dateien werden nicht verändert; AET4FreeCAD hängt sich beim Laden ein.
+Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
+Its files are not changed; AET4FreeCAD hooks in when it is loaded.
 
-**Sprache**: Die Oberfläche gibt es auf Deutsch und Englisch. Sie folgt der
-Sprache von FreeCAD (*Bearbeiten › Einstellungen › Allgemein › Sprache*,
-danach FreeCAD neu starten). Bei jeder anderen Sprache erscheint Englisch.
-Weitere Sprachen sind eine Datei `i18n/<Kürzel>.json` (Vorlage: `i18n/en.json`);
-`python tests/check_i18n.py` meldet fehlende Texte.
+**Language**: the user interface is available in German and English. It follows
+the FreeCAD language (*Edit › Preferences › General › Language*, then restart
+FreeCAD). Any other language gets English. A further language is one file
+`i18n/<code>.json` (template: `i18n/en.json`); `python tests/check_i18n.py`
+reports missing texts.
 
 ## Installation
 
-Am einfachsten über den **Addon-Manager** mit einem benutzerdefinierten
-Repository. So kommen Updates automatisch über den Addon-Manager.
+The easiest way is the **Addon Manager** with a custom repository. Updates then
+arrive through the Addon Manager.
 
-1. *Bearbeiten › Einstellungen › Addon-Manager* öffnen.
-2. Unter **Benutzerdefinierte Repositorien** auf **+** klicken und eintragen:
+1. Open *Edit › Preferences › Addon Manager*.
+2. Under **Custom repositories** click **+** and enter:
    - URL: `https://github.com/Lukas-Wieser/AET4FreeCAD`
    - Branch: `main`
-3. *Werkzeuge › Addon-Manager* öffnen, **AET4FreeCAD** suchen und
-   installieren.
-4. FreeCAD neu starten.
+3. Open *Tools › Addon Manager*, search for **AET4FreeCAD** and install it.
+4. Restart FreeCAD.
 
 <details>
-<summary>Manuell (für die Entwicklung)</summary>
+<summary>Manual (for development)</summary>
 
-Den Ordner als Verknüpfung in den Mod-Ordner einbinden und FreeCAD neu starten:
+Link the folder into the Mod folder and restart FreeCAD:
 
 ```powershell
-New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -Target "<Pfad zu diesem Ordner>"
+New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -Target "<path to this folder>"
 ```
 
-Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py`
+Tests without GUI: `freecadcmd.exe tests\test_garnitur.py`
 </details>
 
-Wo die Befehle erscheinen:
+Where the commands appear:
 
-- Arbeitsbereich **Assembly**:
-  - Werkzeugleiste *Assembly Joints* und Aufgaben-Dialog unter *Randbedingungen*:
-    DOF-Bindung, Freiheitsgrade anzeigen
-  - Werkzeugleiste *Assembly* und Aufgaben-Dialog unter *Einfügen*:
-    Rechteck-Anordnung, Radial-Anordnung, Spiegeln
-  - alle im Menü *Assembly*, dazu *Garnitur einfügen*
-- Arbeitsbereich **Fasteners**:
-  - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
-  - Nieten als eigene Gruppe *Nieten*
+- **Assembly** workbench:
+  - toolbar *Assembly Joints* and the task dialog under *Constraints*:
+    DoF Joint, Show degrees of freedom
+  - toolbar *Assembly* and the task dialog under *Insert*:
+    Rectangular pattern, Polar pattern, Mirror
+  - all of them in the *Assembly* menu, plus *Insert bolt assembly*
+- **Fasteners** workbench:
+  - *Insert bolt assembly* in the *FS Commands* toolbar and the *Fasteners* menu
+  - rivets as their own group *Rivets*
 
-## <img src="icons/DofJoint.svg" width="24"> DoF-Bindung
+## <img src="icons/DofJoint.svg" width="24"> DoF Joint
 
-![DoF-Bindung](docs/images/dof-bindung.png)
+![DoF Joint](docs/images/en/dof-joint.png)
 
-1. Zwei Elemente aus zwei Bauteilen auswählen: Fläche, Kante, Ecke,
-   Ursprungsebene, Ursprungspunkt oder Koordinatensystem. Das erste ist der Bezug.
-2. **DoF-Bindung** klicken. Nichts bewegt sich, weil die aktuelle Lage übernommen wird.
-3. Freiheitsgrade sperren, per Haken oder Klick auf das Symbol in der 3D-Ansicht:
-   - **grün** = frei
-   - **rot** = gesperrt
-   - **grau** = schon durch eine andere Bindung gesperrt
-4. Den Abstand je Achse eintragen. Ausdrücke sind möglich, z. B. `=BaseShape.width / 2`.
+1. Select two elements from two parts: face, edge, vertex, origin plane, origin
+   point or coordinate system. The first one is the reference.
+2. Click **DoF Joint**. Nothing moves, because the current position is taken over.
+3. Lock degrees of freedom with the check boxes or by clicking the symbol in the 3D view:
+   - **green** = free
+   - **red** = locked
+   - **grey** = already locked by another joint
+4. Enter the offset per axis. Expressions are possible, e.g. `=BaseShape.width / 2`.
 
-Weil schon gesperrte Freiheitsgrade grau und nicht wählbar sind, entsteht keine
-Überbestimmung. Mittelebenen und Ursprünge lassen sich direkt als Bezug nutzen.
-Ein Teil kann so zum Beispiel mittig bleiben, auch wenn sich die Maße ändern.
+Because degrees of freedom that are already locked are grey and cannot be
+selected, the assembly does not become overconstrained. Mid planes and origins
+can be used directly as references, so a part can for example stay centred even
+when dimensions change.
 
-## <img src="icons/ShowDof.svg" width="24"> Freiheitsgrade anzeigen
+## <img src="icons/ShowDof.svg" width="24"> Show degrees of freedom
 
-Einschalten und ein Bauteil auswählen. Blaue Pfeile zeigen freie
-Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
+Switch it on and select a part. Blue arrows show free translations, orange rings
+free rotations, together with their number.
 
-## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Anordnen und Spiegeln
+## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Patterns and mirror
 
-![Rechteck-Anordnung](docs/images/anordnen.png)
+![Rectangular pattern](docs/images/en/pattern.png)
 
-Befehl starten, Bauteil wählen, Einstellungen setzen. Die Vorschau
-aktualisiert sich sofort.
+Start the command, select the part, adjust the settings. The preview updates
+immediately.
 
-- **Rechteck**: zwei Richtungen, jeweils Anzahl und Abstand
-- **Radial**: Drehachse, Anzahl und Gesamtwinkel
-- **Spiegeln**: Spiegelebene. Es entsteht ein eigener gespiegelter Körper. Bewegt
-  sich das Original (z. B. durch eine geänderte Bindung), wird nach dem
-  Neuberechnen automatisch neu gespiegelt.
+- **Rectangular**: two directions, each with count and spacing
+- **Polar**: rotation axis, count and total angle
+- **Mirror**: mirror plane. A separate mirrored body is created. If the original
+  moves (e.g. because of a changed joint), it is mirrored again automatically
+  after recomputing.
 
-![Spiegeln](docs/images/spiegeln.png)
+![Mirror](docs/images/en/mirror.png)
 
-Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
-an das Original gebunden. Ein Doppelklick auf das Muster öffnet die Einstellungen
-wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
+Every copy is a part of its own, i.e. a link to the original, and is fixed to the
+original by a joint. Double-clicking the pattern opens its settings again.
+Deleting the pattern deletes the copies too.
 
-**Anzeige**: Muster und Spiegelungen sind nach dem Erstellen ausgeblendet.
-Eingeblendet zeigt die 3D-Ansicht bei der Rechteck-Anordnung Pfeile in beide
-Richtungen mit einem Punkt je Kopie. Die Radial-Anordnung zeigt Achse, Bogen
-und Punkte, die Spiegelung eine halbtransparente Spiegelebene.
+**In the tree** the original and its copies sit in one group, e.g. *Bracket (4×)*;
+the copies are called *Bracket 002*, *Bracket 003* ... When the last pattern is
+deleted, the group is dissolved again.
 
-## <img src="icons/Garnitur.svg" width="24"> Garnitur
+**Display**: patterns and mirrors are hidden after creation. When shown, the 3D
+view displays arrows in both directions with a dot per copy for the rectangular
+pattern, the axis, an arc and dots for the polar pattern, and a semi-transparent
+mirror plane for the mirror.
 
-![Garnitur platzieren](docs/images/garnitur.png)
+## <img src="icons/Garnitur.svg" width="24"> Bolt assembly
 
-Eine Schraubengarnitur (Schraube, Scheiben, Mutter, auch Kontermutter) wird
-auf einer Fläche gesetzt. Die Schraubenlänge wird automatisch ermittelt, und die
-Bohrungen werden in die geklemmten Teile geschnitten.
+![Placing a bolt assembly](docs/images/en/bolt-assembly.png)
 
-1. Eine **ebene Fläche** wählen. Optional dazu eine **Ecke** (Startpunkt, sonst
-   die Flächenmitte) und eine **Kante** (x-Richtung, sonst die längste Kante).
-2. **Garnitur einfügen** klicken. Der Dialog öffnet sich, alle Änderungen
-   werden sofort angezeigt:
-   - **Position**: Versatz X/Y vom Startpunkt und Drehung.
-   - **Lochbild**: *Abstände X* und *Abstände Y* zwischen den
-     Schrauben, getrennt durch Leerzeichen; `n*a` heißt n-mal der Abstand a.
-     `50 2*70` ergibt zum Beispiel vier Schrauben in einer Reihe, leer heißt eine
-     Schraube in dieser Richtung. *Mittig zum Bezugspunkt* zentriert das Lochbild
-     auf die Position. Jede Schraube bekommt ihre eigene Länge (bei
-     unterschiedlicher Klemmlänge steht z. B. `M12x40/45` im Namen) und ihre
-     eigene Bohrung.
-   - **Schraube**: Typ, Durchmesser und Mindest-Überstand über die letzte Mutter.
-     Die Typen sind wie in der Fasteners-Werkzeugleiste gruppiert
-     (Sechskant, Innensechskant, …).
-   - **Prüfabstand**: Bis zu dieser Tiefe wird nach Teilen gesucht. Geklemmt wird
-     bis zur letzten Austrittsfläche innerhalb des Abstands. Teile, die darüber
-     hinausreichen, zählen nicht.
-   - **Richtung umkehren**: Kopf auf der Gegenseite, Mutter an der gewählten Fläche.
-   - **Unter dem Kopf / Mutterseite**: Scheiben und Muttern in beliebiger
-     Reihenfolge, jeweils von der Fläche aus gezählt.
-   - **Bohrung**: Durchgangsloch nach ISO 273 (fein, mittel, grob) als Standard.
-     In der Tabelle darunter lässt sich das Lochspiel **je geklemmtem Teil**
-     abweichend wählen: eine andere ISO-273-Reihe oder ein Spiel in mm
-     (Bohrung = Nenndurchmesser + Spiel).
-3. **OK**. *Abbrechen* nimmt alles zurück.
+A bolt assembly (bolt, washers, nut, also a lock nut) is placed on a face. The
+bolt length is determined automatically and the holes are cut into the clamped
+parts.
 
-**Länge**: kürzeste Normlänge ≥ Scheiben + Klemmlänge + Scheiben/Muttern + Überstand.
-Gibt es keine, wird die längste genommen und im Status gewarnt.
+1. Select a **planar face**. Optionally also a **vertex** (start point, otherwise
+   the centre of the face) and an **edge** (x direction, otherwise the longest
+   edge).
+2. Click **Insert bolt assembly**. The dialog opens, every change is shown
+   immediately:
+   - **Position**: offset X/Y from the start point and rotation.
+   - **Bolt pattern**: *Spacings X* and *Spacings Y* between the bolts,
+     separated by spaces; `n*a` means n times the spacing a. `50 2*70` for
+     example gives four bolts in a row, empty means one bolt in this direction.
+     *Centred on reference point* centres the pattern on the position. Every bolt
+     gets its own length (with different grip lengths the name shows e.g.
+     `M12x40/45`) and its own hole.
+   - **Bolt**: type, diameter and minimum protrusion beyond the last nut. The
+     types are grouped like in the Fasteners toolbar (hex head, socket head, …).
+   - **Search depth**: parts are searched up to this depth. The clamp ends at the
+     last exit face within this depth; parts reaching beyond it do not count.
+   - **Reverse direction**: head on the opposite side, nut at the selected face.
+   - **Under the head / nut side**: washers and nuts in any order, each counted
+     from the face.
+   - **Hole**: clearance hole according to ISO 273 (fine, medium, coarse) as the
+     default. The table below allows a different hole clearance **per clamped
+     part**: another ISO 273 series or a clearance in mm
+     (hole = nominal diameter + clearance).
+3. **OK**. *Cancel* undoes everything.
 
-**Bohrungen**: In PartDesign-Bodies entsteht ein Feature *Bohrung (Garnitur …)*
-an der Spitze des Bodies. Es folgt der Garnitur und schneidet auch die Bohrungen
-aller Kopien. **Gespiegelte Teile** (aus *Spiegeln*) bekommen die Bohrung
-direkt in ihren gespiegelten Körper; das Original bleibt unverändert. Andere
-Teile (Part-Objekte, Links in andere Dateien) werden nicht verändert; die
-Garnitur bekommt dann einen ausgeblendeten *Bohrungskörper*. Beim Löschen der
-Garnitur (im Baum oder in der 3D-Ansicht) verschwinden die Bohrungen in allen
-Teilen wieder, ebenso ihre Bindung und ihre Kopien.
+**Length**: shortest standard length ≥ washers + grip length + washers/nuts +
+protrusion. If there is none, the longest one is taken and the status shows a
+warning.
 
-Ändert eine Bohrung Flächennamen, werden die betroffenen Bindungen automatisch
-umgehängt (siehe *Bezug verloren* bei der DOF-Bindung).
+**Holes**: in PartDesign bodies a feature *Hole (Bolt assembly …)* is added at the
+tip of the body. It follows the bolt assembly and also cuts the holes of all
+copies. **Mirrored parts** (from *Mirror*) get the hole directly in their
+mirrored body; the original stays unchanged. Other parts (Part objects, links to
+other files) are not changed; the bolt assembly then gets a hidden *Hole body*.
+Deleting the bolt assembly (in the tree or in the 3D view) removes the holes from
+all parts again, together with its joint and its copies.
 
-**Im Baum** ist die Garnitur ein Bauteil (*Garnitur M12x45*) mit
-*Garnitur-Daten*, Schraube, Scheiben und Muttern. Ein **Doppelklick auf
-Garnitur-Daten** öffnet den Dialog wieder. Im Kontextmenü gibt es
-*Länge neu ermitteln* (nach Änderungen an den Blechen) und *Bezug neu einlesen*.
+If a hole changes face names, the affected joints are reattached automatically.
 
-**In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
-DOF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt
-die Garnitur. Eingeblendet zeigt diese Bindung die Schraubenachse mit Ringen an der
-Ober- und Unterseite der geklemmten Teile. Zum **Vervielfältigen** die Garnitur mit der *Rechteck-* oder
-*Radial-Anordnung* anordnen; die Bohrungen der Kopien entstehen automatisch.
+**In the tree** the bolt assembly is a part (*Bolt assembly M12x45 001*) containing
+*Bolt assembly data*, bolt, washers and nuts. **Double-clicking Bolt assembly
+data** opens the dialog again. The context menu offers *Redetermine length*
+(after changes to the plates) and *Reload reference*.
 
-**Garnituren auf angeordneten oder gespiegelten Teilen**: Bekommt ein Teil, das
-mit *Anordnen* oder *Spiegeln* vervielfältigt wurde, nachträglich eine Garnitur,
-dann erhält jede Kopie automatisch eine passende Garnitur (*… (Kopie-Name)* im
-Baum), bei Spiegelungen an der gespiegelten Stelle. Die Bohrungen der Kopien
-werden mit denen des Originals zusammengefasst: Jede Bohrung entsteht nur einmal,
-auch wenn sich Original und Kopie dasselbe Gegenstück teilen. Ändert man die
-Original-Garnitur oder das Muster, ziehen die Kopien nach. Das gilt auch, wenn
-man eine Spiegelung noch einmal spiegelt oder anordnet: Die Garnituren der Kopie
-kommen mit. Abschalten lässt sich das je Muster mit der Eigenschaft
-*Include Garnituren* bzw. im Dialog mit *Garnituren mitkopieren*.
+In an assembly, all bolt assemblies and their copies sit in the group
+**Fasteners**. Copies are numbered consecutively (*Plate 002*,
+*Bolt assembly M12x45 002* ...). If you rename an object yourself, your name is kept.
 
-![Garnituren werden mit angeordnet und gespiegelt](docs/images/garnitur-anordnen.png)
+**In assemblies** the bolt assembly becomes a part of the assembly and is fixed to
+the part of the face by a DoF Joint. If the plate moves, the bolt assembly
+follows. When shown, this joint displays the bolt axis with rings at the top and
+bottom of the clamped parts. To **multiply** it, use the *rectangular* or *polar
+pattern* on the bolt assembly; the holes of the copies are created
+automatically.
 
-Schrauben, Muttern und Scheiben sind normale Fasteners-Objekte, die
-Fasteners-Stückliste zählt sie also mit.
+**Bolt assemblies on patterned or mirrored parts**: if a part that was copied
+with a *pattern* or *Mirror* later gets a bolt assembly, every copy
+automatically gets a matching bolt assembly (*… (copy name)* in the tree), at
+the mirrored position for mirrors. The holes of the copies are combined with
+those of the original: each hole is cut only once, even if original and copy
+share the same counterpart. Changing the original bolt assembly or the pattern
+updates the copies. This also works when a mirror is mirrored or patterned
+again: the bolt assemblies of the copy come along. It can be switched off per
+pattern with the property *Include Garnituren* or in the dialog with *Copy bolt
+assemblies*.
 
-## <img src="icons/DIN660.svg" width="24"> Nieten
+![Bolt assemblies are patterned and mirrored too](docs/images/en/bolt-assembly-pattern.png)
 
-In der Fasteners Workbench gibt es die Gruppe **Nieten**:
+Bolts, nuts and washers are regular Fasteners objects, so the Fasteners bill of
+materials counts them.
 
-| Typ | Beschreibung | Durchmesser | Längen |
+## <img src="icons/DIN660.svg" width="24"> Rivets
+
+The Fasteners Workbench gets the group **Rivets**:
+
+| Type | Description | Diameter | Lengths |
 |---|---|---|---|
-| DIN 660 | Halbrundniete (Vollniet) | 1 – 8 mm | 2 – 40 mm |
-| ISO 15977 | Blindniete, offenes Ende, Flachrundkopf (Al/St) | 2,4 – 6,4 mm | 4 – 30 mm |
-| ISO 15978 | Blindniete, offenes Ende, Senkkopf 120° (Al/St) | 2,4 – 6,4 mm | 5 – 30 mm (inkl. Kopf) |
+| DIN 660 | Round head rivet (solid rivet) | 1 – 8 mm | 2 – 40 mm |
+| ISO 15977 | Blind rivet, open end, dome head (Al/St) | 2.4 – 6.4 mm | 4 – 30 mm |
+| ISO 15978 | Blind rivet, open end, countersunk head 120° (Al/St) | 2.4 – 6.4 mm | 5 – 30 mm (incl. head) |
 
-- Wie bei Schrauben: Kante einer Bohrung wählen, dann den Niet anklicken. Der
-  Durchmesser passt sich an die Bohrung an.
-- **Invert** und **Offset** wirken (wie bei allen Fasteners-Objekten) nur, wenn
-  der Niet an einer Kante hängt (Eigenschaft *Base Object*). Ohne gewählte Kante
-  eingefügt, ändern sie nichts.
-- Blindniete sind als Niethülse im Lieferzustand dargestellt (ohne Dorn).
-- Die Maße sind Nennwerte aus gängigen Tabellen; für kritische Anwendungen mit der
-  Norm bzw. dem Datenblatt abgleichen. Sie stehen in `data/rivets/*.csv`.
+- As with screws: select the edge of a hole, then click the rivet. The diameter
+  adapts to the hole.
+- **Invert** and **Offset** only work (as with all Fasteners objects) when the
+  rivet is attached to an edge (property *Base Object*). Inserted without a
+  selected edge, they change nothing.
+- Blind rivets are shown as the rivet sleeve as delivered (without mandrel).
+- The dimensions are nominal values from common tables; check them against the
+  standard or data sheet for critical applications. They are in `data/rivets/*.csv`.
 
-## <img src="icons/Cost.svg" width="24"> Kosten in „Masseeigenschaften“
+## <img src="icons/Cost.svg" width="24"> Cost in "Mass Properties"
 
-![Kosten-Rubrik](docs/images/kosten.png)
+![Cost section](docs/images/kosten.png)
 
-Der Dialog **Masseeigenschaften** (`Std_MassProperties`) bekommt den Abschnitt
-**Cost**, und zwar in allen Arbeitsbereichen:
+The **Mass Properties** dialog (`Std_MassProperties`) gets the section **Cost**,
+in all workbenches:
 
-- **Kosten** = Masse × Preis pro kg
-- **Preis pro kg**, bei mehreren Teilen als Mittelwert nach Masse gewichtet
-- bei mehreren Teilen eine Tabelle mit Teil, Material, Masse, Preis und Kosten
-- ein Hinweis auf Teile ohne Preis
+- **Cost** = mass × price per kg
+- **Price per kg**, for several parts as an average weighted by mass
+- for several parts a table with part, material, mass, price and cost
+- a note about parts without a price
 
-Den Preis im **Material-Editor** hinterlegen: dem Material das Modell **Costs**
-hinzufügen und bei **SpecificPrice** den Preis pro kg eintragen. Die Währung
-ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` unter
-`BaseApp/Preferences/Mod/AET4FreeCAD` ein (der alte Pfad
-`.../Mod/FreeCAD-Assembly-Tools` wird weiterhin gelesen).
+Enter the price in the **material editor**: add the model **Costs** to the
+material and enter the price per kg in **SpecificPrice**. The default currency
+is €. Set another one as the text parameter `Currency` under
+`BaseApp/Preferences/Mod/AET4FreeCAD` (the old path
+`.../Mod/FreeCAD-Assembly-Tools` is still read).
 
-## Grenzen
+## Limitations
 
-- Die Prüfung auf doppelte Sperren berücksichtigt nur Bindungen **direkt
-  zwischen denselben zwei Bauteilen**.
-- Zahnrad-, Riemen-, Zahnstangen- und Schraubbindungen werden bei der
-  Freiheitsgrad-Auswertung nicht berücksichtigt.
-- DOF-Bindungen nutzen intern versteckte Standard-Bindungen von FreeCAD, die
-  Kosten-Rubrik hängt sich in einen C++-Dialog ein. Eine künftige
-  FreeCAD-Version kann beides brechen.
-- Garnitur: nur ebene Flächen. Länge und Klemmteile werden nicht bei jeder
-  Neuberechnung ermittelt, sondern beim Bearbeiten bzw. per *Länge neu ermitteln*.
-- Wird derselbe Body mehrfach verbaut, bekommen alle Exemplare die Bohrung
-  (die Body-Geometrie ist gemeinsam).
-- Garnitur und Nieten hängen sich in interne Strukturen der Fasteners
-  Workbench ein. Eine künftige Fasteners-Version kann das brechen.
-- Dokumente mit Garnituren oder Nieten brauchen AET4FreeCAD auch beim Öffnen.
+- The check for double locks only considers joints **directly between the same
+  two parts**.
+- Gear, belt, rack and screw joints are not considered in the degree of freedom
+  analysis.
+- DoF Joints internally use hidden standard FreeCAD joints, and the cost section
+  hooks into a C++ dialog. A future FreeCAD version may break both.
+- Bolt assembly: planar faces only. Length and clamped parts are not determined on
+  every recompute, but when editing or via *Redetermine length*.
+- If the same body is used several times, all instances get the hole (the body
+  geometry is shared).
+- Bolt assemblies and rivets hook into internal structures of the Fasteners
+  Workbench. A future Fasteners version may break this.
+- Documents with bolt assemblies or rivets also need AET4FreeCAD when opened.
 
-## Lizenz
+## License
 
-[MIT](LICENSE). Das Add-on nutzt zur Laufzeit Module von FreeCAD und der
-Fasteners Workbench (beide LGPL-2.1-or-later), enthält aber keinen Code daraus.
+[MIT](LICENSE). The add-on uses modules of FreeCAD and the Fasteners Workbench
+(both LGPL-2.1-or-later) at runtime, but contains no code from them.

@@ -668,11 +668,17 @@ class GarniturData:
         add("App::PropertyStringList", "ItemRoles", tr("Intern"), tr("Rolle je Teil"), 2)
         add("App::PropertyLinkHidden", "HoleTool", tr("Intern"), tr("Bohrungskörper"))
         add("App::PropertyStringList", "HoleFeatures", tr("Intern"), tr("Bohrungs-Features (Namen)"), 2)
-        add("App::PropertyString", "HoldJoint", tr("Intern"), tr("DOF-Bindung zum Bauteil"), 2)
+        add("App::PropertyString", "HoldJoint", tr("Intern"), tr("DoF-Bindung zum Bauteil"), 2)
         add("App::PropertyString", "Status", tr("Garnitur"), tr("Zustand"), 1)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
+        if App.GuiUp:
+            # nach dem Laden: Garnituren in die Gruppe "Verbindungsmittel"
+            from PySide import QtCore
+
+            docname = obj.Document.Name
+            QtCore.QTimer.singleShot(0, lambda: _groupLater(docname))
 
     def execute(self, obj):
         pass
@@ -704,12 +710,67 @@ def setScrewType(data, ftype, diam=None):
 # ---------------------------------------------------------------------------
 
 
+CONNECTOR_GROUP = "AetConnectorGroup"
+
+
+def connectorGroup(assembly):
+    """Gruppe 'Verbindungsmittel' in der Baugruppe (wird bei Bedarf angelegt).
+
+    Eine einfache Gruppe ohne eigenes Koordinatensystem: Lagen und Bindungen
+    der Garnituren bleiben wie direkt in der Baugruppe, nur der Baum wird
+    uebersichtlicher.
+    """
+    for o in assembly.Group:
+        if o.TypeId == "App::DocumentObjectGroup" and hasattr(o, CONNECTOR_GROUP):
+            return o
+    g = assembly.newObject("App::DocumentObjectGroup", "Verbindungsmittel")
+    g.Label = tr("Verbindungsmittel")
+    _mark(g, CONNECTOR_GROUP, "1")
+    return g
+
+
+def groupConnectors(assembly):
+    """Garnituren und ihre Kopien, die direkt in der Baugruppe liegen, in die
+    Gruppe 'Verbindungsmittel' verschieben (Dateien bis 0.2).
+
+    Die Bindungen verweisen direkt auf die Objekte, nicht ueber einen Pfad;
+    sie bleiben daher gueltig. Rueckgabe: Anzahl verschobener Objekte.
+    """
+    # Group einer Baugruppe enthaelt auch die Objekte in Untergruppen
+    todo = [o for o in assembly.Group
+            if (isGarniturPart(o) or (isLink(o) and isFollower(o)))
+            and o.getParentGroup() in (None, assembly)]
+    if not todo:
+        return 0
+    group = connectorGroup(assembly)
+    for o in todo:
+        assembly.removeObject(o)
+        group.addObject(o)
+    return len(todo)
+
+
+def _groupLater(docname):
+    try:
+        doc = App.getDocument(docname)
+    except Exception:
+        return
+    n = 0
+    for asm in [o for o in doc.Objects if o.isDerivedFrom("Assembly::AssemblyObject")]:
+        try:
+            n += groupConnectors(asm)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD: {}\n".format(e))
+    if n:
+        App.Console.PrintMessage(
+            trf("AET4FreeCAD: {} Garnitur(en) in die Gruppe 'Verbindungsmittel' verschoben.\n", n))
+
+
 def create(doc, rootName, faceSub, pointSub="", dirSub=""):
     """Neue Garnitur an einer Flaeche. Gibt das App::Part zurueck."""
     assembly = assemblyFor(doc, rootName, faceSub)
     part = doc.addObject("App::Part", "Garnitur")
     if assembly is not None:
-        assembly.addObject(part)
+        connectorGroup(assembly).addObject(part)
     data = doc.addObject("App::FeaturePython", "GarniturDaten")
     GarniturData(data)
     data.Label = tr("Garnitur-Daten")
@@ -1138,8 +1199,18 @@ def rebuild(part, refresh=False, measure=True):
     # in der Baugruppe am Bauteil halten
     _syncHoldJoint(part, data)
 
+    import DofCore
+
     count = "{}× ".format(nb) if nb > 1 else ""
-    part.Label = tr("Garnitur {}{}x{}").format(count, diam, data.ScrewLength or "?")
+    DofCore.autoLabel(part, tr("Garnitur {}{}x{}").format(count, diam, data.ScrewLength or "?"),
+                      legacy=lambda l: l == part.Name or (
+                          not DofCore._NUMBERED.match(l) and l.startswith(tr("Garnitur {}{}x{}").split("{")[0])))
+    hold = doc.getObject(data.HoldJoint) if data.HoldJoint else None
+    comp = componentOf(data)
+    if hold is not None and comp is not None:
+        label = "{} → {}".format(part.Label, comp.Label)
+        if hold.Label != label:
+            hold.Label = label
     for f in FstHole._features(data):  # Bezeichnung der Bohrungen nachfuehren
         f.Label = tr("Bohrung ({})").format(part.Label)
     data.Status = "; ".join(msgs) if msgs else tr("Klemmlänge {:.1f} mm, {} Teil(e)").format(
@@ -1211,7 +1282,7 @@ def _syncHoldJoint(part, data):
 
 
 # Markierungen (versteckte Eigenschaften) an Objekten, die zur Garnitur gehoeren
-HOLD_MARK = "AetGarniturHold"      # DOF-Bindung Garnitur -> Bauteil (Wert: Name der Garnitur)
+HOLD_MARK = "AetGarniturHold"      # DoF-Bindung Garnitur -> Bauteil (Wert: Name der Garnitur)
 FOLLOW_HOST = "AetFollowHost"      # Folge-Garnitur: Name der Kopie, auf der sie sitzt
 FOLLOW_PATTERN = "AetFollowPattern"  # Folge-Garnitur: Name des Musters
 FOLLOW_JOINT = "AetFollowJoint"    # Folge-Garnitur: Name ihrer Bindung zur Kopie
@@ -1219,7 +1290,7 @@ FOLLOW_SOURCE = "AetFollowSource"  # Folge-Garnitur einer Kopie: Folge-Garnitur,
 
 
 def _mark(obj, name, value):
-    if not hasattr(obj, name):
+    if name not in obj.PropertiesList:  # Links reichen fremde Eigenschaften durch
         obj.addProperty("App::PropertyString", name, "AET4FreeCAD", "intern")
         obj.setEditorMode(name, 2)
     setattr(obj, name, value)
@@ -1384,7 +1455,7 @@ def remove(part):
 
 
 def _orphanGarniturJoint(o):
-    """DOF-Bindung einer geloeschten Garnitur ohne Markierung (aeltere Dateien):
+    """DoF-Bindung einer geloeschten Garnitur ohne Markierung (aeltere Dateien):
     Bezeichnung "Garnitur … → …" und ein Bezug fehlt."""
     try:
         if not (hasattr(o, "Helpers") and hasattr(o, "Reference2") and hasattr(o, "Reference1")):
