@@ -24,6 +24,7 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRect", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_Garnitur", "menuItem": "Assembly_SolveAssembly"},
         ]
 
 
@@ -36,6 +37,17 @@ def registerCommands():
 
     DofGui.register()
     DofPatternGui.register()
+    try:
+        import FstHook
+
+        if FstHook.fastenersAvailable():
+            import FstGarniturGui
+
+            FstGarniturGui.register()
+    except Exception as e:
+        import FreeCAD
+
+        FreeCAD.Console.PrintWarning("AET4FreeCAD (Garnitur): {}\n".format(e))
 
 
 def registerManipulator():

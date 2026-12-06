@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# FreeCAD-Assembly-Tools: haengt die Befehle in die Werkzeugleisten, das Menue und den
+# AET4FreeCAD: haengt die Befehle in die Werkzeugleisten, das Menue und den
 # Aufgaben-Dialog des Assembly-Arbeitsbereichs.
 #
 # Hinweis: FreeCAD fuehrt diese Datei mit getrennten globalen/lokalen
@@ -19,7 +19,7 @@ for _what, _fn in (
 
         getattr(DofSetup, _fn)()
     except Exception as _e:
-        FreeCAD.Console.PrintError("FreeCAD-Assembly-Tools ({}): {}\n".format(_what, _e))
+        FreeCAD.Console.PrintError("AET4FreeCAD ({}): {}\n".format(_what, _e))
 
 # Rubrik "Cost" im Dialog Masseeigenschaften (Std_MassProperties), in allen Arbeitsbereichen.
 try:
@@ -27,4 +27,4 @@ try:
 
     MassCost.install()
 except Exception as _e:
-    FreeCAD.Console.PrintError("FreeCAD-Assembly-Tools (Kosten): {}\n".format(_e))
+    FreeCAD.Console.PrintError("AET4FreeCAD (Kosten): {}\n".format(_e))

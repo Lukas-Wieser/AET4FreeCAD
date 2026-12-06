@@ -1,7 +1,10 @@
-# FreeCAD-Assembly-Tools
+# AET4FreeCAD
 
-Werkzeuge für den Assembly-Arbeitsbereich von **FreeCAD 26.3** und eine
-Kostenberechnung im Dialog *Masseeigenschaften*.
+**Advanced Engineering Tools for FreeCAD**: Werkzeuge für den
+Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
+die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
+
+(Früherer Name: *FreeCAD-Assembly-Tools*.)
 
 | | Werkzeug | Funktion |
 |---|---|---|
@@ -10,7 +13,12 @@ Kostenberechnung im Dialog *Masseeigenschaften*.
 | <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Bauteil in einer oder zwei Richtungen vervielfältigen |
 | <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Bauteil um eine Achse vervielfältigen |
 | <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Gespiegeltes Bauteil an einer Ebene erzeugen |
+| <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen, ähnlich wie in Tekla |
+| <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
+
+Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
+Deren Dateien werden nicht verändert; AET4FreeCAD hängt sich beim Laden ein.
 
 ## Installation
 
@@ -19,9 +27,9 @@ Repository. So kommen Updates automatisch über den Addon-Manager.
 
 1. *Bearbeiten › Einstellungen › Addon-Manager* öffnen.
 2. Unter **Benutzerdefinierte Repositorien** auf **+** klicken und eintragen:
-   - URL: `https://github.com/Lukas-Wieser/FreeCAD-Assembly-Tools`
+   - URL: `https://github.com/Lukas-Wieser/AET4FreeCAD`
    - Branch: `main`
-3. *Werkzeuge › Addon-Manager* öffnen, **FreeCAD-Assembly-Tools** suchen und
+3. *Werkzeuge › Addon-Manager* öffnen, **AET4FreeCAD** suchen und
    installieren.
 4. FreeCAD neu starten.
 
@@ -31,17 +39,23 @@ Repository. So kommen Updates automatisch über den Addon-Manager.
 Den Ordner als Verknüpfung in den Mod-Ordner einbinden und FreeCAD neu starten:
 
 ```powershell
-New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\FreeCAD-Assembly-Tools" -Target "<Pfad zu diesem Ordner>"
+New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -Target "<Pfad zu diesem Ordner>"
 ```
+
+Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py`
 </details>
 
-Wo die Befehle erscheinen, wenn der Arbeitsbereich **Assembly** aktiv ist:
+Wo die Befehle erscheinen:
 
-- Werkzeugleiste *Assembly Joints* und Aufgaben-Dialog unter *Randbedingungen*:
-  DOF-Bindung, Freiheitsgrade anzeigen
-- Werkzeugleiste *Assembly* und Aufgaben-Dialog unter *Einfügen*:
-  Rechteck-Anordnung, Radial-Anordnung, Spiegeln
-- alle fünf auch im Menü *Assembly*
+- Arbeitsbereich **Assembly**:
+  - Werkzeugleiste *Assembly Joints* und Aufgaben-Dialog unter *Randbedingungen*:
+    DOF-Bindung, Freiheitsgrade anzeigen
+  - Werkzeugleiste *Assembly* und Aufgaben-Dialog unter *Einfügen*:
+    Rechteck-Anordnung, Radial-Anordnung, Spiegeln
+  - alle im Menü *Assembly*, dazu *Garnitur einfügen*
+- Arbeitsbereich **Fasteners**:
+  - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
+  - Nieten als eigene Gruppe *Nieten*
 
 ## <img src="icons/DofJoint.svg" width="24"> DOF-Bindung
 
@@ -80,6 +94,70 @@ Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
 an das Original gebunden. Ein Doppelklick auf das Muster öffnet die Einstellungen
 wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
 
+## <img src="icons/Garnitur.svg" width="24"> Garnitur
+
+Eine Schraubengarnitur (Schraube, Scheiben, Mutter, auch Kontermutter) wird
+auf einer Fläche gesetzt. Die Schraubenlänge wird automatisch ermittelt, und die
+Bohrungen werden in die geklemmten Teile geschnitten.
+
+1. Eine **ebene Fläche** wählen. Optional dazu eine **Ecke** (Startpunkt, sonst
+   die Flächenmitte) und eine **Kante** (x-Richtung, sonst die längste Kante).
+2. **Garnitur einfügen** klicken. Der Dialog öffnet sich, alle Änderungen
+   werden sofort angezeigt:
+   - **Position**: Versatz X/Y vom Startpunkt und Drehung. Mit
+     **In 3D-Ansicht platzieren** folgt ein Fadenkreuz der Maus über die Fläche
+     und zeigt die Abstände zu den Flächenkanten in ±x und ±y (wie die direkte
+     Änderung in Tekla). Ein Klick übernimmt die Position, Esc bricht ab.
+   - **Schraube**: Typ, Durchmesser und Mindest-Überstand über die letzte Mutter.
+   - **Prüfabstand**: Bis zu dieser Tiefe wird nach Teilen gesucht. Geklemmt wird
+     bis zur letzten Austrittsfläche innerhalb des Abstands. Teile, die darüber
+     hinausreichen, zählen nicht.
+   - **Richtung umkehren**: Kopf auf der Gegenseite, Mutter an der gewählten Fläche.
+   - **Unter dem Kopf / Mutterseite**: Scheiben und Muttern in beliebiger
+     Reihenfolge, jeweils von der Fläche aus gezählt.
+   - **Bohrung**: Durchgangsloch nach ISO 273 (fein, mittel, grob).
+3. **OK**. *Abbrechen* nimmt alles zurück.
+
+**Länge**: kürzeste Normlänge ≥ Scheiben + Klemmlänge + Scheiben/Muttern + Überstand.
+Gibt es keine, wird die längste genommen und im Status gewarnt.
+
+**Bohrungen**: In PartDesign-Bodies entsteht ein Feature *Bohrung (Garnitur …)*
+an der Spitze des Bodies. Es folgt der Garnitur und schneidet auch die Bohrungen
+aller Kopien. Andere Teile (Part-Objekte, Links in andere Dateien) werden nicht
+verändert; die Garnitur bekommt dann einen ausgeblendeten *Bohrungskörper*.
+
+**Im Baum** ist die Garnitur ein Bauteil (*Garnitur M12x45*) mit
+*Garnitur-Daten*, Schraube, Scheiben und Muttern. Ein **Doppelklick auf
+Garnitur-Daten** öffnet den Dialog wieder. Im Kontextmenü gibt es
+*Länge neu ermitteln* (nach Änderungen an den Blechen) und *Bezug neu einlesen*.
+
+**In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
+DOF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt
+die Garnitur. Zum **Vervielfältigen** die Garnitur mit der *Rechteck-* oder
+*Radial-Anordnung* anordnen; die Bohrungen der Kopien entstehen automatisch.
+
+Schrauben, Muttern und Scheiben sind normale Fasteners-Objekte, die
+Fasteners-Stückliste zählt sie also mit.
+
+## <img src="icons/DIN660.svg" width="24"> Nieten
+
+In der Fasteners Workbench gibt es die Gruppe **Nieten**:
+
+| Typ | Beschreibung | Durchmesser | Längen |
+|---|---|---|---|
+| DIN 660 | Halbrundniete (Vollniet) | 1 – 8 mm | 2 – 40 mm |
+| ISO 15977 | Blindniete, offenes Ende, Flachrundkopf (Al/St) | 2,4 – 6,4 mm | 4 – 30 mm |
+| ISO 15978 | Blindniete, offenes Ende, Senkkopf 120° (Al/St) | 2,4 – 6,4 mm | 5 – 30 mm (inkl. Kopf) |
+
+- Wie bei Schrauben: Kante einer Bohrung wählen, dann den Niet anklicken. Der
+  Durchmesser passt sich an die Bohrung an.
+- **Invert** und **Offset** wirken (wie bei allen Fasteners-Objekten) nur, wenn
+  der Niet an einer Kante hängt (Eigenschaft *Base Object*). Ohne gewählte Kante
+  eingefügt, ändern sie nichts.
+- Blindniete sind als Niethülse im Lieferzustand dargestellt (ohne Dorn).
+- Die Maße sind Nennwerte aus gängigen Tabellen; für kritische Anwendungen mit der
+  Norm bzw. dem Datenblatt abgleichen. Sie stehen in `data/rivets/*.csv`.
+
 ## <img src="icons/Cost.svg" width="24"> Kosten in „Masseeigenschaften“
 
 ![Kosten-Rubrik](docs/images/kosten.png)
@@ -95,7 +173,8 @@ Der Dialog **Masseeigenschaften** (`Std_MassProperties`) bekommt den Abschnitt
 Den Preis im **Material-Editor** hinterlegen: dem Material das Modell **Costs**
 hinzufügen und bei **SpecificPrice** den Preis pro kg eintragen. Die Währung
 ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` unter
-`BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools` ein.
+`BaseApp/Preferences/Mod/AET4FreeCAD` ein (der alte Pfad
+`.../Mod/FreeCAD-Assembly-Tools` wird weiterhin gelesen).
 
 ## Grenzen
 
@@ -106,8 +185,16 @@ ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` un
 - DOF-Bindungen nutzen intern versteckte Standard-Bindungen von FreeCAD, die
   Kosten-Rubrik hängt sich in einen C++-Dialog ein. Eine künftige
   FreeCAD-Version kann beides brechen.
+- Garnitur: vorerst eine Schraube pro Garnitur (Lochbild über die Anordnung)
+  und nur ebene Flächen. Länge und Klemmteile werden nicht bei jeder
+  Neuberechnung ermittelt, sondern beim Bearbeiten bzw. per *Länge neu ermitteln*.
+- Wird derselbe Body mehrfach verbaut, bekommen alle Exemplare die Bohrung
+  (die Body-Geometrie ist gemeinsam).
+- Garnitur und Nieten hängen sich in interne Strukturen der Fasteners
+  Workbench ein. Eine künftige Fasteners-Version kann das brechen.
+- Dokumente mit Garnituren oder Nieten brauchen AET4FreeCAD auch beim Öffnen.
 
 ## Lizenz
 
-[MIT](LICENSE). Das Add-on nutzt zur Laufzeit Module von FreeCAD
-(LGPL-2.1-or-later), enthält aber keinen Code daraus.
+[MIT](LICENSE). Das Add-on nutzt zur Laufzeit Module von FreeCAD und der
+Fasteners Workbench (beide LGPL-2.1-or-later), enthält aber keinen Code daraus.

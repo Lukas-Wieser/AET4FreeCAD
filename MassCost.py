@@ -15,7 +15,8 @@ oder Assembly werden durchlaufen, ausgeblendete Objekte zaehlen nicht.
 
 Die Waehrung ist frei einstellbar (FreeCAD kennt keine Waehrungseinheit):
 Parameter "Currency" unter
-User parameter:BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools (Standard "€").
+User parameter:BaseApp/Preferences/Mod/AET4FreeCAD (Standard "€"; der alte
+Pfad .../Mod/FreeCAD-Assembly-Tools wird weiterhin gelesen).
 """
 
 import FreeCAD as App
@@ -28,7 +29,8 @@ except ImportError:  # sehr alte PySide-Varianten
     QtWidgets = QtGui
 
 COSTS_MODEL_UUID = "881df808-8726-4c2e-be38-688bb6cce466"
-PARAM_PATH = "User parameter:BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools"
+PARAM_PATH = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
+OLD_PARAM_PATH = "User parameter:BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools"
 BOX_NAME = "AssemblyToolsCostBox"
 
 _watcher = None
@@ -39,7 +41,10 @@ def _tr(text):
 
 
 def currency():
-    return App.ParamGet(PARAM_PATH).GetString("Currency", "€") or "€"
+    value = App.ParamGet(PARAM_PATH).GetString("Currency", "")
+    if not value:
+        value = App.ParamGet(OLD_PARAM_PATH).GetString("Currency", "")
+    return value or "€"
 
 
 # --------------------------------------------------------------------------
@@ -381,7 +386,7 @@ class CostBox(QtWidgets.QWidget):
                 return
             result = evaluate(collect_parts(selection_entries()))
         except Exception as e:  # nie den Dialog stoeren
-            App.Console.PrintWarning("FreeCAD-Assembly-Tools (Cost): {}\n".format(e))
+            App.Console.PrintWarning("AET4FreeCAD (Cost): {}\n".format(e))
             self.clear()
             return
 
@@ -505,7 +510,7 @@ class _Watcher(QtCore.QObject):
             if Gui.Control.activeDialog():
                 _inject()
         except Exception as e:
-            App.Console.PrintWarning("FreeCAD-Assembly-Tools (Cost): {}\n".format(e))
+            App.Console.PrintWarning("AET4FreeCAD (Cost): {}\n".format(e))
 
 
 def install():

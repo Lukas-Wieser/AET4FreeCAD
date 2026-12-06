@@ -12,6 +12,7 @@ und bei jeder Aktualisierung in das Koordinatensystem des Originals umgerechnet.
 import math
 
 import FreeCAD as App
+import Part
 
 import UtilsAssembly
 import DofCore
@@ -313,6 +314,17 @@ def syncPattern(pat):
     pat.Copies = copies
     pat.Joints = joints
     pat.Status = "{} Kopie(n)".format(len(copies))
+    _notifyCopiesChanged(src)
+
+
+def _notifyCopiesChanged(src):
+    """Abhaengige Objekte (z. B. Garnitur-Bohrungen) neu berechnen lassen."""
+    try:
+        import FstHole
+
+        FstHole.touchForSource(src)
+    except Exception as e:
+        App.Console.PrintWarning("AET4FreeCAD: Bohrungen der Kopien: {}\n".format(e))
 
 
 class DofPattern:
@@ -385,12 +397,12 @@ def _migrateLater(docname, name):
         if pat is not None and migrateMirror(pat):
             doc.recompute()
             App.Console.PrintMessage(
-                "FreeCAD-Assembly-Tools: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n".format(
+                "AET4FreeCAD: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n".format(
                     pat.Label
                 )
             )
     except Exception as e:
-        App.Console.PrintWarning("FreeCAD-Assembly-Tools: Spiegelung umstellen: {}\n".format(e))
+        App.Console.PrintWarning("AET4FreeCAD: Spiegelung umstellen: {}\n".format(e))
 
 
 def isPattern(obj):
@@ -404,7 +416,8 @@ def createPattern(assembly, source, ptype):
     pat.PatternType = ptype
     pat.Label = "{} {}".format(TYPE_LABEL[ptype], source.Label)
     pat.Source = source
-    c = source.Shape.BoundBox.Center
+    # Part.getShape statt source.Shape: auch App::Part (z. B. Garnituren) hat dann eine Form
+    c = Part.getShape(source).BoundBox.Center
     pat.AxisBase = c
     pat.PlaneBase = c
     if App.GuiUp:
