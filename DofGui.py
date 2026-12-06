@@ -833,12 +833,89 @@ def _mirrorRun(doc):
     return bool(pats)
 
 
+def _refObj(ref):
+    try:
+        return ref[0] if ref else None
+    except Exception:
+        return None
+
+
+class _DeleteObserver:
+    """DOF-Bindungen verweisen ueber versteckte Links auf ihre Bauteile; FreeCAD
+    sieht sie deshalb nicht als abhaengig an und laesst sie beim Loeschen eines
+    Bauteils stehen. Hier: Bindungen merken, deren Bauteil geloescht wird, und
+    danach (ausserhalb des Loeschens, als eigener Rueckgaengig-Schritt) entfernen."""
+
+    def __init__(self):
+        self.pending = {}  # Dokument -> Namen der Bindungen
+
+    def slotDeletedObject(self, obj):
+        try:
+            doc = obj.Document
+            if DofCore.isDofJoint(obj) or DofCore.isHelper(obj):
+                return
+            hits = [
+                o.Name for o in doc.Objects
+                if o is not obj and DofCore.isDofJoint(o)
+                and (_refObj(o.Reference1) == obj or _refObj(o.Reference2) == obj)
+            ]
+        except Exception:
+            return
+        if not hits:
+            return
+        names = self.pending.setdefault(doc.Name, set())
+        first = not names
+        names.update(hits)
+        if first:
+            QtCore.QTimer.singleShot(0, lambda: self._run(doc.Name))
+
+    def _run(self, name):
+        names = self.pending.pop(name, set())
+        if name not in App.listDocuments():
+            return
+        doc = App.getDocument(name)
+        import AetRecompute
+
+        busy = AetRecompute._observer is not None and name in AetRecompute._observer.running
+        if busy or getattr(doc, "Restoring", False):
+            self.pending.setdefault(name, set()).update(names)
+            QtCore.QTimer.singleShot(150, lambda: self._run(name))
+            return
+        # nur Bindungen, deren Bauteil jetzt wirklich fehlt (nicht z. B. nach Rueckgaengig)
+        dead = []
+        for n in names:
+            dj = doc.getObject(n)
+            if dj is None:
+                continue
+            r1, r2 = _refObj(dj.Reference1), _refObj(dj.Reference2)
+            if r1 is None or r2 is None or doc.getObject(r1.Name) is None or doc.getObject(r2.Name) is None:
+                dead.append(dj)
+        if not dead:
+            return
+        doc.openTransaction("DOF-Bindung entfernen")
+        try:
+            for dj in dead:
+                label = dj.Label
+                DofCore.deleteDofJoint(dj)
+                App.Console.PrintMessage("DOF-Bindung „{}“ entfernt (Bauteil gelöscht).\n".format(label))
+        finally:
+            doc.commitTransaction()
+        doc.recompute()
+
+
+_deleteObserver = None
+
+
 def registerFollowUps():
     import AetRecompute
 
     AetRecompute.register(AetRecompute.Task("DOF-Hilfsbindungen", _repairCheck, _repairRun))
     AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
     AetRecompute.install()
+    global _deleteObserver
+    if _deleteObserver is None:
+        _deleteObserver = _DeleteObserver()
+        App.addDocumentObserver(_deleteObserver)
 
 
 def registerTaskDialog():
