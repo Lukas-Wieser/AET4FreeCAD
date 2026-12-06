@@ -390,7 +390,7 @@ def testBoltGroup():
     screws = [it for r, it in zip(data.ItemRoles, data.Items) if r == "screw"]
     xs = sorted(round(gz(s)[0], 2) for s in screws)
     check("Lochbild: alle Schrauben gleich lang", len(set(s.Length for s in screws)) == 1 and xs[0] == xs[-1], str([s.Length for s in screws]))
-    check("Lochbild: Bezeichnung", part.Label.startswith("Garnitur 6× M12x45"), part.Label)
+    check("Lochbild: Bezeichnung", part.Label.startswith("Garnitur 6×M12x45"), part.Label)
     data.PatternCentered = True
     G.rebuild(part, measure=False)
     pos = G.boltPositions(data)
@@ -444,7 +444,7 @@ def testFollowers():
     gl = sorted([part.Label] + [f.Label for f in fol])
     base = DofCore.baseName(part.Label)
     check("Bezeichnung Garnituren: 001/002/003",
-          gl == [base + " 001", base + " 002", base + " 003"] and base.startswith("Garnitur M"), str(gl))
+          gl == [base + " 001", base + " 002", base + " 003"] and base.startswith("Garnitur 1×M"), str(gl))
     pg = DofPattern._plainGroup(lasche)
     check("Bauteilgruppe: Original + Kopien, 'Lasche (3×)'",
           DofPattern.isPartGroup(pg) and pg.Label == "Lasche (3×)"
@@ -454,6 +454,21 @@ def testFollowers():
     check("Gruppe Verbindungsmittel: Garnitur + Kopien darin",
           part in grp.Group and all(f in grp.Group for f in fol) and grp in asm.Group,
           str([o.Label for o in grp.Group]))
+    # Material: Garnitur -> Einzelteile, Gruppe -> Garnituren
+    import Materials
+
+    mats = {m.Name: m for m in Materials.MaterialManager().Materials.values()}
+    steel, brass = mats["Steel-Generic"], mats["Brass-Generic"]
+    items = lambda p: [i for i in G.dataOf(p).Items if i is not None]
+    part.ShapeMaterial = steel
+    check("Material der Garnitur an Schraube/Scheibe/Mutter",
+          all(i.ShapeMaterial.UUID == steel.UUID for i in items(part)), str([i.ShapeMaterial.Name for i in items(part)]))
+    grp.ShapeMaterial = brass
+    check("Material der Gruppe an Garnitur und Einzelteile",
+          part.ShapeMaterial.UUID == brass.UUID and all(i.ShapeMaterial.UUID == brass.UUID for i in items(part)),
+          part.ShapeMaterial.Name)
+    G.rebuild(part)
+    check("Material bleibt nach Neuberechnen", all(i.ShapeMaterial.UUID == brass.UUID for i in items(part)))
     # aeltere Datei: Garnituren direkt in der Baugruppe -> werden verschoben
     for o in [part] + fol:
         grp.removeObject(o)
@@ -462,6 +477,11 @@ def testFollowers():
     moved = G.groupConnectors(asm)
     doc.recompute()
     check("Alte Datei: Garnituren in die Gruppe verschoben", moved == 3 and part in grp.Group, str(moved))
+    names = {"Garnitur 4× M6x16 001": True, "Garnitur M10x25": True, "Garnitur 1×M10x25 003": True,
+             "Garnitur 2×M10x25": True, "Schrauben Tischbein": False, "Garnitur links": False}
+    check("Schema-Namen werden nachgefuehrt, eigene nicht",
+          all(G.isAutoGarniturLabel(k) == v for k, v in names.items()),
+          str({k: G.isAutoGarniturLabel(k) for k in names}))
     c0 = copies[0]
     c0.Label = "Mein Name"
     DofPattern.syncPattern(DofPattern.patternOf(c0) if hasattr(DofPattern, "patternOf") else pat)

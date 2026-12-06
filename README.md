@@ -160,14 +160,19 @@ all parts again, together with its joint and its copies.
 
 If a hole changes face names, the affected joints are reattached automatically.
 
-**In the tree** the bolt assembly is a part (*Bolt assembly M12x45 001*) containing
+**In the tree** the bolt assembly is a part (*Bolt assembly 1×M12x45 001*) containing
 *Bolt assembly data*, bolt, washers and nuts. **Double-clicking Bolt assembly
 data** opens the dialog again. The context menu offers *Redetermine length*
 (after changes to the plates) and *Reload reference*.
 
 In an assembly, all bolt assemblies and their copies sit in the group
 **Fasteners**. Copies are numbered consecutively (*Plate 002*,
-*Bolt assembly M12x45 002* ...). If you rename an object yourself, your name is kept.
+*Bolt assembly 1×M12x45 002* ...). If you rename an object yourself, your name is kept.
+
+**Material**: a material on the bolt assembly (command *Material* or property
+*Shape Material*) is passed on to bolt, washers and nuts. A material on the
+**Fasteners** group is passed on to all bolt assemblies in it; single bolt
+assemblies can still be set differently afterwards.
 
 **In assemblies** the bolt assembly becomes a part of the assembly and is fixed to
 the part of the face by a DoF Joint. If the plate moves, the bolt assembly

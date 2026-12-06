@@ -722,11 +722,53 @@ def connectorGroup(assembly):
     """
     for o in assembly.Group:
         if o.TypeId == "App::DocumentObjectGroup" and hasattr(o, CONNECTOR_GROUP):
+            ensureMaterial(o, GROUP_MATERIAL_DOC)
             return o
     g = assembly.newObject("App::DocumentObjectGroup", "Verbindungsmittel")
     g.Label = tr("Verbindungsmittel")
     _mark(g, CONNECTOR_GROUP, "1")
+    ensureMaterial(g, GROUP_MATERIAL_DOC)
     return g
+
+
+def isAutoGarniturLabel(label):
+    """Bezeichnung im Schema der Garnituren, alt oder neu, mit/ohne Nummer.
+
+    'Garnitur M10x25', 'Garnitur 4× M6x16 001', 'Garnitur 1×M10x25 002'
+    (auch englisch). So werden auch von Hand so benannte Garnituren beim
+    Neuberechnen nachgefuehrt, frei gewaehlte Namen aber nicht.
+    """
+    import re
+
+    words = {"Garnitur", tr("Garnitur {}{}x{}").split("{")[0].strip()}
+    for w in words:
+        if re.match(r"^{}\s+(\d+\s*[×x]\s*)?M[\d.,]+x[\d/?.,]+(\s+\d{{3}})?$".format(re.escape(w)), label):
+            return True
+    return False
+
+
+def renameOldGarniturLabel(obj):
+    """'Garnitur 4× M6x16 001' -> 'Garnitur 4×M6x16 001', 'Garnitur M10x25' -> 'Garnitur 1×M10x25'.
+
+    Nur fuer Namen im Schema; die Nummer bleibt. Danach gilt der Name als
+    automatisch (wird beim Neuberechnen nachgefuehrt).
+    """
+    import re
+
+    import DofCore
+
+    label = obj.Label
+    if not isAutoGarniturLabel(label):
+        return False
+    m = re.match(r"^(\S+(?: \S+)*?)\s+(?:(\d+)\s*[×x]\s*)?(M[\d.,]+x[\d/?.,]+)(\s+\d{3})?$", label)
+    if not m:
+        return False
+    new = "{} {}×{}{}".format(m.group(1), m.group(2) or "1", m.group(3), m.group(4) or "")
+    if new != label:
+        obj.Label = new
+    if DofCore.AUTO_LABEL not in obj.PropertiesList:
+        _mark(obj, DofCore.AUTO_LABEL, obj.Label)
+    return new != label
 
 
 def groupConnectors(assembly):
@@ -740,12 +782,18 @@ def groupConnectors(assembly):
     todo = [o for o in assembly.Group
             if (isGarniturPart(o) or (isLink(o) and isFollower(o)))
             and o.getParentGroup() in (None, assembly)]
-    if not todo:
+    if not todo and not any(isGarniturPart(o) for o in assembly.Group):
         return 0
-    group = connectorGroup(assembly)
+    group = connectorGroup(assembly)  # legt auch die Material-Eigenschaft an
     for o in todo:
         assembly.removeObject(o)
         group.addObject(o)
+    # aeltere Garnituren: Material-Eigenschaft, Namen im neuen Schema
+    for o in group.Group:
+        if isGarniturPart(o):
+            ensureMaterial(o, PART_MATERIAL_DOC)
+        if isGarniturPart(o) or (isLink(o) and isFollower(o)):
+            renameOldGarniturLabel(o)
     return len(todo)
 
 
@@ -765,12 +813,128 @@ def _groupLater(docname):
             trf("AET4FreeCAD: {} Garnitur(en) in die Gruppe 'Verbindungsmittel' verschoben.\n", n))
 
 
+# ---------------------------------------------------------------------------
+# Material: Gruppe -> Garnituren -> Schrauben, Scheiben, Muttern
+# ---------------------------------------------------------------------------
+
+MATERIAL = "ShapeMaterial"  # Name wie bei Part-Objekten: so wirkt auch der Befehl "Material"
+GROUP_MATERIAL_DOC = tr("Material für alle Garnituren der Gruppe")
+PART_MATERIAL_DOC = tr("Material für Schraube, Scheiben und Muttern")
+
+
+DEFAULT_MATERIAL = "7f9fd73b-50c9-41d8-b7b2-575a030c1eeb"  # "Default" wie bei Part-Objekten
+
+
+def ensureMaterial(obj, doc):
+    if MATERIAL in obj.PropertiesList:
+        return
+    obj.addProperty("Materials::PropertyMaterial", MATERIAL, tr("Material"), doc)
+    try:  # neu angelegt ist sie leer (ohne Namen), nicht "Default"
+        import Materials
+
+        setattr(obj, MATERIAL, Materials.MaterialManager().getMaterial(DEFAULT_MATERIAL))
+    except Exception:
+        pass
+
+
+def _isDefault(mat):
+    try:
+        return mat is None or not mat.UUID or not mat.Name or mat.Name == "Default"
+    except Exception:
+        return True
+
+
+def _setMaterial(obj, mat):
+    """Material setzen, wenn es sich unterscheidet. Rueckgabe: geaendert?"""
+    if MATERIAL not in obj.PropertiesList and not obj.isDerivedFrom("Part::Feature"):
+        return False
+    try:
+        cur = obj.getPropertyByName(MATERIAL)
+        if cur is not None and cur.UUID == mat.UUID:
+            return False
+        setattr(obj, MATERIAL, mat)
+        return True
+    except Exception:
+        return False
+
+
+def applyMaterial(part):
+    """Material der Garnitur an Schraube, Scheiben und Muttern weitergeben.
+
+    Ohne eigenes Material (Standard) bleibt das der Einzelteile unberuehrt.
+    """
+    if MATERIAL not in part.PropertiesList:
+        return
+    mat = part.getPropertyByName(MATERIAL)
+    if _isDefault(mat):
+        return
+    data = dataOf(part)
+    for it in (getattr(data, "Items", None) or []) if data is not None else []:
+        if it is not None:
+            _setMaterial(it, mat)
+
+
+def applyGroupMaterial(group):
+    """Material der Gruppe 'Verbindungsmittel' an alle ihre Garnituren."""
+    if MATERIAL not in group.PropertiesList:
+        return
+    mat = group.getPropertyByName(MATERIAL)
+    if _isDefault(mat):
+        return
+    for o in group.Group:
+        if isGarniturPart(o):
+            ensureMaterial(o, PART_MATERIAL_DOC)
+            _setMaterial(o, mat)
+            applyMaterial(o)
+
+
+class _MaterialObserver:
+    """Reicht eine Materialaenderung an Gruppe oder Garnitur sofort weiter."""
+
+    def __init__(self):
+        self.busy = False
+
+    def slotChangedObject(self, obj, prop):
+        if prop != MATERIAL or self.busy:
+            return
+        try:
+            if obj.Document.Restoring:
+                return
+        except Exception:
+            pass
+        self.busy = True
+        try:
+            if isGarniturPart(obj):
+                applyMaterial(obj)
+            elif obj.TypeId == "App::DocumentObjectGroup" and CONNECTOR_GROUP in obj.PropertiesList:
+                self.busy = False  # die Garnituren reichen selbst weiter
+                applyGroupMaterial(obj)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD (Material): {}\n".format(e))
+        finally:
+            self.busy = False
+
+
+_materialObserver = None
+
+
+def installMaterialObserver():
+    global _materialObserver
+    if _materialObserver is None:
+        _materialObserver = _MaterialObserver()
+        App.addDocumentObserver(_materialObserver)
+
+
 def create(doc, rootName, faceSub, pointSub="", dirSub=""):
     """Neue Garnitur an einer Flaeche. Gibt das App::Part zurueck."""
     assembly = assemblyFor(doc, rootName, faceSub)
     part = doc.addObject("App::Part", "Garnitur")
     if assembly is not None:
-        connectorGroup(assembly).addObject(part)
+        group = connectorGroup(assembly)
+        group.addObject(part)
+    ensureMaterial(part, PART_MATERIAL_DOC)
+    if assembly is not None and not _isDefault(group.getPropertyByName(MATERIAL)):
+        setattr(part, MATERIAL, group.getPropertyByName(MATERIAL))
     data = doc.addObject("App::FeaturePython", "GarniturDaten")
     GarniturData(data)
     data.Label = tr("Garnitur-Daten")
@@ -1149,6 +1313,8 @@ def rebuild(part, refresh=False, measure=True):
             doc.removeObject(o.Name)
     data.Items = items
     data.ItemRoles = [r for r, _ in full]
+    ensureMaterial(part, PART_MATERIAL_DOC)
+    applyMaterial(part)
 
     ns = len(spec)
     heights = []
@@ -1201,10 +1367,9 @@ def rebuild(part, refresh=False, measure=True):
 
     import DofCore
 
-    count = "{}× ".format(nb) if nb > 1 else ""
+    count = "{}×".format(nb)  # "Garnitur 4×M6x16", "Garnitur 1×M10x25"
     DofCore.autoLabel(part, tr("Garnitur {}{}x{}").format(count, diam, data.ScrewLength or "?"),
-                      legacy=lambda l: l == part.Name or (
-                          not DofCore._NUMBERED.match(l) and l.startswith(tr("Garnitur {}{}x{}").split("{")[0])))
+                      legacy=lambda l: l == part.Name or isAutoGarniturLabel(l))
     hold = doc.getObject(data.HoldJoint) if data.HoldJoint else None
     comp = componentOf(data)
     if hold is not None and comp is not None:
@@ -1538,3 +1703,6 @@ def cleanupOrphans(doc):
             except Exception as e:
                 App.Console.PrintWarning(tr("Garnitur {}: {}\n").format(p.Label, e))
     return n
+
+
+installMaterialObserver()

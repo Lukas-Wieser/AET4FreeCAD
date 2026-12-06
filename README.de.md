@@ -163,14 +163,19 @@ Teilen wieder, ebenso ihre Bindung und ihre Kopien.
 Ändert eine Bohrung Flächennamen, werden die betroffenen Bindungen automatisch
 umgehängt.
 
-**Im Baum** ist die Garnitur ein Bauteil (*Garnitur M12x45 001*) mit
+**Im Baum** ist die Garnitur ein Bauteil (*Garnitur 1×M12x45 001*) mit
 *Garnitur-Daten*, Schraube, Scheiben und Muttern. Ein **Doppelklick auf
 Garnitur-Daten** öffnet den Dialog wieder. Im Kontextmenü gibt es
 *Länge neu ermitteln* (nach Änderungen an den Blechen) und *Bezug neu einlesen*.
 
 In einer Baugruppe liegen alle Garnituren und ihre Kopien in der Gruppe
 **Verbindungsmittel**. Kopien werden fortlaufend benannt (*Lasche 002*,
-*Garnitur M12x45 002* ...). Benennt man ein Objekt selbst um, bleibt der Name.
+*Garnitur 1×M12x45 002* ...). Benennt man ein Objekt selbst um, bleibt der Name.
+
+**Material**: Ein Material an der Garnitur (Befehl *Material* oder Eigenschaft
+*Shape Material*) geht an Schraube, Scheiben und Muttern. Ein Material an der
+Gruppe **Verbindungsmittel** geht an alle Garnituren darin; einzelne Garnituren
+lassen sich danach noch abweichend setzen.
 
 **In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
 DoF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt

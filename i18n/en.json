@@ -268,5 +268,7 @@
  "{}: {} FG": "{}: {} DoF",
  "Verbindungsmittel": "Fasteners",
  "AET4FreeCAD: {} Garnitur(en) in die Gruppe 'Verbindungsmittel' verschoben.\n": "AET4FreeCAD: moved {} bolt assembly(s) into the group 'Fasteners'.\n",
- "AET4FreeCAD: {} Bauteil(e) mit ihren Kopien gruppiert.\n": "AET4FreeCAD: grouped {} part(s) with their copies.\n"
+ "AET4FreeCAD: {} Bauteil(e) mit ihren Kopien gruppiert.\n": "AET4FreeCAD: grouped {} part(s) with their copies.\n",
+ "Material für alle Garnituren der Gruppe": "Material for all bolt assemblies in the group",
+ "Material für Schraube, Scheiben und Muttern": "Material for bolt, washers and nuts"
 }

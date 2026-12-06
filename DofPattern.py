@@ -730,7 +730,8 @@ def syncFollowers(pat, helpers=True):
             G._mark(f, G.FOLLOW_PATTERN, pat.Name)
             if s is not g:
                 G._mark(f, G.FOLLOW_SOURCE, s.Name)
-        DofCore.autoLabel(f, DofCore.baseName(g.Label), new=f is created, legacy=_oldCopyLabel)
+        DofCore.autoLabel(f, DofCore.baseName(g.Label), new=f is created,
+                          legacy=lambda l: _oldCopyLabel(l) or G.isAutoGarniturLabel(l))
         gplc = G.childFrame(G.parentFrameOf(s), s)
         target = copyMap(pat, c)(gplc)
         f.Placement = G.parentFrameOf(f).inverse() * target
