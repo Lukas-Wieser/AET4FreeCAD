@@ -15,12 +15,22 @@ import UtilsAssembly
 import DofCore
 import DofAnalysis
 import DofGlyphs
+from AetI18n import tr, trf
 
 ICONS = os.path.join(os.path.dirname(__file__), "icons")
 
 
 def icon(name):
     return os.path.join(ICONS, name)
+
+
+def padSpin(spin, left=4):
+    """Innenabstand links wie bei Textfeldern und Gui::QuantitySpinBox
+    (QSpinBox/QDoubleSpinBox haben in manchen Themes keinen)."""
+    edit = spin.findChild(QtWidgets.QLineEdit)
+    if edit is not None:
+        edit.setTextMargins(left, 0, 0, 0)
+    return spin
 
 
 def quantitySpin(unit, minimum, maximum):
@@ -40,15 +50,15 @@ def quantitySpin(unit, minimum, maximum):
 
 AXIS_TEXT = {"x": "X", "y": "Y", "z": "Z"}
 STATUS_TEXT = {
-    "frei": "frei",
-    "gesperrt": "gesperrt",
-    "anderweitig": "schon durch andere Bindung gesperrt",
+    "frei": tr("frei"),
+    "gesperrt": tr("gesperrt"),
+    "anderweitig": tr("schon durch andere Bindung gesperrt"),
 }
 
 
 def startEditDofJoint(dj):
     if Gui.Control.activeDialog():
-        App.Console.PrintWarning("DOF-Bindung: Erst den offenen Aufgabendialog schliessen.\n")
+        App.Console.PrintWarning(tr("DOF-Bindung: Erst den offenen Aufgabendialog schliessen.\n"))
         return True
     assembly = DofCore.getAssembly(dj)
     if assembly is None:
@@ -255,7 +265,7 @@ class ViewProviderDofJoint:
         return startEditDofJoint(vobj.Object)
 
     def setupContextMenu(self, vobj, menu):
-        action = menu.addAction("DOF-Bindung bearbeiten")
+        action = menu.addAction(tr("DOF-Bindung bearbeiten"))
         action.triggered.connect(lambda: startEditDofJoint(vobj.Object))
 
     def startEdit(self, obj):
@@ -310,7 +320,7 @@ def refText(ref):
         pass
     if sub.endswith(".") and obj is not None:
         el = obj.Label
-    return "{}  ›  {}".format(part.Label if part else "?", el or "ganzes Bauteil")
+    return "{}  ›  {}".format(part.Label if part else "?", el or tr("ganzes Bauteil"))
 
 
 def selectedRefs(assembly):
@@ -370,44 +380,44 @@ class TaskDofJoint:
         self.status = {}
         self.selRefs = []
         self.doc.openTransaction(
-            "DOF-Bindung erstellen" if self.creating else "DOF-Bindung bearbeiten"
+            tr("DOF-Bindung erstellen") if self.creating else tr("DOF-Bindung bearbeiten")
         )
 
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle("DOF-Bindung")
+        self.form.setWindowTitle(tr("DOF-Bindung"))
         self.form.setWindowIcon(QtGui.QIcon(icon("DofJoint.svg")))
         lay = QtWidgets.QVBoxLayout(self.form)
 
         # --- Bezug -----------------------------------------------------------
-        refBox = QtWidgets.QGroupBox("Ausgewählte Elemente")
+        refBox = QtWidgets.QGroupBox(tr("Ausgewählte Elemente"))
         rl = QtWidgets.QGridLayout(refBox)
         self.lblHint = QtWidgets.QLabel()
         self.lblHint.setWordWrap(True)
         rl.addWidget(self.lblHint, 0, 0, 1, 3)
-        rl.addWidget(QtWidgets.QLabel("<b>1</b> Bezug:"), 1, 0)
+        rl.addWidget(QtWidgets.QLabel(tr("<b>1</b> Bezug:")), 1, 0)
         self.lblRef1 = QtWidgets.QLabel()
         rl.addWidget(self.lblRef1, 1, 1)
         rl.addWidget(QtWidgets.QLabel("<b>2</b>"), 2, 0)
         self.lblRef2 = QtWidgets.QLabel()
         rl.addWidget(self.lblRef2, 2, 1)
         self.btnSwap = QtWidgets.QPushButton("⇅")
-        self.btnSwap.setToolTip("Element 1 und 2 tauschen")
+        self.btnSwap.setToolTip(tr("Element 1 und 2 tauschen"))
         self.btnSwap.setFixedWidth(32)
         self.btnSwap.clicked.connect(self.onSwap)
         rl.addWidget(self.btnSwap, 1, 2, 2, 1)
         self.axisCombo = QtWidgets.QComboBox()
-        self.axisCombo.addItems(["Achsen von Bauteil 1", "Achsen von Element 1"])
+        self.axisCombo.addItems([tr("Achsen von Bauteil 1"), tr("Achsen von Element 1")])
         self.axisCombo.currentIndexChanged.connect(self.onAxisMode)
-        rl.addWidget(QtWidgets.QLabel("Richtungen:"), 3, 0)
+        rl.addWidget(QtWidgets.QLabel(tr("Richtungen:")), 3, 0)
         rl.addWidget(self.axisCombo, 3, 1, 1, 2)
         lay.addWidget(refBox)
 
         # --- Freiheitsgrade ----------------------------------------------------
-        self.dofBox = QtWidgets.QGroupBox("Freiheitsgrade sperren")
+        self.dofBox = QtWidgets.QGroupBox(tr("Freiheitsgrade sperren"))
         g = QtWidgets.QGridLayout(self.dofBox)
-        g.addWidget(QtWidgets.QLabel("<b>Verschiebung</b>"), 0, 0)
-        g.addWidget(QtWidgets.QLabel("<b>Abstand</b>"), 0, 1)
-        g.addWidget(QtWidgets.QLabel("<b>Drehung</b>"), 0, 2)
+        g.addWidget(QtWidgets.QLabel(tr("<b>Verschiebung</b>")), 0, 0)
+        g.addWidget(QtWidgets.QLabel(tr("<b>Abstand</b>")), 0, 1)
+        g.addWidget(QtWidgets.QLabel(tr("<b>Drehung</b>")), 0, 2)
         self.cbT, self.cbR, self.spin = {}, {}, {}
         for row, a in enumerate(DofCore.AXES, 1):
             cb = QtWidgets.QCheckBox(AXIS_TEXT[a])
@@ -416,25 +426,25 @@ class TaskDofJoint:
             sp = quantitySpin("mm", -1.0e7, 1.0e7)
             sp.textChanged.connect(lambda _t, a=a: self.onValue(a))
             self.spin[a] = sp
-            cr = QtWidgets.QCheckBox("um " + AXIS_TEXT[a])
+            cr = QtWidgets.QCheckBox(tr("um ") + AXIS_TEXT[a])
             cr.toggled.connect(lambda on, a=a: self.onLockR(a, on))
             self.cbR[a] = cr
             g.addWidget(cb, row, 0)
             g.addWidget(sp, row, 1)
             g.addWidget(cr, row, 2)
         btns = QtWidgets.QHBoxLayout()
-        b1 = QtWidgets.QPushButton("Aktuelle Lage übernehmen")
-        b1.setToolTip("Abstände und Ausrichtung aus der momentanen Lage übernehmen")
+        b1 = QtWidgets.QPushButton(tr("Aktuelle Lage übernehmen"))
+        b1.setToolTip(tr("Abstände und Ausrichtung aus der momentanen Lage übernehmen"))
         b1.clicked.connect(self.onCapture)
-        b2 = QtWidgets.QPushButton("Ausrichtung auf 90° runden")
+        b2 = QtWidgets.QPushButton(tr("Ausrichtung auf 90° runden"))
         b2.clicked.connect(self.onSnap)
         btns.addWidget(b1)
         btns.addWidget(b2)
         g.addLayout(btns, 4, 0, 1, 3)
         hint = QtWidgets.QLabel(
-            "In der 3D-Ansicht: <span style='color:#2b2'>grün</span> anklicken = sperren, "
+            tr("In der 3D-Ansicht: <span style='color:#2b2'>grün</span> anklicken = sperren, "
             "<span style='color:#e33'>rot</span> anklicken = freigeben, "
-            "<span style='color:#999'>grau</span> = schon durch andere Bindung gesperrt."
+            "<span style='color:#999'>grau</span> = schon durch andere Bindung gesperrt.")
         )
         hint.setWordWrap(True)
         g.addWidget(hint, 5, 0, 1, 3)
@@ -595,12 +605,12 @@ class TaskDofJoint:
         try:
             DofCore.syncHelpers(self.dj)
         except Exception as e:
-            QtWidgets.QMessageBox.warning(self.form, "DOF-Bindung", str(e))
+            QtWidgets.QMessageBox.warning(self.form, tr("DOF-Bindung"), str(e))
         self.doc.recompute()
         try:
             self.assembly.solve()
         except Exception as e:
-            App.Console.PrintWarning("DOF-Bindung: Solver: {}\n".format(e))
+            App.Console.PrintWarning(tr("DOF-Bindung: Solver: {}\n").format(e))
         self.refreshUi()
 
     def refreshUi(self):
@@ -633,16 +643,16 @@ class TaskDofJoint:
         if self.dj is None:
             if n == 0:
                 self.lblHint.setText(
-                    "Zwei Elemente aus zwei Bauteilen auswählen (3D-Ansicht oder Baum): "
+                    tr("Zwei Elemente aus zwei Bauteilen auswählen (3D-Ansicht oder Baum): "
                     "Flächen, Kanten, Ecken, Ursprungsebenen, Ursprungspunkte, LCS. "
-                    "Das erste ist das Bezugssystem."
+                    "Das erste ist das Bezugssystem.")
                 )
             else:
-                self.lblHint.setText("Noch ein Element aus einem anderen Bauteil auswählen.")
+                self.lblHint.setText(tr("Noch ein Element aus einem anderen Bauteil auswählen."))
         else:
             self.lblHint.setText(
-                "Andere Elemente auswählen, um die Bindung umzuhängen "
-                "(Auswahl leeren, dann zwei neue wählen)."
+                tr("Andere Elemente auswählen, um die Bindung umzuhängen "
+                "(Auswahl leeren, dann zwei neue wählen).")
             )
         self.axisCombo.setEnabled(self.dj is not None)
         if self.dj is not None:
@@ -652,7 +662,7 @@ class TaskDofJoint:
         try:
             self.status, doubled, unknown, _ = DofAnalysis.dofStatus(self.dj)
         except Exception as e:
-            App.Console.PrintWarning("DOF-Bindung: Analyse fehlgeschlagen: {}\n".format(e))
+            App.Console.PrintWarning(tr("DOF-Bindung: Analyse fehlgeschlagen: {}\n").format(e))
             self.status, doubled, unknown = {}, [], []
         for a in DofCore.AXES:
             for kind, cb, prop in (
@@ -665,7 +675,7 @@ class TaskDofJoint:
                 cb.setEnabled(st != "anderweitig" or getattr(self.dj, prop))
                 tip = STATUS_TEXT.get(st, st)
                 if key in doubled:
-                    tip = "doppelt gesperrt – überbestimmt!"
+                    tip = tr("doppelt gesperrt – überbestimmt!")
                     cb.setStyleSheet("color:#e33; font-weight:bold")
                 elif st == "anderweitig":
                     cb.setStyleSheet("color:#999")
@@ -679,11 +689,11 @@ class TaskDofJoint:
         try:
             fr = DofAnalysis.partFreedom(self.assembly, part2)
             if fr["grounded"]:
-                lines.append("{} ist fixiert.".format(part2.Label))
+                lines.append(tr("{} ist fixiert.").format(part2.Label))
             else:
                 lines.append(
-                    "Verbleibende Freiheitsgrade von <b>{}</b>: <b>{}</b> "
-                    "({} Verschiebung(en), {} Drehung(en))".format(
+                    tr("Verbleibende Freiheitsgrade von <b>{}</b>: <b>{}</b> "
+                    "({} Verschiebung(en), {} Drehung(en))").format(
                         part2.Label,
                         fr["count"],
                         len(fr["translations"]),
@@ -691,15 +701,15 @@ class TaskDofJoint:
                     )
                 )
         except Exception as e:
-            lines.append("Analyse nicht möglich: {}".format(e))
+            lines.append(tr("Analyse nicht möglich: {}").format(e))
         if doubled:
             lines.append(
-                "<span style='color:#e33'><b>Überbestimmt:</b> {} ist schon durch "
-                "eine andere Bindung gesperrt.</span>".format(", ".join(doubled))
+                tr("<span style='color:#e33'><b>Überbestimmt:</b> {} ist schon durch "
+                "eine andere Bindung gesperrt.</span>").format(", ".join(doubled))
             )
         if unknown:
             lines.append(
-                "<span style='color:#c80'>Nicht ausgewertet: {}</span>".format(
+                tr("<span style='color:#c80'>Nicht ausgewertet: {}</span>").format(
                     ", ".join(j.Label for j in unknown)
                 )
             )
@@ -761,7 +771,7 @@ class TaskDofJoint:
     def accept(self):
         if self.dj is None:
             QtWidgets.QMessageBox.information(
-                self.form, "DOF-Bindung", "Bitte zwei Elemente aus zwei Bauteilen auswählen."
+                self.form, tr("DOF-Bindung"), tr("Bitte zwei Elemente aus zwei Bauteilen auswählen.")
             )
             return False
         self._cleanup()
@@ -799,11 +809,11 @@ class CommandCreateDofJoint:
     def GetResources(self):
         return {
             "Pixmap": icon("DofJoint.svg"),
-            "MenuText": "DOF-Bindung",
+            "MenuText": tr("DOF-Bindung"),
             "ToolTip": (
-                "Zwei Elemente aus zwei Bauteilen binden und die Freiheitsgrade "
+                tr("Zwei Elemente aus zwei Bauteilen binden und die Freiheitsgrade "
                 "einzeln sperren (Flächen, Kanten, Ecken, Ursprungsebenen, "
-                "Ursprungspunkte, Koordinatensysteme)."
+                "Ursprungspunkte, Koordinatensysteme).")
             ),
         }
 
@@ -854,7 +864,7 @@ class PartDofViewer:
             try:
                 fr = DofAnalysis.partFreedom(assembly, part)
             except Exception as e:
-                App.Console.PrintWarning("DOF-Anzeige: {}\n".format(e))
+                App.Console.PrintWarning(tr("DOF-Anzeige: {}\n").format(e))
                 continue
             c = part.Shape.BoundBox.Center
             size = DofGlyphs.glyphSize([part])
@@ -864,17 +874,17 @@ class PartDofViewer:
                 p = point + axis * axis.dot(c - point)
                 ov.add(DofGlyphs.ring("FREE_R%d" % i, p, axis, size * 0.45, DofGlyphs.ORANGE))
             if fr["grounded"]:
-                txt = "{}: fixiert".format(part.Label)
+                txt = tr("{}: fixiert").format(part.Label)
             else:
-                txt = "{}: {} FG".format(part.Label, fr["count"])
+                txt = tr("{}: {} FG").format(part.Label, fr["count"])
             ov.add(DofGlyphs._label(txt, c + App.Vector(0, 0, size * 1.3), (1, 1, 1)))
             App.Console.PrintMessage(
-                "DOF-Anzeige {}: {} Freiheitsgrad(e) ({} Verschiebung, {} Drehung){}\n".format(
+                tr("DOF-Anzeige {}: {} Freiheitsgrad(e) ({} Verschiebung, {} Drehung){}\n").format(
                     part.Label,
                     fr["count"],
                     len(fr["translations"]),
                     len(fr["rotations"]),
-                    "; nicht ausgewertet: " + ", ".join(j.Label for j in fr["unknown"])
+                    tr("; nicht ausgewertet: ") + ", ".join(j.Label for j in fr["unknown"])
                     if fr["unknown"]
                     else "",
                 )
@@ -885,10 +895,10 @@ class CommandShowDof:
     def GetResources(self):
         return {
             "Pixmap": icon("ShowDof.svg"),
-            "MenuText": "Freiheitsgrade anzeigen",
+            "MenuText": tr("Freiheitsgrade anzeigen"),
             "ToolTip": (
-                "Ein/Aus: zeigt die verbleibenden Freiheitsgrade der ausgewählten "
-                "Bauteile an (blau = Verschiebung, orange = Drehung)."
+                tr("Ein/Aus: zeigt die verbleibenden Freiheitsgrade der ausgewählten "
+                "Bauteile an (blau = Verschiebung, orange = Drehung).")
             ),
             "Checkable": False,
         }
@@ -902,10 +912,10 @@ class CommandShowDof:
         if not on and PartDofViewer.instance is not None:
             PartDofViewer.instance.stop()
             PartDofViewer.instance = None
-            App.Console.PrintMessage("DOF-Anzeige aus\n")
+            App.Console.PrintMessage(tr("DOF-Anzeige aus\n"))
         elif on and PartDofViewer.instance is None:
             PartDofViewer.instance = PartDofViewer()
-            App.Console.PrintMessage("DOF-Anzeige an: Bauteil auswählen\n")
+            App.Console.PrintMessage(tr("DOF-Anzeige an: Bauteil auswählen\n"))
 
 
 # ---------------------------------------------------------------------------
@@ -985,7 +995,7 @@ def _repairRun(doc):
     """Hilfsbindungen mit verlorenen Bezuegen neu setzen (z. B. nach dem Neuberechnen
     von SheetMetal-Teilen oder wenn eine Bohrung dazukommt)."""
     if DofCore.repairHelpers(doc):
-        App.Console.PrintMessage("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n")
+        App.Console.PrintMessage(tr("DOF-Bindungen: Bezüge der Hilfsbindungen erneuert.\n"))
         return True
     return False
 
@@ -1066,12 +1076,12 @@ class _DeleteObserver:
                 dead.append(dj)
         if not dead:
             return
-        doc.openTransaction("DOF-Bindung entfernen")
+        doc.openTransaction(tr("DOF-Bindung entfernen"))
         try:
             for dj in dead:
                 label = dj.Label
                 DofCore.deleteDofJoint(dj)
-                App.Console.PrintMessage("DOF-Bindung „{}“ entfernt (Bauteil gelöscht).\n".format(label))
+                App.Console.PrintMessage(tr("DOF-Bindung „{}“ entfernt (Bauteil gelöscht).\n").format(label))
         finally:
             doc.commitTransaction()
         doc.recompute()
@@ -1094,7 +1104,7 @@ def _refsCheck(doc):
         if key not in _lostReported:
             _lostReported.add(key)
             App.Console.PrintWarning(
-                "Bindung „{}“: Bezug {} ({}) verloren und nicht wiederzufinden – bitte neu wählen.\n".format(
+                tr("Bindung „{}“: Bezug {} ({}) verloren und nicht wiederzufinden – bitte neu wählen.\n").format(
                     o.Label, prop, ", ".join(getattr(o, prop)[1])
                 )
             )
@@ -1107,7 +1117,7 @@ def _refsRun(doc):
     done = AetRefs.repair(doc)
     for o, prop, old, new in done:
         App.Console.PrintMessage(
-            "Bindung „{}“: Bezug {} wiederhergestellt ({} → {}).\n".format(
+            tr("Bindung „{}“: Bezug {} wiederhergestellt ({} → {}).\n").format(
                 o.Label, prop, ", ".join(old), ", ".join(new)
             )
         )

@@ -11,7 +11,8 @@ import UtilsAssembly
 
 import DofCore
 import DofPattern as P
-from DofGui import icon, quantitySpin, refText
+from AetI18n import tr, trf
+from DofGui import icon, padSpin, quantitySpin, refText
 
 ICON = {"Rechteck": "PatternRect.svg", "Radial": "PatternRadial.svg", "Spiegeln": "Mirror.svg"}
 
@@ -23,12 +24,12 @@ AXIS_CHOICES = [
     ("+Z", App.Vector(0, 0, 1)),
     ("−Z", App.Vector(0, 0, -1)),
 ]
-FROM_SEL = "aus Auswahl …"
+FROM_SEL = tr("aus Auswahl …")
 
 
 def startEditPattern(pat):
     if Gui.Control.activeDialog():
-        App.Console.PrintWarning("Muster: Erst den offenen Aufgabendialog schliessen.\n")
+        App.Console.PrintWarning(tr("Muster: Erst den offenen Aufgabendialog schliessen.\n"))
         return True
     assembly = DofCore.getAssembly(pat)
     if assembly is not None:
@@ -238,7 +239,7 @@ class ViewProviderDofPattern:
         return startEditPattern(vobj.Object)
 
     def setupContextMenu(self, vobj, menu):
-        a = menu.addAction("Muster bearbeiten")
+        a = menu.addAction(tr("Muster bearbeiten"))
         a.triggered.connect(lambda: startEditPattern(vobj.Object))
 
     def updateData(self, obj, prop):
@@ -300,7 +301,7 @@ class TaskPattern:
         self.busy = False
         self.waitFor = None  # 'dir1' | 'dir2' | 'axis' | 'plane'
         self.doc.openTransaction(
-            ("Muster bearbeiten" if pat else P.TYPE_LABEL[ptype] + " erstellen")
+            (tr("Muster bearbeiten") if pat else tr("{} erstellen").format(P.TYPE_LABEL[ptype]))
         )
 
         self.form = QtWidgets.QWidget()
@@ -308,14 +309,14 @@ class TaskPattern:
         self.form.setWindowIcon(QtGui.QIcon(icon(ICON[ptype])))
         lay = QtWidgets.QVBoxLayout(self.form)
 
-        srcBox = QtWidgets.QGroupBox("Bauteil")
+        srcBox = QtWidgets.QGroupBox(tr("Bauteil"))
         sl = QtWidgets.QVBoxLayout(srcBox)
         self.lblSrc = QtWidgets.QLabel()
         self.lblSrc.setWordWrap(True)
         sl.addWidget(self.lblSrc)
         lay.addWidget(srcBox)
 
-        self.paramBox = QtWidgets.QGroupBox("Einstellungen")
+        self.paramBox = QtWidgets.QGroupBox(tr("Einstellungen"))
         g = QtWidgets.QGridLayout(self.paramBox)
         qspin = quantitySpin
 
@@ -330,22 +331,22 @@ class TaskPattern:
         row = 0
         if ptype == "Rechteck":
             for i in (1, 2):
-                g.addWidget(QtWidgets.QLabel("<b>Richtung {}</b>".format(i)), row, 0, 1, 2)
+                g.addWidget(QtWidgets.QLabel(tr("<b>Richtung {}</b>").format(i)), row, 0, 1, 2)
                 row += 1
                 cb = axisCombo()
                 cb.activated.connect(lambda idx, i=i: self.onAxisCombo("dir%d" % i, idx))
-                g.addWidget(QtWidgets.QLabel("Richtung:"), row, 0)
+                g.addWidget(QtWidgets.QLabel(tr("Richtung:")), row, 0)
                 g.addWidget(cb, row, 1)
                 row += 1
-                n = QtWidgets.QSpinBox()
+                n = padSpin(QtWidgets.QSpinBox())
                 n.setRange(1, 999)
                 n.valueChanged.connect(lambda v, i=i: self.onInt("Count%d" % i, v))
-                g.addWidget(QtWidgets.QLabel("Anzahl (inkl. Original):"), row, 0)
+                g.addWidget(QtWidgets.QLabel(tr("Anzahl (inkl. Original):")), row, 0)
                 g.addWidget(n, row, 1)
                 row += 1
                 sp = qspin("mm", -1.0e7, 1.0e7)
                 sp.textChanged.connect(lambda _t, i=i: self.onQty("Spacing%d" % i))
-                g.addWidget(QtWidgets.QLabel("Abstand:"), row, 0)
+                g.addWidget(QtWidgets.QLabel(tr("Abstand:")), row, 0)
                 g.addWidget(sp, row, 1)
                 row += 1
                 self.widgets["dir%d" % i] = cb
@@ -355,28 +356,28 @@ class TaskPattern:
             cb = QtWidgets.QComboBox()
             cb.addItems(
                 [
-                    "Z durch Bauteilmitte",
-                    "X durch Bauteilmitte",
-                    "Y durch Bauteilmitte",
+                    tr("Z durch Bauteilmitte"),
+                    tr("X durch Bauteilmitte"),
+                    tr("Y durch Bauteilmitte"),
                     FROM_SEL,
                 ]
             )
             cb.activated.connect(self.onRadialAxis)
-            g.addWidget(QtWidgets.QLabel("Drehachse:"), row, 0)
+            g.addWidget(QtWidgets.QLabel(tr("Drehachse:")), row, 0)
             g.addWidget(cb, row, 1)
             row += 1
             self.lblAxis = QtWidgets.QLabel()
             g.addWidget(self.lblAxis, row, 0, 1, 2)
             row += 1
-            n = QtWidgets.QSpinBox()
+            n = padSpin(QtWidgets.QSpinBox())
             n.setRange(1, 999)
             n.valueChanged.connect(lambda v: self.onInt("RadialCount", v))
-            g.addWidget(QtWidgets.QLabel("Anzahl (inkl. Original):"), row, 0)
+            g.addWidget(QtWidgets.QLabel(tr("Anzahl (inkl. Original):")), row, 0)
             g.addWidget(n, row, 1)
             row += 1
             sp = qspin("deg", -360.0, 360.0)
             sp.textChanged.connect(lambda _t: self.onQty("RadialAngle"))
-            g.addWidget(QtWidgets.QLabel("Gesamtwinkel:"), row, 0)
+            g.addWidget(QtWidgets.QLabel(tr("Gesamtwinkel:")), row, 0)
             g.addWidget(sp, row, 1)
             row += 1
             self.widgets["axis"] = cb
@@ -386,14 +387,14 @@ class TaskPattern:
             cb = QtWidgets.QComboBox()
             cb.addItems(
                 [
-                    "YZ-Ebene durch Bauteilmitte",
-                    "XZ-Ebene durch Bauteilmitte",
-                    "XY-Ebene durch Bauteilmitte",
+                    tr("YZ-Ebene durch Bauteilmitte"),
+                    tr("XZ-Ebene durch Bauteilmitte"),
+                    tr("XY-Ebene durch Bauteilmitte"),
                     FROM_SEL,
                 ]
             )
             cb.activated.connect(self.onMirrorPlane)
-            g.addWidget(QtWidgets.QLabel("Spiegelebene:"), row, 0)
+            g.addWidget(QtWidgets.QLabel(tr("Spiegelebene:")), row, 0)
             g.addWidget(cb, row, 1)
             row += 1
             self.lblPlane = QtWidgets.QLabel()
@@ -401,8 +402,8 @@ class TaskPattern:
             g.addWidget(self.lblPlane, row, 0, 1, 2)
             row += 1
             hint = QtWidgets.QLabel(
-                "Die Spiegelung entsteht als eigenes, gespiegeltes Bauteil. Bewegt sich "
-                "das Original, wird nach dem Neuberechnen automatisch neu gespiegelt."
+                tr("Die Spiegelung entsteht als eigenes, gespiegeltes Bauteil. Bewegt sich "
+                "das Original, wird nach dem Neuberechnen automatisch neu gespiegelt.")
             )
             hint.setWordWrap(True)
             g.addWidget(hint, row, 0, 1, 2)
@@ -410,10 +411,10 @@ class TaskPattern:
             self.widgets["plane"] = cb
         lay.addWidget(self.paramBox)
 
-        self.chkGarn = QtWidgets.QCheckBox("Garnituren mitkopieren")
+        self.chkGarn = QtWidgets.QCheckBox(tr("Garnituren mitkopieren"))
         self.chkGarn.setToolTip(
-            "Garnituren auf dem Original (auch später hinzugefügte) bekommen auf jeder\n"
-            "Kopie eine passende Garnitur. Bohrungen entstehen dabei nur einmal."
+            tr("Garnituren auf dem Original (auch später hinzugefügte) bekommen auf jeder\n"
+            "Kopie eine passende Garnitur. Bohrungen entstehen dabei nur einmal.")
         )
         self.chkGarn.setChecked(bool(getattr(self.pat, "IncludeGarnituren", True)))
         self.chkGarn.toggled.connect(self.onIncludeGarn)
@@ -465,7 +466,7 @@ class TaskPattern:
         try:
             base, z = P.elementAxis(ref)
         except Exception as e:
-            App.Console.PrintWarning("Muster: Element nicht nutzbar: {}\n".format(e))
+            App.Console.PrintWarning(tr("Muster: Element nicht nutzbar: {}\n").format(e))
             return
         w = self.waitFor
         self.waitFor = None
@@ -559,12 +560,12 @@ class TaskPattern:
         try:
             P.syncPattern(self.pat)
         except Exception as e:
-            QtWidgets.QMessageBox.warning(self.form, "Muster", str(e))
+            QtWidgets.QMessageBox.warning(self.form, tr("Muster"), str(e))
         self.doc.recompute()
         try:
             self.assembly.solve()
         except Exception as e:
-            App.Console.PrintWarning("Muster: Solver: {}\n".format(e))
+            App.Console.PrintWarning(tr("Muster: Solver: {}\n").format(e))
         self.refreshUi()
 
     def refreshUi(self):
@@ -574,7 +575,7 @@ class TaskPattern:
         try:
             pat = self.pat
             if pat is None:
-                self.lblSrc.setText("Bauteil auswählen, das kopiert werden soll (3D-Ansicht oder Baum).")
+                self.lblSrc.setText(tr("Bauteil auswählen, das kopiert werden soll (3D-Ansicht oder Baum)."))
                 self.paramBox.setEnabled(False)
                 self.info.setText("")
             else:
@@ -598,19 +599,19 @@ class TaskPattern:
                     self.widgets["RadialCount"].setValue(pat.RadialCount)
                     self.widgets["RadialAngle"].setProperty("rawValue", pat.RadialAngle.Value)
                     t = getattr(self, "axisText", None)
-                    self.lblAxis.setText("Achse: " + t if t else "")
+                    self.lblAxis.setText(tr("Achse: ") + t if t else "")
                 else:
                     t = getattr(self, "planeText", None)
-                    self.lblPlane.setText("Ebene: " + t if t else "")
-                self.info.setText("{} Kopie(n) als eigene Bauteile, fest an <b>{}</b> gebunden.".format(
+                    self.lblPlane.setText(tr("Ebene: ") + t if t else "")
+                self.info.setText(tr("{} Kopie(n) als eigene Bauteile, fest an <b>{}</b> gebunden.").format(
                     len(pat.Copies), pat.Source.Label))
             what = {
-                "dir1": "eine Kante oder Fläche für Richtung 1",
-                "dir2": "eine Kante oder Fläche für Richtung 2",
-                "axis": "eine Kante, Zylinderfläche oder Achse als Drehachse",
-                "plane": "eine ebene Fläche oder Ebene als Spiegelebene",
+                "dir1": tr("eine Kante oder Fläche für Richtung 1"),
+                "dir2": tr("eine Kante oder Fläche für Richtung 2"),
+                "axis": tr("eine Kante, Zylinderfläche oder Achse als Drehachse"),
+                "plane": tr("eine ebene Fläche oder Ebene als Spiegelebene"),
             }.get(self.waitFor)
-            self.lblWait.setText("Jetzt {} auswählen …".format(what) if what else "")
+            self.lblWait.setText(tr("Jetzt {} auswählen …").format(what) if what else "")
         finally:
             self.busy = False
 
@@ -630,13 +631,13 @@ class TaskPattern:
 
     def accept(self):
         if self.pat is None:
-            QtWidgets.QMessageBox.information(self.form, "Muster", "Bitte zuerst ein Bauteil auswählen.")
+            QtWidgets.QMessageBox.information(self.form, tr("Muster"), tr("Bitte zuerst ein Bauteil auswählen."))
             return False
         self._cleanup()
         try:
             P.syncPattern(self.pat)  # Spiegeln: neu spiegeln
         except Exception as e:
-            App.Console.PrintError("Muster: {}\n".format(e))
+            App.Console.PrintError(tr("Muster: {}\n").format(e))
         self.doc.recompute()
         try:
             self.assembly.solve()
@@ -679,23 +680,23 @@ def register():
         "DofJoint_PatternRect",
         _PatternCommand(
             "Rechteck",
-            "Rechteck-Anordnung",
-            "Bauteil in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien).",
+            tr("Rechteck-Anordnung"),
+            tr("Bauteil in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
         ),
     )
     Gui.addCommand(
         "DofJoint_PatternRadial",
         _PatternCommand(
             "Radial",
-            "Radial-Anordnung",
-            "Bauteil um eine Achse vervielfältigen (einzelne, gebundene Kopien).",
+            tr("Radial-Anordnung"),
+            tr("Bauteil um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
         ),
     )
     Gui.addCommand(
         "DofJoint_Mirror",
         _PatternCommand(
             "Spiegeln",
-            "Spiegeln",
-            "Gespiegeltes Bauteil an einer Ebene erzeugen (eigenes, gebundenes Bauteil).",
+            tr("Spiegeln"),
+            tr("Gespiegeltes Bauteil an einer Ebene erzeugen (eigenes, gebundenes Bauteil)."),
         ),
     )

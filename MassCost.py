@@ -37,7 +37,9 @@ _watcher = None
 
 
 def _tr(text):
-    return QtCore.QCoreApplication.translate("MassCost", text)
+    from AetI18n import tr
+
+    return tr(text)
 
 
 def currency():
@@ -134,6 +136,15 @@ def collect_parts(entries):
             return
         label = obj.Label
 
+        # Gespiegelter Koerper (AET Spiegeln): Material des Originals
+        source = getattr(resolved, "Source", None)
+        if type(getattr(resolved, "Proxy", None)).__name__ == "MirrorShape" and source is not None:
+            if source.TypeId == "PartDesign::Body" and getattr(source, "Tip", None) is not None:
+                _add(resolved, source, label, key, source.Tip)
+            else:
+                _add(resolved, None, label, key, source)
+            return
+
         if resolved.TypeId == "PartDesign::Body":
             tip = getattr(resolved, "Tip", None)
             if tip is not None:
@@ -149,13 +160,13 @@ def collect_parts(entries):
 
         _add(resolved, None, label, key)
 
-    def _add(obj, owner, label, key):
+    def _add(obj, owner, label, key, matobj=None):
         if key in seen:
             return
         if _solid_volume(obj) <= 0.0:
             return
         seen.add(key)
-        parts.append({"name": label, "obj": obj, "owner": owner})
+        parts.append({"name": label, "obj": obj, "owner": owner, "matobj": matobj})
 
     for obj, key in entries:
         visit(obj, key)
@@ -170,7 +181,7 @@ def evaluate(parts):
     priced_mass = 0.0
     missing = 0
     for part in parts:
-        mat = _material_of(part["obj"], part["owner"])
+        mat = _material_of(part.get("matobj") or part["obj"], part["owner"])
         rho = density_kg_mm3(mat)
         volume = _solid_volume(part["obj"])
         mass = volume * rho if rho else 0.0
@@ -265,6 +276,29 @@ def _themed_stylesheet():
     return "\n".join(rules)
 
 
+def _guarded(widget, method):
+    """Slot als einfache Funktion statt gebundener Methode.
+
+    Signale des Masse-Dialogs koennen noch kommen, wenn die Rubrik schon
+    abgebaut ist; PySide meldet dann "Slot 'CostBox::' not found". So wird
+    der Aufruf in diesem Fall still uebergangen.
+    """
+    import weakref
+
+    ref = weakref.ref(widget)
+
+    def call(*args):
+        w = ref()
+        if w is None or not _is_alive(w):
+            return
+        try:
+            getattr(w, method)()
+        except RuntimeError:
+            pass  # C++-Objekt waehrend des Aufrufs geloescht
+
+    return call
+
+
 class CostBox(QtWidgets.QWidget):
     def __init__(self, panel_root, template_box=None, parent=None):
         super().__init__(parent)
@@ -276,7 +310,7 @@ class CostBox(QtWidgets.QWidget):
         header = QtWidgets.QFrame()
         header.setProperty("class", "header")
         hl = QtWidgets.QHBoxLayout(header)
-        hl.setContentsMargins(2, 2, 2, 2)
+        hl.setContentsMargins(4, 2, 8, 2)
         self.title = QtWidgets.QToolButton()
         self.title.setProperty("class", "header")
         self.title.setText(_tr("Cost"))
@@ -299,8 +333,8 @@ class CostBox(QtWidgets.QWidget):
         self.fold.setCursor(QtCore.Qt.PointingHandCursor)
         hl.addWidget(self.title)
         hl.addWidget(self.fold)
-        self.title.clicked.connect(self.toggle)
-        self.fold.mousePressEvent = lambda event: self.toggle()
+        self.title.clicked.connect(_guarded(self, "toggle"))
+        self.fold.mousePressEvent = lambda event, t=_guarded(self, "toggle"): t()
 
         self.content = QtWidgets.QFrame()
         self.content.setProperty("class", "content")
@@ -329,35 +363,85 @@ class CostBox(QtWidgets.QWidget):
         self.table.hide()
 
         cl = QtWidgets.QVBoxLayout(self.content)
-        cl.setContentsMargins(9, 9, 9, 9)
+        cl.setContentsMargins(14, 14, 14, 14)
         cl.setSpacing(6)
         cl.addLayout(form)
         cl.addWidget(self.note)
         cl.addWidget(self.table)
 
+        self.separator = QtWidgets.QFrame()
+        self.separator.setFixedHeight(1)
+
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(header)
+        layout.addWidget(self.separator)
         layout.addWidget(self.content)
 
-        self.setStyleSheet(_themed_stylesheet())
+        header.setObjectName(BOX_NAME + "Header")
+        self.content.setObjectName(BOX_NAME + "Content")
+        self.separator.setObjectName(BOX_NAME + "Separator")
+        self._fold_open = self._fold_closed = None
+        self.setStyleSheet(_themed_stylesheet() + "\n" + self._template_look(template_box))
 
         self._timer = QtCore.QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(60)
-        self._timer.timeout.connect(self.refresh)
+        self._timer.timeout.connect(_guarded(self, "refresh"))
 
         # Der Dialog schreibt Masse/Volumen neu, sobald sich die Auswahl aendert.
         for name in ("massEdit", "volumeEdit", "densityEdit"):
             edit = panel_root.findChild(QtWidgets.QLineEdit, name)
             if edit is not None:
-                edit.textChanged.connect(self.schedule)
+                edit.textChanged.connect(_guarded(self, "schedule"))
         self.schedule()
+
+    def _template_look(self, box):
+        """Flaechen, Trennlinie und Pfeil wie die anderen Abschnitte.
+
+        Die TaskBoxen zeichnen Kopf und Inhalt selbst (gefuellte Flaeche,
+        Trennlinie in Panel-Farbe), ohne Stylesheet. Die Farben werden daher
+        von einem gerenderten Nachbarabschnitt abgelesen.
+        """
+        if box is None:
+            return ""
+        try:
+            img = box.grab().toImage()
+            header = None
+            for w in box.findChildren(QtWidgets.QWidget):
+                name = w.metaObject().className()
+                if name == "QSint::TaskHeader" and header is None:
+                    header = w
+            h = header.height() if header is not None else 26
+            ratio = img.devicePixelRatio() or 1.0
+            x = int(img.width() / 2)
+
+            def color(y):
+                return img.pixelColor(x, min(img.height() - 1, int(y * ratio))).name()
+
+            head, sep, body = color(2), color(h), color(h + 3)
+            if header is not None:
+                for lab in header.findChildren(QtWidgets.QLabel):
+                    pm = lab.pixmap()
+                    if lab.metaObject().className() == "QLabel" and pm is not None and not pm.isNull():
+                        self._fold_open = pm
+                        self._fold_closed = QtGui.QPixmap.fromImage(pm.toImage().mirrored(False, True))
+                        self.fold.setPixmap(pm)
+                        break
+        except Exception:
+            return ""
+        return ("#{n}Header {{ background-color: {h}; }}\n"
+                "#{n}Separator {{ background-color: {s}; }}\n"
+                "#{n}Content {{ background-color: {b}; }}").format(n=BOX_NAME, h=head, s=sep, b=body)
 
     def toggle(self):
         visible = not self.content.isVisible()
         self.content.setVisible(visible)
+        self.separator.setVisible(visible)
+        pm = self._fold_open if visible else self._fold_closed
+        if pm is not None:
+            self.fold.setPixmap(pm)
         self.fold.setProperty("fold", visible)
         self.fold.style().unpolish(self.fold)
         self.fold.style().polish(self.fold)

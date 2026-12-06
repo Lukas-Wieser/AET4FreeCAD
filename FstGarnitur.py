@@ -25,6 +25,8 @@ import math
 import FreeCAD as App
 import Part
 
+from AetI18n import tr, trf
+
 DATA_TYPE = "GarniturData"
 
 DEFAULT_SCREW = "ISO4017"
@@ -349,6 +351,8 @@ def candidates(root):
         tgt, _ = linkTarget(obj)
         if isFastener(tgt) or isGarniturPart(tgt):
             return
+        if obj is tgt and type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape":
+            return  # nur ueber die Kopie (Link) in der Baugruppe sichtbar
         frame = childFrame(parentFrame, obj)
         p = path + [obj.Name]
         if tgt.TypeId in CONTAINERS:
@@ -422,10 +426,10 @@ def faceFrame(doc, rootName, faceSub, pointSub="", dirSub=""):
     """Globales System auf der Flaeche: Ursprung, z nach aussen, x = Richtung."""
     face = subShape(doc, rootName, faceSub)
     if face is None or not face.Faces:
-        raise RuntimeError("Fläche nicht gefunden.")
+        raise RuntimeError(tr("Fläche nicht gefunden."))
     face = face.Faces[0]
     if face.Surface.TypeId != "Part::GeomPlane":
-        raise RuntimeError("Vorerst werden nur ebene Flächen unterstützt.")
+        raise RuntimeError(tr("Vorerst werden nur ebene Flächen unterstützt."))
 
     p = None
     if pointSub:
@@ -617,57 +621,55 @@ class GarniturData:
                 return True
             return False
 
-        add("App::PropertyString", "FaceRoot", "Bezug", "Wurzelobjekt der Auswahl", 1)
-        add("App::PropertyString", "FaceSub", "Bezug", "Flaeche (Pfad)", 1)
-        add("App::PropertyString", "PointSub", "Bezug", "Startpunkt (optional)", 1)
-        add("App::PropertyString", "DirectionSub", "Bezug", "Richtungskante (optional)", 1)
-        add("App::PropertyString", "Component", "Bezug", "Bauteil der Flaeche in der Baugruppe", 1)
-        add("App::PropertyPlacement", "FrameInPart", "Bezug", "Flaechensystem relativ zum Bauteil", 2)
-        add("App::PropertyDistance", "OffsetX", "Position", "Versatz in x (Flaechenrichtung)")
-        add("App::PropertyDistance", "OffsetY", "Position", "Versatz in y")
-        add("App::PropertyAngle", "Angle", "Position", "Drehung um die Schraubenachse")
-        if add("App::PropertyEnumeration", "ScrewType", "Schraube", "Fasteners-Schraubentyp"):
+        add("App::PropertyString", "FaceRoot", tr("Bezug"), tr("Wurzelobjekt der Auswahl"), 1)
+        add("App::PropertyString", "FaceSub", tr("Bezug"), tr("Fläche (Pfad)"), 1)
+        add("App::PropertyString", "PointSub", tr("Bezug"), tr("Startpunkt (optional)"), 1)
+        add("App::PropertyString", "DirectionSub", tr("Bezug"), tr("Richtungskante (optional)"), 1)
+        add("App::PropertyString", "Component", tr("Bezug"), tr("Bauteil der Fläche in der Baugruppe"), 1)
+        add("App::PropertyPlacement", "FrameInPart", tr("Bezug"), tr("Flächensystem relativ zum Bauteil"), 2)
+        add("App::PropertyDistance", "OffsetX", tr("Position"), tr("Versatz in x (Flächenrichtung)"))
+        add("App::PropertyDistance", "OffsetY", tr("Position"), tr("Versatz in y"))
+        add("App::PropertyAngle", "Angle", tr("Position"), tr("Drehung um die Schraubenachse"))
+        if add("App::PropertyEnumeration", "ScrewType", tr("Schraube"), tr("Fasteners-Schraubentyp")):
             obj.ScrewType = [DEFAULT_SCREW]
-        if add("App::PropertyEnumeration", "Diameter", "Schraube", "Nenndurchmesser"):
+        if add("App::PropertyEnumeration", "Diameter", tr("Schraube"), tr("Nenndurchmesser")):
             obj.Diameter = [DEFAULT_DIAMETER]
-        if add("App::PropertyLength", "Protrusion", "Schraube", "Mindest-Ueberstand ueber die letzte Mutter"):
+        if add("App::PropertyLength", "Protrusion", tr("Schraube"), tr("Mindest-Überstand über die letzte Mutter")):
             obj.Protrusion = 2.0
-        add("App::PropertyString", "ScrewLength", "Schraube", "Ermittelte Schraubenlaenge", 1)
-        if add("App::PropertyLength", "CheckingDistance", "Pruefung", "Wie weit nach Teilen gesucht wird"):
+        add("App::PropertyString", "ScrewLength", tr("Schraube"), tr("Ermittelte Schraubenlänge"), 1)
+        if add("App::PropertyLength", "CheckingDistance", tr("Prüfung"), tr("Wie weit nach Teilen gesucht wird")):
             obj.CheckingDistance = 100.0
-        add("App::PropertyBool", "Reverse", "Pruefung", "Schraubenrichtung umkehren (Kopf auf der Gegenseite)")
-        add("App::PropertyLength", "ClampLength", "Pruefung", "Ermittelte Klemmlaenge", 1)
-        add("App::PropertyStringList", "ClampedParts", "Pruefung", "Geklemmte Teile", 1)
-        if add("App::PropertyStringList", "HeadSide", "Stapel", "Unter dem Kopf, von der Flaeche aus"):
+        add("App::PropertyBool", "Reverse", tr("Prüfung"), tr("Schraubenrichtung umkehren (Kopf auf der Gegenseite)"))
+        add("App::PropertyLength", "ClampLength", tr("Prüfung"), tr("Ermittelte Klemmlänge"), 1)
+        add("App::PropertyStringList", "ClampedParts", tr("Prüfung"), tr("Geklemmte Teile"), 1)
+        if add("App::PropertyStringList", "HeadSide", tr("Stapel"), tr("Unter dem Kopf, von der Fläche aus")):
             obj.HeadSide = list(DEFAULT_HEAD_SIDE)
-        if add("App::PropertyStringList", "NutSide", "Stapel", "Mutterseite, von der Flaeche aus"):
+        if add("App::PropertyStringList", "NutSide", tr("Stapel"), tr("Mutterseite, von der Fläche aus")):
             obj.NutSide = list(DEFAULT_NUT_SIDE)
-        if add("App::PropertyBool", "MakeHoles", "Bohrung", "Bohrungen in die Teile schneiden"):
+        if add("App::PropertyBool", "MakeHoles", tr("Bohrung"), tr("Bohrungen in die Teile schneiden")):
             obj.MakeHoles = True
-        if add("App::PropertyEnumeration", "HoleClearance", "Bohrung", "Durchgangsloch nach ISO 273"):
+        if add("App::PropertyEnumeration", "HoleClearance", tr("Bohrung"), tr("Durchgangsloch nach ISO 273")):
             obj.HoleClearance = CLEARANCES
             obj.HoleClearance = "mittel"
-        add("App::PropertyLength", "HoleDiameter", "Bohrung", "Bohrungsdurchmesser (Standard)", 1)
-        add(
-            "App::PropertyStringList", "HoleOverrides", "Bohrung",
-            "Lochspiel je Teil: Zielname=fein|mittel|grob oder Spiel in mm",
+        add("App::PropertyLength", "HoleDiameter", tr("Bohrung"), tr("Bohrungsdurchmesser (Standard)"), 1)
+        add("App::PropertyStringList", "HoleOverrides", tr("Bohrung"), tr("Lochspiel je Teil: Zielname=fein|mittel|grob oder Spiel in mm"),
         )
-        add("App::PropertyStringList", "ClampedTargets", "Pruefung", "Geklemmte Teile (Zielobjekte)", 2)
-        add("App::PropertyStringList", "HoleMirrors", "Intern", "Gespiegelte Teile mit Bohrung (Namen)", 2)
-        add("App::PropertyString", "PatternX", "Lochbild", "Abstaende in x, z. B. '70 70' oder '2*70' (leer = eine Reihe)")
-        add("App::PropertyString", "PatternY", "Lochbild", "Abstaende in y, z. B. '50' (leer = eine Reihe)")
-        add("App::PropertyBool", "PatternCentered", "Lochbild", "Lochbild mittig zum Bezugspunkt")
-        add("App::PropertyFloatList", "BoltClamps", "Intern", "Klemmlaenge je Schraube", 2)
-        add("App::PropertyFloat", "CutDiameter", "Intern", "Groesster gebohrter Durchmesser", 2)
+        add("App::PropertyStringList", "ClampedTargets", tr("Prüfung"), tr("Geklemmte Teile (Zielobjekte)"), 2)
+        add("App::PropertyStringList", "HoleMirrors", tr("Intern"), tr("Gespiegelte Teile mit Bohrung (Namen)"), 2)
+        add("App::PropertyString", "PatternX", tr("Lochbild"), tr("Abstände in x, z. B. '70 70' oder '2*70' (leer = eine Reihe)"))
+        add("App::PropertyString", "PatternY", tr("Lochbild"), tr("Abstände in y, z. B. '50' (leer = eine Reihe)"))
+        add("App::PropertyBool", "PatternCentered", tr("Lochbild"), tr("Lochbild mittig zum Bezugspunkt"))
+        add("App::PropertyFloatList", "BoltClamps", tr("Intern"), tr("Klemmlänge je Schraube"), 2)
+        add("App::PropertyFloat", "CutDiameter", tr("Intern"), tr("Größter gebohrter Durchmesser"), 2)
         for p in ("PatternX", "PatternY"):
             if obj.getEditorMode(p):
                 obj.setEditorMode(p, 0)  # aeltere Dateien: Lochbild war ausgeblendet
-        add("App::PropertyLinkListHidden", "Items", "Intern", "Schraube, Scheiben, Muttern")
-        add("App::PropertyStringList", "ItemRoles", "Intern", "Rolle je Teil", 2)
-        add("App::PropertyLinkHidden", "HoleTool", "Intern", "Bohrungskoerper")
-        add("App::PropertyStringList", "HoleFeatures", "Intern", "Bohrungs-Features (Namen)", 2)
-        add("App::PropertyString", "HoldJoint", "Intern", "DOF-Bindung zum Bauteil", 2)
-        add("App::PropertyString", "Status", "Garnitur", "Zustand", 1)
+        add("App::PropertyLinkListHidden", "Items", tr("Intern"), tr("Schraube, Scheiben, Muttern"))
+        add("App::PropertyStringList", "ItemRoles", tr("Intern"), tr("Rolle je Teil"), 2)
+        add("App::PropertyLinkHidden", "HoleTool", tr("Intern"), tr("Bohrungskörper"))
+        add("App::PropertyStringList", "HoleFeatures", tr("Intern"), tr("Bohrungs-Features (Namen)"), 2)
+        add("App::PropertyString", "HoldJoint", tr("Intern"), tr("DOF-Bindung zum Bauteil"), 2)
+        add("App::PropertyString", "Status", tr("Garnitur"), tr("Zustand"), 1)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
@@ -710,7 +712,7 @@ def create(doc, rootName, faceSub, pointSub="", dirSub=""):
         assembly.addObject(part)
     data = doc.addObject("App::FeaturePython", "GarniturDaten")
     GarniturData(data)
-    data.Label = "Garnitur-Daten"
+    data.Label = tr("Garnitur-Daten")
     part.addObject(data)
     data.FaceRoot = rootName
     data.FaceSub = faceSub
@@ -1061,9 +1063,9 @@ def rebuild(part, refresh=False, measure=True):
         data.ClampedParts = ["/".join(h[0]) for h in hits]
         data.ClampedTargets = [h[2].Name for h in hits]
         if max(clamps) < EPS:
-            msgs.append("Kein Material im Prüfabstand gefunden.")
+            msgs.append(tr("Kein Material im Prüfabstand gefunden."))
         elif min(clamps) < EPS:
-            msgs.append("{} von {} Schrauben ohne Material.".format(sum(1 for c in clamps if c < EPS), nb))
+            msgs.append(tr("{} von {} Schrauben ohne Material.").format(sum(1 for c in clamps if c < EPS), nb))
     else:
         hits = None
     data.BoltClamps = clamps
@@ -1137,10 +1139,10 @@ def rebuild(part, refresh=False, measure=True):
     _syncHoldJoint(part, data)
 
     count = "{}× ".format(nb) if nb > 1 else ""
-    part.Label = "Garnitur {}{}x{}".format(count, diam, data.ScrewLength or "?")
+    part.Label = tr("Garnitur {}{}x{}").format(count, diam, data.ScrewLength or "?")
     for f in FstHole._features(data):  # Bezeichnung der Bohrungen nachfuehren
-        f.Label = "Bohrung ({})".format(part.Label)
-    data.Status = "; ".join(msgs) if msgs else "Klemmlänge {:.1f} mm, {} Teil(e)".format(
+        f.Label = tr("Bohrung ({})").format(part.Label)
+    data.Status = "; ".join(msgs) if msgs else tr("Klemmlänge {:.1f} mm, {} Teil(e)").format(
         clamp, len(data.ClampedParts)
     )
     doc.recompute()
@@ -1175,7 +1177,7 @@ def _pickLength(screw, need, msgs):
     if ok:
         return ok[0]
     if nums:
-        msg = "Keine Normlänge ≥ {:.1f} mm, längste gewählt.".format(need)
+        msg = tr("Keine Normlänge ≥ {:.1f} mm, längste gewählt.").format(need)
         if msg not in msgs:
             msgs.append(msg)
         return nums[-1][1]
@@ -1196,7 +1198,7 @@ def _syncHoldJoint(part, data):
         try:
             dj = DofCore.createDofJoint(asm, [comp, ["", ""]], [part, ["", ""]])
         except Exception as e:
-            App.Console.PrintWarning("Garnitur: Bindung nicht erstellt: {}\n".format(e))
+            App.Console.PrintWarning(tr("Garnitur: Bindung nicht erstellt: {}\n").format(e))
             return
         dj.Label = "{} → {}".format(part.Label, comp.Label)
         _mark(dj, HOLD_MARK, part.Name)
@@ -1463,5 +1465,5 @@ def cleanupOrphans(doc):
             try:
                 rebuild(p, measure=True)
             except Exception as e:
-                App.Console.PrintWarning("Garnitur {}: {}\n".format(p.Label, e))
+                App.Console.PrintWarning(tr("Garnitur {}: {}\n").format(p.Label, e))
     return n

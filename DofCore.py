@@ -26,7 +26,7 @@ import Part
 import JointObject
 import UtilsAssembly
 
-translate = App.Qt.translate
+from AetI18n import tr, trf
 
 AXES = ("x", "y", "z")
 UNIT = {
@@ -200,10 +200,10 @@ def helperRefs(dj):
     vtx = vertexName(part2)
     if face is None:
         raise RuntimeError(
-            translate("DofJoint", "{} hat keine ebene Flaeche.").format(part1.Label)
+            trf("{} hat keine ebene Fläche.", part1.Label)
         )
     if vtx is None:
-        raise RuntimeError(translate("DofJoint", "{} hat keine Ecke.").format(part2.Label))
+        raise RuntimeError(trf("{} hat keine Ecke.", part2.Label))
     return [part1, [face, face]], [part2, [vtx, vtx]]
 
 
@@ -242,7 +242,7 @@ def syncHelpers(dj):
         hideInTree(h)
         h.touch()
     locked = [k + a for k in ("T", "R") for a in AXES if getattr(dj, (tProp if k == "T" else rProp)(a))]
-    dj.Label2 = " ".join(locked) if locked else "nichts gesperrt"
+    dj.Label2 = " ".join(locked) if locked else tr("nichts gesperrt")
     return keep
 
 
@@ -264,7 +264,7 @@ def createHelper(dj, role):
             group = o
             break
     if group is None:
-        raise RuntimeError("DOF-Bindung liegt nicht in einer Bindungsgruppe.")
+        raise RuntimeError(tr("DOF-Bindung liegt nicht in einer Bindungsgruppe."))
     h = group.newObject("App::FeaturePython", "DofHelper")
     DofHelperJoint(h, dj, role)
     if App.GuiUp:
@@ -299,15 +299,15 @@ class DofHelperJoint(JointObject.Joint):
         obj.Proxy = self
         obj.addExtension("App::SuppressibleExtensionPython")
         obj.addProperty(
-            "App::PropertyEnumeration", "JointType", "Joint", "Bindungstyp", locked=True
+            "App::PropertyEnumeration", "JointType", "Joint", tr("Bindungstyp"), locked=True
         )
         obj.JointType = JointObject.JointTypes
         obj.JointType = roleJointType(role)
         self.createProperties(obj)
         # global: kein Bereichs-Check ("links are out of scope"), falls Bindung und
         # Hilfsbindung kurzzeitig in verschiedenen Gruppen liegen (Loeschen, Umhaengen)
-        obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
-        obj.addProperty("App::PropertyString", "DofRole", "DOF", "Rolle der Hilfsbindung")
+        obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", tr("Zugehörige DOF-Bindung"))
+        obj.addProperty("App::PropertyString", "DofRole", "DOF", tr("Rolle der Hilfsbindung"))
         obj.DofParent = parent
         obj.DofRole = role
         for p in ("JointType", "DofParent", "DofRole"):
@@ -318,7 +318,7 @@ class DofHelperJoint(JointObject.Joint):
         if obj.getTypeIdOfProperty("DofParent") == "App::PropertyLink":
             dj = obj.DofParent  # aeltere Dateien auf globalen Link umstellen
             obj.removeProperty("DofParent")
-            obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", "Zugehoerige DOF-Bindung")
+            obj.addProperty("App::PropertyLinkGlobal", "DofParent", "DOF", tr("Zugehörige DOF-Bindung"))
             obj.DofParent = dj
             obj.setEditorMode("DofParent", 1)
 
@@ -396,30 +396,30 @@ class DofJoint:
             if not hasattr(obj, name):
                 obj.addProperty(typ, name, group, doc)
 
-        add("App::PropertyXLinkSubHidden", "Reference1", "Bezug", "Element 1 (Bezugssystem)")
-        add("App::PropertyXLinkSubHidden", "Reference2", "Bezug", "Element 2")
+        add("App::PropertyXLinkSubHidden", "Reference1", tr("Bezug"), tr("Element 1 (Bezugssystem)"))
+        add("App::PropertyXLinkSubHidden", "Reference2", tr("Bezug"), tr("Element 2"))
         add(
             "App::PropertyEnumeration",
             "AxisMode",
-            "Bezug",
-            "Achsen der Freiheitsgrade: Bauteil 1 oder Element 1",
+            tr("Bezug"),
+            tr("Achsen der Freiheitsgrade: Bauteil 1 oder Element 1"),
         )
         if not obj.getEnumerationsOfProperty("AxisMode"):
             obj.AxisMode = AXIS_MODES
         for a in AXES:
-            add("App::PropertyBool", tProp(a), "Freiheitsgrade", "Verschiebung entlang " + a.upper() + " sperren")
+            add("App::PropertyBool", tProp(a), tr("Freiheitsgrade"), trf("Verschiebung entlang {} sperren", a.upper()))
         for a in AXES:
-            add("App::PropertyBool", rProp(a), "Freiheitsgrade", "Drehung um " + a.upper() + " sperren")
+            add("App::PropertyBool", rProp(a), tr("Freiheitsgrade"), trf("Drehung um {} sperren", a.upper()))
         for a in AXES:
-            add("App::PropertyDistance", vProp(a), "Werte", "Abstand entlang " + a.upper())
+            add("App::PropertyDistance", vProp(a), tr("Werte"), trf("Abstand entlang {}", a.upper()))
         add(
             "App::PropertyPlacement",
             "LockedRotation",
-            "Werte",
-            "Gehaltene Ausrichtung von Element 2 relativ zu Element 1",
+            tr("Werte"),
+            tr("Gehaltene Ausrichtung von Element 2 relativ zu Element 1"),
         )
-        add("App::PropertyLinkListHidden", "Helpers", "DOF", "Hilfsbindungen fuer den Solver")
-        add("App::PropertyString", "Status", "DOF", "Zustand")
+        add("App::PropertyLinkListHidden", "Helpers", "DOF", tr("Hilfsbindungen für den Solver"))
+        add("App::PropertyString", "Status", "DOF", tr("Zustand"))
         obj.setEditorMode("Status", 1)
 
     def onDocumentRestored(self, obj):
@@ -429,13 +429,13 @@ class DofJoint:
         # wie FreeCAD-Bindungen: Fehler melden, der Baum zeigt dann das "!"-Symbol
         for prop, name in (("Reference1", "Element 1"), ("Reference2", "Element 2")):
             if refLost(getattr(obj, prop, None)):
-                obj.Status = "Bezug verloren: " + name
-                raise RuntimeError("Bezug verloren in {} ({})".format(name, prop))
+                obj.Status = tr("Bezug verloren: ") + name
+                raise RuntimeError(trf("Bezug verloren in {} ({})", name, prop))
         roles = helperRoles(obj)
         n = 6 - sum(
             [getattr(obj, tProp(a)) for a in AXES] + [getattr(obj, rProp(a)) for a in AXES]
         )
-        obj.Status = "{} gesperrt, {} frei".format(6 - n, n) if roles else "nichts gesperrt"
+        obj.Status = trf("{} gesperrt, {} frei", 6 - n, n) if roles else tr("nichts gesperrt")
 
     def dumps(self):
         return None
@@ -454,7 +454,7 @@ def getAssembly(obj):
 def createDofJoint(assembly, ref1, ref2):
     group = UtilsAssembly.getJointGroup(assembly)
     dj = group.newObject("App::FeaturePython", "DofJoint")
-    dj.Label = "DOF-Bindung"
+    dj.Label = tr("DOF-Bindung")
     DofJoint(dj)
     dj.Reference1 = ref1
     dj.Reference2 = ref2

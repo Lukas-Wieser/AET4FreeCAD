@@ -16,6 +16,8 @@ Garnitur bewegt werden.
 import FreeCAD as App
 import Part
 
+from AetI18n import tr, trf
+
 import FstGarnitur as G
 
 HOLE_TYPE = "GarniturHole"
@@ -30,13 +32,13 @@ class GarniturHole:
         if not hasattr(obj, "Garnitur"):
             # LinkGlobal: die Garnitur liegt ausserhalb des Bodies
             obj.addProperty(
-                "App::PropertyLinkGlobal", "Garnitur", "Bohrung", "Garnitur, deren Bohrungen geschnitten werden"
+                "App::PropertyLinkGlobal", "Garnitur", tr("Bohrung"), tr("Garnitur, deren Bohrungen geschnitten werden")
             )
         if not hasattr(obj, "BodyPath"):
-            obj.addProperty("App::PropertyStringList", "BodyPath", "Bohrung", "Pfad zum Body in der Baugruppe")
+            obj.addProperty("App::PropertyStringList", "BodyPath", tr("Bohrung"), tr("Pfad zum Body in der Baugruppe"))
             obj.setEditorMode("BodyPath", 1)
         if not hasattr(obj, "ToolKey"):
-            obj.addProperty("App::PropertyString", "ToolKey", "Bohrung", "Lage der zuletzt geschnittenen Bohrungen")
+            obj.addProperty("App::PropertyString", "ToolKey", tr("Bohrung"), tr("Lage der zuletzt geschnittenen Bohrungen"))
             obj.setEditorMode("ToolKey", 2)
 
     def onDocumentRestored(self, obj):
@@ -125,7 +127,7 @@ def _newHole(body, part, path):
     GarniturHole(f)
     f.Garnitur = part
     f.BodyPath = path
-    f.Label = "Bohrung ({})".format(part.Label)
+    f.Label = trf("Bohrung ({})", part.Label)
     if App.GuiUp:
         import FstGarniturGui
 
@@ -278,7 +280,7 @@ def sync(part, hits, msgs):
 
     if others:
         _updateTool(part, data)
-        msgs.append("Kein Body (Bohrungskörper erzeugt): " + ", ".join(others))
+        msgs.append(tr("Kein Body (Bohrungskörper erzeugt): ") + ", ".join(others))
     elif data.HoleTool is not None:
         name = data.HoleTool.Name
         data.HoleTool = None
@@ -295,7 +297,7 @@ def _updateTool(part, data):
     tool = data.HoleTool
     if tool is None:
         tool = doc.addObject("Part::Feature", "Bohrungskoerper")
-        tool.Label = "Bohrungskörper"
+        tool.Label = tr("Bohrungskörper")
         part.addObject(tool)
         data.HoleTool = tool
         if App.GuiUp:

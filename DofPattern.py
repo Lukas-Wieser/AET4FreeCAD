@@ -16,9 +16,10 @@ import Part
 
 import UtilsAssembly
 import DofCore
+from AetI18n import tr, trf
 
 PATTERN_TYPES = ["Rechteck", "Radial", "Spiegeln"]
-TYPE_LABEL = {"Rechteck": "Rechteck-Anordnung", "Radial": "Radial-Anordnung", "Spiegeln": "Spiegelung"}
+TYPE_LABEL = {"Rechteck": tr("Rechteck-Anordnung"), "Radial": tr("Radial-Anordnung"), "Spiegeln": tr("Spiegelung")}
 
 
 def wholeRef(part):
@@ -115,26 +116,27 @@ class MirrorShape:
 
     def setProperties(self, obj):
         if not hasattr(obj, "Source"):
-            obj.addProperty("App::PropertyLink", "Source", "Spiegeln", "Original-Bauteil")
+            obj.addProperty("App::PropertyLink", "Source", tr("Spiegeln"), tr("Original-Bauteil"))
         if not hasattr(obj, "Base"):
-            obj.addProperty("App::PropertyVector", "Base", "Spiegeln", "Punkt auf der Spiegelebene")
+            obj.addProperty("App::PropertyVector", "Base", tr("Spiegeln"), tr("Punkt auf der Spiegelebene"))
         if not hasattr(obj, "Normal"):
-            obj.addProperty("App::PropertyVector", "Normal", "Spiegeln", "Normale der Spiegelebene")
+            obj.addProperty("App::PropertyVector", "Normal", tr("Spiegeln"), tr("Normale der Spiegelebene"))
             obj.Normal = App.Vector(1, 0, 0)
         # Bohrungen von Garnituren (FstHole); global, weil die Garnitur in
         # einer Baugruppe liegt und dieses Objekt in der Dokumentwurzel
         if not hasattr(obj, "HoleSources"):
-            obj.addProperty("App::PropertyLinkListGlobal", "HoleSources", "Bohrungen", "Garnituren mit Bohrung")
+            obj.addProperty("App::PropertyLinkListGlobal", "HoleSources", tr("Bohrungen"), tr("Garnituren mit Bohrung"))
             obj.setEditorMode("HoleSources", 2)
         if not hasattr(obj, "HolePaths"):
-            obj.addProperty("App::PropertyStringList", "HolePaths", "Bohrungen", "Pfad der Kopie je Garnitur")
+            obj.addProperty("App::PropertyStringList", "HolePaths", tr("Bohrungen"), tr("Pfad der Kopie je Garnitur"))
             obj.setEditorMode("HolePaths", 2)
         if not hasattr(obj, "HoleKey"):
-            obj.addProperty("App::PropertyString", "HoleKey", "Bohrungen", "Lage der zuletzt geschnittenen Bohrungen")
+            obj.addProperty("App::PropertyString", "HoleKey", tr("Bohrungen"), tr("Lage der zuletzt geschnittenen Bohrungen"))
             obj.setEditorMode("HoleKey", 2)
 
     def onDocumentRestored(self, obj):
         self.setProperties(obj)
+        _blankLater(obj)  # aeltere Dateien: Ansicht war ausgeblendet
 
     def execute(self, obj):
         import Part
@@ -178,19 +180,78 @@ class MirrorShape:
         return None
 
 
+class ViewProviderMirrorShape:
+    """Ansicht des gespiegelten Koerpers.
+
+    Std_MassProperties uebergeht Links auf ausgeblendete Objekte. Der Koerper
+    bleibt daher eingeblendet, zeichnet sich aber nicht selbst (Schalter der
+    Ansicht aus); sichtbar ist nur die Kopie (Link) in der Baugruppe. Im
+    Baum steht er nicht und nimmt keine Kinder auf.
+    """
+
+    def __init__(self, vobj):
+        vobj.Proxy = self
+
+    def attach(self, vobj):
+        _blankLater(vobj.Object)
+
+    def claimChildren(self):
+        return []
+
+    def onChanged(self, vobj, prop):
+        if prop in ("Visibility", "DisplayMode", "ShowInTree"):
+            _blankLater(vobj.Object)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+def _blankLater(obj):
+    if not App.GuiUp or obj is None:
+        return
+    from PySide import QtCore
+
+    names = (obj.Document.Name, obj.Name)
+    QtCore.QTimer.singleShot(0, lambda: blankMirrorShape(*names))
+
+
+def blankMirrorShape(docname, name):
+    """Gespiegelten Koerper messbar halten, ohne ihn doppelt zu zeichnen."""
+    try:
+        obj = App.getDocument(docname).getObject(name)
+        vo = obj.ViewObject if obj is not None else None
+    except Exception:
+        return
+    if vo is None:
+        return
+    if not isinstance(getattr(vo, "Proxy", None), ViewProviderMirrorShape):
+        ViewProviderMirrorShape(vo)
+    if getattr(vo, "ShowInTree", False):
+        vo.ShowInTree = False
+    if not vo.Visibility:
+        vo.Visibility = True
+    try:
+        if vo.SwitchNode.whichChild.getValue() != -1:
+            vo.SwitchNode.whichChild = -1
+    except Exception:
+        pass
+
+
 def _newMirrorShape(doc, linked):
     m = doc.addObject("Part::FeaturePython", "DofMirror")
     MirrorShape(m)
-    m.Label = "{} (gespiegelt)".format(linked.Label)
+    m.Label = trf("{} (gespiegelt)", linked.Label)
     m.Source = linked
     if App.GuiUp and m.ViewObject is not None:
-        m.ViewObject.Proxy = 0  # Standard-Ansicht von Part, nimmt keine Kinder auf
-        m.ViewObject.Visibility = False
         try:
             m.ViewObject.ShapeAppearance = linked.ViewObject.ShapeAppearance
         except Exception:
             pass
-        DofCore.hideInTree(m)
+        ViewProviderMirrorShape(m.ViewObject)
+        blankMirrorShape(doc.Name, m.Name)
     return m
 
 
@@ -205,7 +266,7 @@ def syncMirrorShape(pat):
     linked, _lt = sourceLinked(src)
     if linked.Document != doc:
         raise RuntimeError(
-            "Spiegeln geht im Prototyp nur mit Bauteilen aus demselben Dokument."
+            tr("Spiegeln geht nur mit Bauteilen aus demselben Dokument.")
         )
     X = displayTransform(src)
     # Ebene (global) -> Koordinaten des verlinkten Objekts
@@ -322,7 +383,7 @@ def syncPattern(pat):
                 joints[k] = j
             else:
                 joints.append(j)
-        j.Label = "{} → Kopie {}".format(pat.Label, k + 1)
+        j.Label = trf("{} → Kopie {}", pat.Label, k + 1)
         for a in DofCore.AXES:
             setattr(j, DofCore.tProp(a), True)
             setattr(j, DofCore.rProp(a), True)
@@ -333,7 +394,7 @@ def syncPattern(pat):
 
     pat.Copies = copies
     pat.Joints = joints
-    pat.Status = "{} Kopie(n)".format(len(copies))
+    pat.Status = trf("{} Kopie(n)", len(copies))
     if hasattr(pat, "SourceKey"):
         pat.SourceKey = mirrorKey(pat)
     _notifyCopiesChanged(src)
@@ -581,38 +642,38 @@ class DofPattern:
                 return True
             return False
 
-        if add("App::PropertyEnumeration", "PatternType", "Muster", "Art des Musters"):
+        if add("App::PropertyEnumeration", "PatternType", tr("Muster"), tr("Art des Musters")):
             obj.PatternType = PATTERN_TYPES
-        add("App::PropertyLink", "Source", "Muster", "Original-Bauteil")
-        if add("App::PropertyVector", "Dir1", "Rechteck", "Richtung 1 (Baugruppe)"):
+        add("App::PropertyLink", "Source", tr("Muster"), tr("Original-Bauteil"))
+        if add("App::PropertyVector", "Dir1", tr("Rechteck"), tr("Richtung 1 (Baugruppe)")):
             obj.Dir1 = App.Vector(1, 0, 0)
-        if add("App::PropertyInteger", "Count1", "Rechteck", "Anzahl in Richtung 1"):
+        if add("App::PropertyInteger", "Count1", tr("Rechteck"), tr("Anzahl in Richtung 1")):
             obj.Count1 = 3
-        if add("App::PropertyDistance", "Spacing1", "Rechteck", "Abstand in Richtung 1"):
+        if add("App::PropertyDistance", "Spacing1", tr("Rechteck"), tr("Abstand in Richtung 1")):
             obj.Spacing1 = 100
-        if add("App::PropertyVector", "Dir2", "Rechteck", "Richtung 2 (Baugruppe)"):
+        if add("App::PropertyVector", "Dir2", tr("Rechteck"), tr("Richtung 2 (Baugruppe)")):
             obj.Dir2 = App.Vector(0, 1, 0)
-        if add("App::PropertyInteger", "Count2", "Rechteck", "Anzahl in Richtung 2"):
+        if add("App::PropertyInteger", "Count2", tr("Rechteck"), tr("Anzahl in Richtung 2")):
             obj.Count2 = 1
-        if add("App::PropertyDistance", "Spacing2", "Rechteck", "Abstand in Richtung 2"):
+        if add("App::PropertyDistance", "Spacing2", tr("Rechteck"), tr("Abstand in Richtung 2")):
             obj.Spacing2 = 100
-        add("App::PropertyVector", "AxisBase", "Radial", "Punkt auf der Drehachse (Baugruppe)")
-        if add("App::PropertyVector", "AxisDir", "Radial", "Richtung der Drehachse (Baugruppe)"):
+        add("App::PropertyVector", "AxisBase", tr("Radial"), tr("Punkt auf der Drehachse (Baugruppe)"))
+        if add("App::PropertyVector", "AxisDir", tr("Radial"), tr("Richtung der Drehachse (Baugruppe)")):
             obj.AxisDir = App.Vector(0, 0, 1)
-        if add("App::PropertyInteger", "RadialCount", "Radial", "Anzahl inkl. Original"):
+        if add("App::PropertyInteger", "RadialCount", tr("Radial"), tr("Anzahl inkl. Original")):
             obj.RadialCount = 4
-        if add("App::PropertyAngle", "RadialAngle", "Radial", "Gesamtwinkel (360 = gleichmaessig rundum)"):
+        if add("App::PropertyAngle", "RadialAngle", tr("Radial"), tr("Gesamtwinkel (360 = gleichmäßig rundum)")):
             obj.RadialAngle = 360
-        add("App::PropertyVector", "PlaneBase", "Spiegeln", "Punkt auf der Spiegelebene (Baugruppe)")
-        if add("App::PropertyVector", "PlaneNormal", "Spiegeln", "Normale der Spiegelebene (Baugruppe)"):
+        add("App::PropertyVector", "PlaneBase", tr("Spiegeln"), tr("Punkt auf der Spiegelebene (Baugruppe)"))
+        if add("App::PropertyVector", "PlaneNormal", tr("Spiegeln"), tr("Normale der Spiegelebene (Baugruppe)")):
             obj.PlaneNormal = App.Vector(1, 0, 0)
-        add("App::PropertyLinkGlobal", "MirrorShape", "Spiegeln", "Gespiegelter Koerper")
-        if add("App::PropertyBool", "IncludeGarnituren", "Muster", "Garnituren auf dem Original mitkopieren"):
+        add("App::PropertyLinkGlobal", "MirrorShape", tr("Spiegeln"), tr("Gespiegelter Körper"))
+        if add("App::PropertyBool", "IncludeGarnituren", tr("Muster"), tr("Garnituren auf dem Original mitkopieren")):
             obj.IncludeGarnituren = True
-        add("App::PropertyLinkListHidden", "Copies", "Muster", "Kopien")
-        add("App::PropertyLinkListHidden", "Joints", "Muster", "Bindungen der Kopien")
-        add("App::PropertyString", "Status", "Muster", "Zustand")
-        if add("App::PropertyString", "SourceKey", "Muster", "Lage des Originals beim letzten Spiegeln"):
+        add("App::PropertyLinkListHidden", "Copies", tr("Muster"), tr("Kopien"))
+        add("App::PropertyLinkListHidden", "Joints", tr("Muster"), tr("Bindungen der Kopien"))
+        add("App::PropertyString", "Status", tr("Muster"), tr("Zustand"))
+        if add("App::PropertyString", "SourceKey", tr("Muster"), tr("Lage des Originals beim letzten Spiegeln")):
             obj.setEditorMode("SourceKey", 2)
         obj.setEditorMode("Status", 1)
         obj.setEditorMode("MirrorShape", 1)
@@ -643,9 +704,7 @@ def _migrateLater(docname, name):
         if pat is not None and migrateMirror(pat):
             doc.recompute()
             App.Console.PrintMessage(
-                "AET4FreeCAD: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n".format(
-                    pat.Label
-                )
+                trf("AET4FreeCAD: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n", pat.Label)
             )
     except Exception as e:
         App.Console.PrintWarning("AET4FreeCAD: Spiegelung umstellen: {}\n".format(e))

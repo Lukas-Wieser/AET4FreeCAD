@@ -9,7 +9,8 @@ from pivy import coin
 
 import DofGlyphs
 import FstGarnitur as G
-from DofGui import icon
+from AetI18n import tr, trf
+from DofGui import icon, padSpin
 
 CMD = "AET_Garnitur"
 MARK = (0.95, 0.55, 0.05)
@@ -25,7 +26,7 @@ TEXT_SIZE = 18
 
 def startEdit(data):
     if Gui.Control.activeDialog():
-        App.Console.PrintWarning("Garnitur: Erst den offenen Aufgabendialog schliessen.\n")
+        App.Console.PrintWarning(tr("Garnitur: Erst den offenen Aufgabendialog schliessen.\n"))
         return True
     part = G.partOf(data)
     if part is not None:
@@ -38,13 +39,13 @@ def _rebuildCmd(data, refresh):
     if part is None:
         return
     doc = part.Document
-    doc.openTransaction("Garnitur aktualisieren")
+    doc.openTransaction(tr("Garnitur aktualisieren"))
     try:
         G.rebuild(part, refresh=refresh)
         doc.commitTransaction()
     except Exception as e:
         doc.abortTransaction()
-        App.Console.PrintError("Garnitur: {}\n".format(e))
+        App.Console.PrintError(tr("Garnitur: {}\n").format(e))
 
 
 class ViewProviderGarniturData:
@@ -69,9 +70,9 @@ class ViewProviderGarniturData:
 
     def setupContextMenu(self, vobj, menu):
         data = vobj.Object
-        menu.addAction("Garnitur bearbeiten").triggered.connect(lambda: startEdit(data))
-        menu.addAction("Länge neu ermitteln").triggered.connect(lambda: _rebuildCmd(data, False))
-        menu.addAction("Bezug neu einlesen").triggered.connect(lambda: _rebuildCmd(data, True))
+        menu.addAction(tr("Garnitur bearbeiten")).triggered.connect(lambda: startEdit(data))
+        menu.addAction(tr("Länge neu ermitteln")).triggered.connect(lambda: _rebuildCmd(data, False))
+        menu.addAction(tr("Bezug neu einlesen")).triggered.connect(lambda: _rebuildCmd(data, True))
 
     def onDelete(self, vobj, subelements):
         # Bohrungen, Bindung und Folge-Garnituren gehoeren zur Garnitur. Sie
@@ -272,7 +273,7 @@ class Placer:
                 self.overlay.add(DofGlyphs._label(txt, pos, TEXT, TEXT_SIZE))
         if live and step:
             ox, oy = G.offsetsFromPoint(self.data, point)
-            txt = "X {}  Y {}  (Raster {})".format(_fmt(ox, dec), _fmt(oy, dec), _fmt(step, _decimals(step)))
+            txt = tr("X {}  Y {}  (Raster {})").format(_fmt(ox, dec), _fmt(oy, dec), _fmt(step, _decimals(step)))
             pos = None
             if sp is not None:
                 a = self.infoAnchor(sp, textWidth(txt), TEXT_SIZE, boxes)
@@ -502,7 +503,7 @@ def _spin(value, lo, hi, suffix=" mm", decimals=1, step=1.0):
     s.setSuffix(suffix)
     s.setValue(value)
     s.setKeyboardTracking(False)
-    return s
+    return padSpin(s)
 
 
 class StackEditor(QtWidgets.QWidget):
@@ -528,10 +529,10 @@ class StackEditor(QtWidgets.QWidget):
         self.combo.setMinimumContentsLength(14)
         row.addWidget(self.combo, 1)
         for text, tip, fn in (
-            ("+", "Hinzufügen", self._add),
-            ("−", "Entfernen", self._remove),
-            ("↑", "Nach oben (näher zur Fläche)", lambda: self._move(-1)),
-            ("↓", "Nach unten", lambda: self._move(1)),
+            ("+", tr("Hinzufügen"), self._add),
+            ("−", tr("Entfernen"), self._remove),
+            ("↑", tr("Nach oben (näher zur Fläche)"), lambda: self._move(-1)),
+            ("↓", tr("Nach unten"), lambda: self._move(1)),
         ):
             b = QtWidgets.QToolButton()
             b.setText(text)
@@ -584,72 +585,72 @@ class TaskGarnitur:
         self.created = created
         self.busy = False
         if not created:
-            self.doc.openTransaction("Garnitur bearbeiten")
+            self.doc.openTransaction(tr("Garnitur bearbeiten"))
 
         d = self.data
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle("Garnitur")
+        self.form.setWindowTitle(tr("Garnitur"))
         self.form.setWindowIcon(QtGui.QIcon(icon("Garnitur.svg")))
         lay = QtWidgets.QVBoxLayout(self.form)
 
         # Bezug
-        box = QtWidgets.QGroupBox("Bezug")
+        box = QtWidgets.QGroupBox(tr("Bezug"))
         bl = QtWidgets.QVBoxLayout(box)
         self.lblRef = QtWidgets.QLabel()
         self.lblRef.setWordWrap(True)
         bl.addWidget(self.lblRef)
-        b = QtWidgets.QPushButton("Aus Auswahl übernehmen (Fläche, opt. Ecke + Kante)")
+        b = QtWidgets.QPushButton(tr("Aus Auswahl übernehmen (Fläche, opt. Ecke + Kante)"))
         b.clicked.connect(self.takeSelection)
         bl.addWidget(b)
         lay.addWidget(box)
 
         # Position
-        box = QtWidgets.QGroupBox("Position")
+        box = QtWidgets.QGroupBox(tr("Position"))
         g = QtWidgets.QGridLayout(box)
         self.offX = _spin(d.OffsetX.Value, -1e5, 1e5, decimals=2)
         self.offY = _spin(d.OffsetY.Value, -1e5, 1e5, decimals=2)
         self.angle = _spin(d.Angle.Value, -360, 360, " °", 1, 15)
-        g.addWidget(QtWidgets.QLabel("Versatz X:"), 0, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Versatz X:")), 0, 0)
         g.addWidget(self.offX, 0, 1)
-        g.addWidget(QtWidgets.QLabel("Versatz Y:"), 1, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Versatz Y:")), 1, 0)
         g.addWidget(self.offY, 1, 1)
-        g.addWidget(QtWidgets.QLabel("Drehung:"), 2, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Drehung:")), 2, 0)
         g.addWidget(self.angle, 2, 1)
-        self.btnPlace = QtWidgets.QPushButton("In 3D-Ansicht platzieren")
+        self.btnPlace = QtWidgets.QPushButton(tr("In 3D-Ansicht platzieren"))
         self.btnPlace.setCheckable(True)
         self.btnPlace.setToolTip(
-            "Maus über die Fläche bewegen: Abstände zu den Kanten werden angezeigt.\n"
-            "Die Werte rasten je nach Zoomstufe ein (50 mm … 0,01 mm).\n"
-            "Klick übernimmt die Position, Esc bricht ab."
+            tr("Maus über die Fläche bewegen: Abstände zu den Kanten werden angezeigt.\n"
+            "Die Abstände rasten je nach Zoomstufe ein (50 mm … 0,01 mm).\n"
+            "Klick übernimmt die Position, Esc bricht ab.")
         )
         self.btnPlace.toggled.connect(self.togglePlace)
         g.addWidget(self.btnPlace, 3, 0, 1, 2)
         lay.addWidget(box)
 
         # Lochbild
-        box = QtWidgets.QGroupBox("Lochbild")
+        box = QtWidgets.QGroupBox(tr("Lochbild"))
         g = QtWidgets.QGridLayout(box)
         self.patX = QtWidgets.QLineEdit(d.PatternX)
         self.patY = QtWidgets.QLineEdit(d.PatternY)
         for w in (self.patX, self.patY):
-            w.setPlaceholderText("leer = eine Reihe, z. B. 70 70 oder 2*70")
+            w.setPlaceholderText(tr("leer = eine Reihe, z. B. 70 70 oder 2*70"))
             w.setToolTip(
-                "Abstände zwischen den Schrauben (mm), getrennt durch Leerzeichen.\n"
-                "n*a = n-mal Abstand a, z. B. '50 2*70 50'. Leer = eine Schraube in dieser Richtung."
+                tr("Abstände zwischen den Schrauben (mm), getrennt durch Leerzeichen.\n"
+                "n*a = n-mal Abstand a, z. B. '50 2*70 50'. Leer = eine Schraube in dieser Richtung.")
             )
-        self.patCentered = QtWidgets.QCheckBox("Mittig zum Bezugspunkt")
+        self.patCentered = QtWidgets.QCheckBox(tr("Mittig zum Bezugspunkt"))
         self.patCentered.setChecked(d.PatternCentered)
         self.lblPattern = QtWidgets.QLabel()
-        g.addWidget(QtWidgets.QLabel("Abstände X:"), 0, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Abstände X:")), 0, 0)
         g.addWidget(self.patX, 0, 1)
-        g.addWidget(QtWidgets.QLabel("Abstände Y:"), 1, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Abstände Y:")), 1, 0)
         g.addWidget(self.patY, 1, 1)
         g.addWidget(self.patCentered, 2, 0, 1, 2)
         g.addWidget(self.lblPattern, 3, 0, 1, 2)
         lay.addWidget(box)
 
         # Schraube
-        box = QtWidgets.QGroupBox("Schraube")
+        box = QtWidgets.QGroupBox(tr("Schraube"))
         g = QtWidgets.QGridLayout(box)
         self.cbType = QtWidgets.QComboBox()
         # nach Fasteners-Gruppen; Gruppenkoepfe fett und nicht waehlbar
@@ -666,11 +667,11 @@ class TaskGarnitur:
         self.cbType.setMinimumContentsLength(16)
         self.cbDia = QtWidgets.QComboBox()
         self.protrusion = _spin(d.Protrusion.Value, 0, 100)
-        g.addWidget(QtWidgets.QLabel("Typ:"), 0, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Typ:")), 0, 0)
         g.addWidget(self.cbType, 0, 1)
-        g.addWidget(QtWidgets.QLabel("Durchmesser:"), 1, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Durchmesser:")), 1, 0)
         g.addWidget(self.cbDia, 1, 1)
-        g.addWidget(QtWidgets.QLabel("Mindest-Überstand:"), 2, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Mindest-Überstand:")), 2, 0)
         g.addWidget(self.protrusion, 2, 1)
         self.lblResult = QtWidgets.QLabel()
         self.lblResult.setWordWrap(True)
@@ -678,24 +679,24 @@ class TaskGarnitur:
         lay.addWidget(box)
 
         # Pruefung
-        box = QtWidgets.QGroupBox("Prüfung")
+        box = QtWidgets.QGroupBox(tr("Prüfung"))
         g = QtWidgets.QGridLayout(box)
         self.dist = _spin(d.CheckingDistance.Value, 0.1, 1e5)
-        self.reverse = QtWidgets.QCheckBox("Richtung umkehren (Kopf auf der Gegenseite)")
+        self.reverse = QtWidgets.QCheckBox(tr("Richtung umkehren (Kopf auf der Gegenseite)"))
         self.reverse.setChecked(d.Reverse)
-        g.addWidget(QtWidgets.QLabel("Prüfabstand:"), 0, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Prüfabstand:")), 0, 0)
         g.addWidget(self.dist, 0, 1)
         g.addWidget(self.reverse, 1, 0, 1, 2)
         lay.addWidget(box)
 
         # Stapel
-        box = QtWidgets.QGroupBox("Unter dem Kopf (von der Fläche aus)")
+        box = QtWidgets.QGroupBox(tr("Unter dem Kopf (von der Fläche aus)"))
         bl = QtWidgets.QVBoxLayout(box)
         self.head = StackEditor(G.washerTypes() + G.nutTypes())
         self.head.setTypes(d.HeadSide)
         bl.addWidget(self.head)
         lay.addWidget(box)
-        box = QtWidgets.QGroupBox("Mutterseite (von der Fläche aus)")
+        box = QtWidgets.QGroupBox(tr("Mutterseite (von der Fläche aus)"))
         bl = QtWidgets.QVBoxLayout(box)
         self.nut = StackEditor(G.washerTypes() + G.nutTypes())
         self.nut.setTypes(d.NutSide)
@@ -703,18 +704,19 @@ class TaskGarnitur:
         lay.addWidget(box)
 
         # Bohrung
-        box = QtWidgets.QGroupBox("Bohrung")
+        box = QtWidgets.QGroupBox(tr("Bohrung"))
         g = QtWidgets.QGridLayout(box)
-        self.holes = QtWidgets.QCheckBox("Bohrungen in die Teile schneiden")
+        self.holes = QtWidgets.QCheckBox(tr("Bohrungen in die Teile schneiden"))
         self.holes.setChecked(d.MakeHoles)
         self.clearance = QtWidgets.QComboBox()
-        self.clearance.addItems(G.CLEARANCES)
-        self.clearance.setCurrentText(d.HoleClearance)
+        for c in G.CLEARANCES:
+            self.clearance.addItem(tr(c), c)
+        self.clearance.setCurrentIndex(max(0, self.clearance.findData(d.HoleClearance)))
         g.addWidget(self.holes, 0, 0, 1, 2)
-        g.addWidget(QtWidgets.QLabel("Standard (ISO 273):"), 1, 0)
+        g.addWidget(QtWidgets.QLabel(tr("Standard (ISO 273):")), 1, 0)
         g.addWidget(self.clearance, 1, 1)
         self.holeTable = QtWidgets.QTableWidget(0, 3)
-        self.holeTable.setHorizontalHeaderLabels(["Teil", "Lochspiel", "Ø"])
+        self.holeTable.setHorizontalHeaderLabels([tr("Teil"), tr("Lochspiel"), "Ø"])
         self.holeTable.verticalHeader().setVisible(False)
         self.holeTable.horizontalHeader().setStretchLastSection(False)
         self.holeTable.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
@@ -723,8 +725,8 @@ class TaskGarnitur:
         self.holeTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.holeTable.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
         self.holeTable.setToolTip(
-            "Lochspiel je geklemmtem Teil.\n"
-            "Standard: wie oben (ISO 273). Spiel: Bohrung = Nenndurchmesser + Spiel."
+            tr("Lochspiel je geklemmtem Teil.\n"
+            "Standard: wie oben (ISO 273). Spiel: Bohrung = Nenndurchmesser + Spiel.")
         )
         self.holeTable.setMaximumHeight(130)
         g.addWidget(self.holeTable, 2, 0, 1, 2)
@@ -799,7 +801,7 @@ class TaskGarnitur:
         d.HeadSide = self.head.types()
         d.NutSide = self.nut.types()
         d.MakeHoles = self.holes.isChecked()
-        d.HoleClearance = self.clearance.currentText()
+        d.HoleClearance = self.clearance.currentData()
         if d.PatternX != self.patX.text():
             d.PatternX = self.patX.text()
         if d.PatternY != self.patY.text():
@@ -809,21 +811,21 @@ class TaskGarnitur:
             QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
             G.rebuild(self.part, refresh=refresh)
         except Exception as e:
-            App.Console.PrintError("Garnitur: {}\n".format(e))
+            App.Console.PrintError(tr("Garnitur: {}\n").format(e))
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
         self.refresh()
 
     def refresh(self):
         d = self.data
-        txt = "Fläche: {}".format(d.FaceSub or "–")
+        txt = tr("Fläche: {}").format(d.FaceSub or "–")
         if d.PointSub:
-            txt += "\nStartpunkt: " + d.PointSub
+            txt += tr("\nStartpunkt: ") + d.PointSub
         if d.DirectionSub:
-            txt += "\nRichtung: " + d.DirectionSub
+            txt += tr("\nRichtung: ") + d.DirectionSub
         self.lblRef.setText(txt)
         self.lblResult.setText(
-            "Klemmlänge {} mm  →  Länge {} mm\nGeklemmt: {}".format(
+            tr("Klemmlänge {} mm  →  Länge {} mm\nGeklemmt: {}").format(
                 _fmt(d.ClampLength.Value), d.ScrewLength or "?", ", ".join(d.ClampedParts) or "–"
             )
         )
@@ -831,14 +833,14 @@ class TaskGarnitur:
         n = len(G.boltPositions(d))
         nx = len(G.parseSpacing(d.PatternX)) + 1
         ny = len(G.parseSpacing(d.PatternY)) + 1
-        self.lblPattern.setText("{} Schraube(n) ({} × {})".format(n, nx, ny))
+        self.lblPattern.setText(tr("{} Schraube(n) ({} × {})").format(n, nx, ny))
         self.fillHoleTable()
         if not self.placer.active:
             self.placer.showCurrent()
 
     # -- Lochspiel je Teil ------------------------------------------------------
 
-    OPTIONS = [("Standard", ""), ("fein", "fein"), ("mittel", "mittel"), ("grob", "grob"), ("Spiel …", "spiel")]
+    OPTIONS = [(tr("Standard"), ""), (tr("fein"), "fein"), (tr("mittel"), "mittel"), (tr("grob"), "grob"), (tr("Spiel …"), "spiel")]
 
     def _targets(self):
         d = self.data
@@ -895,7 +897,7 @@ class TaskGarnitur:
     def takeSelection(self):
         root, face, point, edge = selectionRefs()
         if not face:
-            QtWidgets.QMessageBox.information(self.form, "Garnitur", "Bitte eine ebene Fläche wählen.")
+            QtWidgets.QMessageBox.information(self.form, tr("Garnitur"), tr("Bitte eine ebene Fläche wählen."))
             return
         d = self.data
         d.FaceRoot, d.FaceSub, d.PointSub, d.DirectionSub = root, face, point, edge
@@ -962,11 +964,11 @@ class CommandGarnitur:
     def GetResources(self):
         return {
             "Pixmap": icon("Garnitur.svg"),
-            "MenuText": "Garnitur einfügen",
+            "MenuText": tr("Garnitur einfügen"),
             "ToolTip": (
-                "Schraubengarnitur auf einer Fläche: Schraube, Scheiben, Mutter(n).\n"
+                tr("Schraubengarnitur auf einer Fläche: Schraube, Scheiben, Mutter(n).\n"
                 "Länge und Bohrungen werden automatisch ermittelt.\n"
-                "Auswahl: ebene Fläche, optional eine Ecke (Startpunkt) und eine Kante (Richtung)."
+                "Auswahl: ebene Fläche, optional eine Ecke (Startpunkt) und eine Kante (Richtung).")
             ),
         }
 
@@ -986,12 +988,12 @@ def createFromSelection():
     if not face:
         return False
     doc = App.ActiveDocument
-    doc.openTransaction("Garnitur einfügen")
+    doc.openTransaction(tr("Garnitur einfügen"))
     try:
         part = G.create(doc, root, face, point, edge)
     except Exception as e:
         doc.abortTransaction()
-        QtWidgets.QMessageBox.warning(Gui.getMainWindow(), "Garnitur", str(e))
+        QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Garnitur"), str(e))
         return False
     Gui.Selection.clearSelection()
     Gui.Control.showDialog(TaskGarnitur(part, created=True))
@@ -1003,13 +1005,13 @@ class TaskPickFace:
 
     def __init__(self):
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle("Garnitur einfügen")
+        self.form.setWindowTitle(tr("Garnitur einfügen"))
         self.form.setWindowIcon(QtGui.QIcon(icon("Garnitur.svg")))
         lay = QtWidgets.QVBoxLayout(self.form)
         lbl = QtWidgets.QLabel(
-            "Ebene Fläche in der 3D-Ansicht wählen.\n\n"
+            tr("Ebene Fläche in der 3D-Ansicht wählen.\n\n"
             "Optional vorher mit Strg eine Ecke (Startpunkt) und eine Kante "
-            "(Richtung) dazuwählen; die Fläche zuletzt."
+            "(Richtung) dazuwählen; die Fläche zuletzt.")
         )
         lbl.setWordWrap(True)
         lay.addWidget(lbl)
@@ -1096,11 +1098,11 @@ class _CleanupObserver:
             if n:
                 if report:
                     App.Console.PrintMessage(
-                        "Garnitur: {} Rest(e) gelöschter Garnituren entfernt.\n".format(n)
+                        tr("Garnitur: {} Rest(e) gelöschter Garnituren entfernt.\n").format(n)
                     )
                 doc.recompute()
         except Exception as e:
-            App.Console.PrintWarning("Garnitur aufräumen: {}\n".format(e))
+            App.Console.PrintWarning(tr("Garnitur aufräumen: {}\n").format(e))
 
 
 _cleanup = None

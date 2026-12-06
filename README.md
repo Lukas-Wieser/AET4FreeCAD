@@ -1,5 +1,7 @@
 # AET4FreeCAD
 
+**Deutsch** · [English](README.en.md)
+
 **Advanced Engineering Tools for FreeCAD**: Werkzeuge für den
 Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
 die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
@@ -17,6 +19,12 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
 Deren Dateien werden nicht verändert; AET4FreeCAD hängt sich beim Laden ein.
+
+**Sprache**: Die Oberfläche gibt es auf Deutsch und Englisch. Sie folgt der
+Sprache von FreeCAD (*Bearbeiten › Einstellungen › Allgemein › Sprache*,
+danach FreeCAD neu starten). Bei jeder anderen Sprache erscheint Englisch.
+Weitere Sprachen sind eine Datei `i18n/<Kürzel>.json` (Vorlage: `i18n/en.json`);
+`python tests/check_i18n.py` meldet fehlende Texte.
 
 ## Installation
 

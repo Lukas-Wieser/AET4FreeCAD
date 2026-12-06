@@ -16,17 +16,19 @@ import glob
 import math
 import os
 
+from AetI18n import tr, trf
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rivets")
 ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
 
 FAMILY = "Niet"  # Objektname / Label-Endung, z. B. "3x10-Niet"
-GROUP = "Nieten"  # Werkzeugleiste / Menue
+GROUP = tr("Nieten")  # Werkzeugleiste / Menue
 
 # Typ -> (Beschreibung, Geometriefunktion)
 TYPES = {
-    "DIN660": ("Halbrundniete", "makeRivetDIN660"),
-    "ISO15977": ("Blindniete, offenes Ende, Flachrundkopf (Al/St)", "makeBlindRivetDomed"),
-    "ISO15978": ("Blindniete, offenes Ende, Senkkopf 120° (Al/St)", "makeBlindRivetCountersunk"),
+    "DIN660": (tr("Halbrundniete"), "makeRivetDIN660"),
+    "ISO15977": (tr("Blindniete, offenes Ende, Flachrundkopf (Al/St)"), "makeBlindRivetDomed"),
+    "ISO15978": (tr("Blindniete, offenes Ende, Senkkopf 120° (Al/St)"), "makeBlindRivetCountersunk"),
 }
 
 # Ein gemeinsames Set-Objekt: Fasteners erlaubt den Typwechsel zwischen allen
@@ -97,7 +99,7 @@ def makeBlindRivetCountersunk(self, fa):
 
 
 def _bomAddRivet(bom, obj, cnt):
-    bom.AddFastener(obj.Type + " Niet " + obj.Diameter + "x" + obj.Length, cnt)
+    bom.AddFastener(trf("{} Niet {}x{}", obj.Type, obj.Diameter, obj.Length), cnt)
 
 
 def register(fc):

@@ -13,6 +13,8 @@ import sys
 import tempfile
 import traceback
 
+os.environ.setdefault("AET_LANG", "de")  # Pruefungen vergleichen deutsche Texte
+
 import FreeCAD as App
 import Part
 
