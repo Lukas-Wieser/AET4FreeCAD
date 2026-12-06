@@ -23,6 +23,21 @@ def icon(name):
     return os.path.join(ICONS, name)
 
 
+def quantitySpin(unit, minimum, maximum):
+    """Gui::QuantitySpinBox anlegen.
+
+    Aenderungen ueber textChanged verfolgen und den Wert aus "rawValue" lesen:
+    das Signal valueChanged(Base::Quantity) laesst sich in PySide nach einem
+    zuvor geschlossenen Dialog zeitweise nicht verbinden
+    ("Signal source has been deleted").
+    """
+    sp = Gui.UiLoader().createWidget("Gui::QuantitySpinBox")
+    sp.setProperty("unit", unit)
+    sp.setProperty("minimum", minimum)
+    sp.setProperty("maximum", maximum)
+    return sp
+
+
 AXIS_TEXT = {"x": "X", "y": "Y", "z": "Z"}
 STATUS_TEXT = {
     "frei": "frei",
@@ -394,16 +409,12 @@ class TaskDofJoint:
         g.addWidget(QtWidgets.QLabel("<b>Abstand</b>"), 0, 1)
         g.addWidget(QtWidgets.QLabel("<b>Drehung</b>"), 0, 2)
         self.cbT, self.cbR, self.spin = {}, {}, {}
-        loader = Gui.UiLoader()
         for row, a in enumerate(DofCore.AXES, 1):
             cb = QtWidgets.QCheckBox(AXIS_TEXT[a])
             cb.toggled.connect(lambda on, a=a: self.onLockT(a, on))
             self.cbT[a] = cb
-            sp = loader.createWidget("Gui::QuantitySpinBox")
-            sp.setProperty("unit", "mm")
-            sp.setProperty("minimum", -1.0e7)
-            sp.setProperty("maximum", 1.0e7)
-            sp.valueChanged.connect(lambda _q, a=a: self.onValue(a))
+            sp = quantitySpin("mm", -1.0e7, 1.0e7)
+            sp.textChanged.connect(lambda _t, a=a: self.onValue(a))
             self.spin[a] = sp
             cr = QtWidgets.QCheckBox("um " + AXIS_TEXT[a])
             cr.toggled.connect(lambda on, a=a: self.onLockR(a, on))
@@ -508,7 +519,7 @@ class TaskDofJoint:
     # -- Werte ----------------------------------------------------------------
 
     def bindValues(self):
-        # Felder nur fuellen: valueChanged darf hier kein apply() ausloesen.
+        # Felder nur fuellen: textChanged darf hier kein apply() ausloesen.
         was_busy, self.busy = self.busy, True
         try:
             for a in DofCore.AXES:

@@ -11,7 +11,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Bauteil in einer oder zwei Richtungen vervielfältigen |
 | <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Bauteil um eine Achse vervielfältigen |
 | <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Gespiegeltes Bauteil an einer Ebene erzeugen |
-| <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen, ähnlich wie in Tekla |
+| <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
 | <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
 
@@ -72,6 +72,19 @@ Weil schon gesperrte Freiheitsgrade grau und nicht wählbar sind, entsteht keine
 Überbestimmung. Mittelebenen und Ursprünge lassen sich direkt als Bezug nutzen.
 Ein Teil kann so zum Beispiel mittig bleiben, auch wenn sich die Maße ändern.
 
+**Anzeige**: Nach dem Erstellen ist die DOF-Bindung ausgeblendet. Blendet man sie
+im Baum ein (Leertaste), zeigt die 3D-Ansicht die Achsenkreuze beider Elemente
+(x rot, y grün, z blau) und eine gestrichelte Verbindungslinie.
+
+**Bezug verloren**: Ändert sich die Form eines Teils (Ausschnitt, Bohrung,
+Neuberechnung eines SheetMetal-Teils), vergibt FreeCAD Flächen- und Eckennamen
+manchmal neu. AET4FreeCAD merkt sich zu jedem Bezug Lage und Form des Elements
+und hängt Bindungen nach dem Neuberechnen selbst um. Das gilt für DOF-Bindungen und
+für die normalen FreeCAD-Bindungen (z. B. *Distance*). Lässt sich ein Element
+nicht eindeutig wiederfinden, steht im Baum ein **!** an der Bindung, und das
+Ausgabefenster nennt den fehlenden Bezug. Bei einer DOF-Bindung bleibt das
+Bauteil dann an seiner Stelle, statt wegzuspringen. Im Dialog die Elemente neu wählen.
+
 ## <img src="icons/ShowDof.svg" width="24"> Freiheitsgrade anzeigen
 
 Einschalten und ein Bauteil auswählen. Blaue Pfeile zeigen freie
@@ -90,11 +103,20 @@ aktualisiert sich sofort.
   sich das Original (z. B. durch eine geänderte Bindung), wird nach dem
   Neuberechnen automatisch neu gespiegelt.
 
+![Spiegeln](docs/images/spiegeln.png)
+
 Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
 an das Original gebunden. Ein Doppelklick auf das Muster öffnet die Einstellungen
 wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
 
+**Anzeige**: Muster und Spiegelungen sind nach dem Erstellen ausgeblendet.
+Eingeblendet zeigt die 3D-Ansicht bei der Rechteck-Anordnung Pfeile in beide
+Richtungen mit einem Punkt je Kopie. Die Radial-Anordnung zeigt Achse, Bogen
+und Punkte, die Spiegelung eine halbtransparente Spiegelebene.
+
 ## <img src="icons/Garnitur.svg" width="24"> Garnitur
+
+![Garnitur platzieren](docs/images/garnitur.png)
 
 Eine Schraubengarnitur (Schraube, Scheiben, Mutter, auch Kontermutter) wird
 auf einer Fläche gesetzt. Die Schraubenlänge wird automatisch ermittelt, und die
@@ -107,15 +129,16 @@ Bohrungen werden in die geklemmten Teile geschnitten.
    werden sofort angezeigt:
    - **Position**: Versatz X/Y vom Startpunkt und Drehung. **In 3D-Ansicht
      platzieren** ist bei einer neuen Garnitur gleich aktiv: Ein Fadenkreuz folgt
-     der Maus über die Fläche und zeigt die Abstände zu den Flächenkanten in ±x
-     und ±y (wie die direkte Änderung in Tekla). Die Werte rasten je nach
-     Zoomstufe ein (50 / 25 / 10 / 5 / 2,5 / 1 / 0,5 / 0,25 / 0,1 / 0,05 / 0,01 mm),
-     das aktuelle Raster steht neben dem Fadenkreuz. Fadenkreuz, Kugel und
+     der Maus über die Fläche und zeigt die Abstände zu den nächsten
+     Flächenkanten in ±x und ±y. Eingerastet wird auf diese **Kantenabstände**
+     (nicht auf die X/Y-Werte des Bezugspunkts), je nach Zoomstufe auf
+     50 / 25 / 10 / 5 / 2,5 / 1 / 0,5 / 0,25 / 0,1 / 0,05 / 0,01 mm. Das aktuelle
+     Raster steht neben dem Fadenkreuz. Fadenkreuz, Kugel und
      Maßzahlen haben bei jeder Zoomstufe dieselbe Bildschirmgröße. Weit
      herausgezoomt stehen die Werte hinter dem Flächenrand, damit sie sich nicht
      überlagern. Stark hineingezoomt bleiben sie nahe am Fadenkreuz. Ein Klick
      übernimmt die Position, Esc bricht ab.
-   - **Lochbild** (wie in Tekla): *Abstände X* und *Abstände Y* zwischen den
+   - **Lochbild**: *Abstände X* und *Abstände Y* zwischen den
      Schrauben, getrennt durch Leerzeichen; `n*a` heißt n-mal der Abstand a.
      `50 2*70` ergibt zum Beispiel vier Schrauben in einer Reihe, leer heißt eine
      Schraube in dieser Richtung. *Mittig zum Bezugspunkt* zentriert das Lochbild
@@ -123,6 +146,8 @@ Bohrungen werden in die geklemmten Teile geschnitten.
      unterschiedlicher Klemmlänge steht z. B. `M12x40/45` im Namen) und ihre
      eigene Bohrung.
    - **Schraube**: Typ, Durchmesser und Mindest-Überstand über die letzte Mutter.
+     Die Typen sind wie in der Fasteners-Werkzeugleiste gruppiert
+     (Sechskant, Innensechskant, …).
    - **Prüfabstand**: Bis zu dieser Tiefe wird nach Teilen gesucht. Geklemmt wird
      bis zur letzten Austrittsfläche innerhalb des Abstands. Teile, die darüber
      hinausreichen, zählen nicht.
@@ -147,11 +172,8 @@ Garnitur bekommt dann einen ausgeblendeten *Bohrungskörper*. Beim Löschen der
 Garnitur (im Baum oder in der 3D-Ansicht) verschwinden die Bohrungen in allen
 Teilen wieder, ebenso ihre Bindung und ihre Kopien.
 
-Ändert sich die Form eines Teils (Bohrung, Neuberechnung eines SheetMetal-Teils),
-findet FreeCAD gespeicherte Flächen- und Eckennamen manchmal nicht mehr. Die
-versteckten Hilfsbindungen der DOF-Bindungen werden dann nach dem Neuberechnen
-automatisch neu gesetzt. Normale FreeCAD-Bindungen (z. B. *Distance*) auf
-SheetMetal-Teilen können trotzdem brechen; das passiert auch ohne Garnitur.
+Ändert eine Bohrung Flächennamen, werden die betroffenen Bindungen automatisch
+umgehängt (siehe *Bezug verloren* bei der DOF-Bindung).
 
 **Im Baum** ist die Garnitur ein Bauteil (*Garnitur M12x45*) mit
 *Garnitur-Daten*, Schraube, Scheiben und Muttern. Ein **Doppelklick auf
@@ -160,7 +182,8 @@ Garnitur-Daten** öffnet den Dialog wieder. Im Kontextmenü gibt es
 
 **In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
 DOF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt
-die Garnitur. Zum **Vervielfältigen** die Garnitur mit der *Rechteck-* oder
+die Garnitur. Eingeblendet zeigt diese Bindung die Schraubenachse mit Ringen an der
+Ober- und Unterseite der geklemmten Teile. Zum **Vervielfältigen** die Garnitur mit der *Rechteck-* oder
 *Radial-Anordnung* anordnen; die Bohrungen der Kopien entstehen automatisch.
 
 **Garnituren auf angeordneten oder gespiegelten Teilen**: Bekommt ein Teil, das
@@ -169,9 +192,12 @@ dann erhält jede Kopie automatisch eine passende Garnitur (*… (Kopie-Name)* i
 Baum), bei Spiegelungen an der gespiegelten Stelle. Die Bohrungen der Kopien
 werden mit denen des Originals zusammengefasst: Jede Bohrung entsteht nur einmal,
 auch wenn sich Original und Kopie dasselbe Gegenstück teilen. Ändert man die
-Original-Garnitur oder das Muster, ziehen die Kopien nach. Abschalten lässt sich
-das je Muster mit der Eigenschaft *Include Garnituren* bzw. im Dialog mit
-*Garnituren mitkopieren*.
+Original-Garnitur oder das Muster, ziehen die Kopien nach. Das gilt auch, wenn
+man eine Spiegelung noch einmal spiegelt oder anordnet: Die Garnituren der Kopie
+kommen mit. Abschalten lässt sich das je Muster mit der Eigenschaft
+*Include Garnituren* bzw. im Dialog mit *Garnituren mitkopieren*.
+
+![Garnituren werden mit angeordnet und gespiegelt](docs/images/garnitur-anordnen.png)
 
 Schrauben, Muttern und Scheiben sind normale Fasteners-Objekte, die
 Fasteners-Stückliste zählt sie also mit.

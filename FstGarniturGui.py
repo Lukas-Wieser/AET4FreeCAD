@@ -626,7 +626,7 @@ class TaskGarnitur:
         g.addWidget(self.btnPlace, 3, 0, 1, 2)
         lay.addWidget(box)
 
-        # Lochbild (Tekla-Stil)
+        # Lochbild
         box = QtWidgets.QGroupBox("Lochbild")
         g = QtWidgets.QGridLayout(box)
         self.patX = QtWidgets.QLineEdit(d.PatternX)

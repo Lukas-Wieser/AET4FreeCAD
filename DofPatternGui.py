@@ -11,7 +11,7 @@ import UtilsAssembly
 
 import DofCore
 import DofPattern as P
-from DofGui import icon, refText
+from DofGui import icon, quantitySpin, refText
 
 ICON = {"Rechteck": "PatternRect.svg", "Radial": "PatternRadial.svg", "Spiegeln": "Mirror.svg"}
 
@@ -317,14 +317,7 @@ class TaskPattern:
 
         self.paramBox = QtWidgets.QGroupBox("Einstellungen")
         g = QtWidgets.QGridLayout(self.paramBox)
-        loader = Gui.UiLoader()
-
-        def qspin(unit, minimum, maximum):
-            sp = loader.createWidget("Gui::QuantitySpinBox")
-            sp.setProperty("unit", unit)
-            sp.setProperty("minimum", minimum)
-            sp.setProperty("maximum", maximum)
-            return sp
+        qspin = quantitySpin
 
         def axisCombo():
             cb = QtWidgets.QComboBox()
@@ -351,7 +344,7 @@ class TaskPattern:
                 g.addWidget(n, row, 1)
                 row += 1
                 sp = qspin("mm", -1.0e7, 1.0e7)
-                sp.valueChanged.connect(lambda _q, i=i: self.onQty("Spacing%d" % i))
+                sp.textChanged.connect(lambda _t, i=i: self.onQty("Spacing%d" % i))
                 g.addWidget(QtWidgets.QLabel("Abstand:"), row, 0)
                 g.addWidget(sp, row, 1)
                 row += 1
@@ -382,7 +375,7 @@ class TaskPattern:
             g.addWidget(n, row, 1)
             row += 1
             sp = qspin("deg", -360.0, 360.0)
-            sp.valueChanged.connect(lambda _q: self.onQty("RadialAngle"))
+            sp.textChanged.connect(lambda _t: self.onQty("RadialAngle"))
             g.addWidget(QtWidgets.QLabel("Gesamtwinkel:"), row, 0)
             g.addWidget(sp, row, 1)
             row += 1

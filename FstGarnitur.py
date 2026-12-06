@@ -16,7 +16,7 @@ Laenge, Klemmteile und Bohrungen werden in ``rebuild`` ermittelt (Erstellen,
 Dialog, Kontextmenue), nie im Recompute. So entsteht keine Abhaengigkeits-
 schleife zwischen der Garnitur und den Bohrungs-Features in den Bodies.
 
-Lochbild (spaeter, Tekla-Stil): ``boltPositions`` liefert die Lagen der
+Lochbild: ``boltPositions`` liefert die Lagen der
 Schrauben im Garnitur-System. Vorerst genau eine Schraube bei (0, 0).
 """
 
@@ -480,7 +480,7 @@ def snapValue(v, step):
 
 
 def parseSpacing(text):
-    """Abstandsliste im Tekla-Stil: "70 70", "3*70", "50 2*70 50" (Komma als Dezimalzeichen erlaubt).
+    """Abstandsliste: "70 70", "3*70", "50 2*70 50" (Komma als Dezimalzeichen erlaubt).
 
     Ergebnis: Liste der Abstaende (mm). Unlesbare Eintraege werden uebergangen.
     """
@@ -517,7 +517,7 @@ def _axisPositions(text, centered):
 def boltPositions(data):
     """Lagen der Schrauben im Garnitur-System (x, y), zeilenweise.
 
-    Lochbild wie in Tekla: PatternX/PatternY sind Abstandslisten ab der ersten
+    Lochbild: PatternX/PatternY sind Abstandslisten ab der ersten
     Schraube (am Bezugspunkt), mit PatternCentered liegt die Mitte des
     Lochbilds am Bezugspunkt.
     """
