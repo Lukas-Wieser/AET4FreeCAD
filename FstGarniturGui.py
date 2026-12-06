@@ -194,6 +194,7 @@ class Placer:
         self.last = None
         self.step = None
         self.shown = None  # (Punkt, live) der aktuellen Anzeige
+        self.fmap = None  # aufbereitete Flaechenraender (G.FaceMap)
         # Groessen haengen von der Zoomstufe ab: bei Kamera-Aenderung neu zeichnen
         self.camKey = None
         self.camTimer = QtCore.QTimer()
@@ -202,6 +203,12 @@ class Placer:
         self.camTimer.start()
 
     # -- Anzeige ----------------------------------------------------------
+
+    def faceMap(self, rebuild=False):
+        """Flaechenraender einmal aufbereiten; neu, wenn sich das Bauteil bewegt hat."""
+        if rebuild or self.fmap is None or not self.fmap.valid(self.data):
+            self.fmap = G.FaceMap(self.data)
+        return self.fmap
 
     def mmPerPixel(self, point):
         """Wie viele mm ein Bildschirmpunkt an diesem Punkt misst (quer zur
@@ -223,7 +230,8 @@ class Placer:
         if point is None:
             return
         px = mmpp or self.mmPerPixel(point)
-        face = G.faceAt(self.data, point)
+        fmap = self.faceMap()
+        face = fmap.faceAt(point)
         f = G.baseFrame(self.data)
         x = f.Rotation.multVec(App.Vector(1, 0, 0))
         y = f.Rotation.multVec(App.Vector(0, 1, 0))
@@ -249,7 +257,7 @@ class Placer:
         sp = self._screen(point)
         boxes = []  # belegte Textflaechen (Bildschirm), fuer die Info-Zeile
         if face is not None:
-            for name, q, d in G.edgeDistances(self.data, point, face):
+            for name, q, d in fmap.edgeDistances(point):
                 self.overlay.add(DofGlyphs.line(point, q, DIM))
                 txt = _fmt(d, dec)
                 pos = None
@@ -367,6 +375,7 @@ class Placer:
         if self.active:
             return
         self.active = True
+        self.faceMap(rebuild=True)  # Geometrie kann sich seit dem letzten Mal geaendert haben
         self.cbMove = self.view.addEventCallbackPivy(coin.SoLocation2Event.getClassTypeId(), self._move)
         self.cbClick = self.view.addEventCallbackPivy(coin.SoMouseButtonEvent.getClassTypeId(), self._click)
         self.cbKey = self.view.addEventCallbackPivy(coin.SoKeyboardEvent.getClassTypeId(), self._key)
@@ -429,21 +438,22 @@ class Placer:
         return p0 + d * t
 
     def snapped(self, pos):
-        """Punkt auf der Flaechenebene am Mauspunkt, auf das Zoom-Raster gerundet.
+        """Punkt auf der Flaechenebene am Mauspunkt; die Abstaende zu den naechsten
+        Raendern rasten auf das Zoom-Raster ein.
 
         Ergebnis: (Punkt, Rasterweite) oder (None, None) neben der Flaeche.
         """
         p = self._planePoint(pos)
-        if p is None or G.faceAt(self.data, p) is None:
+        fmap = self.faceMap()
+        if p is None or fmap.faceAt(p) is None:
             return None, None
         # Massstab quer zur Blickrichtung: bei flachem Blick auf die Flaeche
         # wuerde der Abstand in der Flaechenebene beliebig gross
         mmpp = self.mmPerPixel(p)
         self.mmpp = mmpp
         step = snapStep(mmpp)
-        x, y = G.offsetsFromPoint(self.data, p)
-        sp = G.baseFrame(self.data).multVec(App.Vector(snapValue(x, step), snapValue(y, step), 0))
-        if G.faceAt(self.data, sp) is None:  # am Rand: nicht ueber die Flaeche hinaus
+        sp = G.snapToEdges(self.data, p, step, fmap)
+        if fmap.faceAt(sp) is None:  # am Rand: nicht ueber die Flaeche hinaus
             return p, None
         return sp, step
 
@@ -451,6 +461,8 @@ class Placer:
         ev = cb.getEvent()
         p, step = self.snapped(ev.getPosition().getValue())
         if p is not None:
+            if self.last is not None and step == self.step and (p - self.last).Length < 1e-9:
+                return  # gleicher Rasterpunkt: nichts neu zeichnen
             self.last = p
             self.step = step
             self.show(p, live=True, step=step, mmpp=getattr(self, "mmpp", None))
@@ -640,8 +652,16 @@ class TaskGarnitur:
         box = QtWidgets.QGroupBox("Schraube")
         g = QtWidgets.QGridLayout(box)
         self.cbType = QtWidgets.QComboBox()
-        for t in sorted(G.screwTypes(), key=G.describe):
-            self.cbType.addItem(G.describe(t), t)
+        # nach Fasteners-Gruppen; Gruppenkoepfe fett und nicht waehlbar
+        bold = self.cbType.font()
+        bold.setBold(True)
+        for group, types in G.screwGroups():
+            self.cbType.addItem(group)
+            item = self.cbType.model().item(self.cbType.count() - 1)
+            item.setFlags(item.flags() & ~(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable))
+            item.setFont(bold)
+            for t in types:
+                self.cbType.addItem(G.describe(t), t)
         self.cbType.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.cbType.setMinimumContentsLength(16)
         self.cbDia = QtWidgets.QComboBox()
@@ -746,7 +766,9 @@ class TaskGarnitur:
     def _setType(self, ftype, diam):
         self.busy = True
         i = self.cbType.findData(ftype)
-        self.cbType.setCurrentIndex(max(i, 0))
+        if i < 0:  # unbekannter Typ: erster waehlbarer Eintrag (kein Gruppenkopf)
+            i = next((k for k in range(self.cbType.count()) if self.cbType.itemData(k)), 0)
+        self.cbType.setCurrentIndex(i)
         self.cbDia.clear()
         ftype = self.cbType.currentData()
         for dd in G.diameters(ftype):

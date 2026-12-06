@@ -407,6 +407,7 @@ def testFollowers():
 
     import JointObject
     import DofPattern
+    import DofCore
 
     doc = App.newDocument("Folge")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -461,6 +462,36 @@ def testFollowers():
     DofPattern.syncPattern(pat)
     doc.recompute()
     check("Mitkopieren wieder an", len(G.followersOf(part)) == 3 and near(vb - bot.Shape.Volume, 4 * hv * 15, 2.0))
+
+    # Spiegelung einer Spiegelung: die Garnitur auf der ersten Spiegelkopie kommt mit
+    copy1 = [c for c in mir.Copies if c is not None][0]
+    mir2 = DofPattern.createPattern(asm, copy1, "Spiegeln")
+    mir2.PlaneBase, mir2.PlaneNormal = App.Vector(-180, 0, 0), App.Vector(1, 0, 0)
+    DofPattern.syncPattern(mir2)
+    doc.recompute()
+    f2 = [f for f in G.followersOf(part) if getattr(f, G.FOLLOW_PATTERN) == mir2.Name]
+    xs = [round(G.childFrame(G.parentFrameOf(f), f).Base.x, 2) for f in f2]
+    check("Spiegelung der Spiegelung: Garnitur mitkopiert", len(f2) == 1 and xs == [-210.0], str(xs))
+    if f2:
+        zf2 = G.childFrame(G.parentFrameOf(f2[0]), f2[0]).Rotation.multVec(App.Vector(0, 0, 1))
+        check("… zeigt nach oben", near(zf2.z, 1.0, 1e-6), str(zf2))
+    check("… Unterteil 5 Bohrungen", near(vb - bot.Shape.Volume, 5 * hv * 15, 2.0), "ΔV={:.1f}".format(vb - bot.Shape.Volume))
+    m2 = mir2.MirrorShape
+    check("… Spiegel der Spiegelung hat die Bohrung (über die Geometrie)", near(m2.Shape.Volume, lasche.Shape.Volume, 0.5),
+          "{:.1f} / {:.1f}".format(m2.Shape.Volume, lasche.Shape.Volume))
+    # zweite Spiegelung wieder loeschen
+    for j in list(mir2.Joints):
+        if j is not None:
+            DofCore.deleteDofJoint(j)
+    for c in list(mir2.Copies):
+        doc.removeObject(c.Name)
+    doc.removeObject(m2.Name)
+    doc.removeObject(mir2.Name)
+    G.cleanupOrphans(doc)
+    doc.recompute()
+    check("… gelöscht: wieder 3 Folge-Garnituren, 4 Bohrungen",
+          len(G.followersOf(part)) == 3 and near(vb - bot.Shape.Volume, 4 * hv * 15, 2.0),
+          "{} / ΔV={:.1f}".format(len(G.followersOf(part)), vb - bot.Shape.Volume))
 
     # Teil bewegt sich (wie durch den Solver nach den Bohrungen): nachbohren
     import DofCore
@@ -558,8 +589,145 @@ def testSnap():
     check("Info-Zeile ueberlagert keine Masszahl", free, str(a))
 
 
+def testEdgeSnap():
+    """Einrasten auf glatte Randabstaende statt auf x/y-Werte."""
+    doc = App.newDocument("EdgeSnap")
+    plate = plateBody(doc, "Platte", 0, 10, size=(100.7, 60.3))
+    doc.recompute()
+    part = G.create(doc, plate.Name, topFaceName(plate.Shape, 10))
+    data = G.dataOf(part)
+    doc.recompute()
+    f = G.baseFrame(data)
+    ok = True
+    info = []
+    for lx, ly in ((13.3, 7.9), (-21.6, 18.2), (31.0, -4.4)):
+        p = G.snapToEdges(data, f.multVec(App.Vector(lx, ly, 0)), 2.5)
+        dist = dict((n, d) for n, _q, d in G.edgeDistances(data, p))
+        dx, dy = min(dist["+x"], dist["-x"]), min(dist["+y"], dist["-y"])
+        good = all(abs(d / 2.5 - round(d / 2.5)) < 1e-6 and d > 0 for d in (dx, dy))
+        ok = ok and good
+        info.append("{:.2f}/{:.2f}".format(dx, dy))
+    check("Randabstände glatt (Raster 2,5)", ok, " ".join(info))
+    groups = G.screwGroups()
+    flat = [t for _n, ts in groups for t in ts]
+    check("Schraubentypen gruppiert, keiner fehlt", sorted(flat) == G.screwTypes() and len(groups) > 3,
+          "{} Gruppen".format(len(groups)))
+    App.closeDocument(doc.Name)
+
+
+def testRefRepair():
+    """Verlorene Bezuege nach einem Ausschnitt ueber die Geometrie wiederfinden."""
+    import JointObject
+    import DofCore
+    import AetRefs
+
+    def setup(name):
+        doc = App.newDocument(name)
+        asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+        jg = asm.newObject("Assembly::JointGroup", "Joints")
+        a = plateBody(doc, "A", 0, 10, parent=asm)
+        b = plateBody(doc, "B", 0, 10, parent=asm)
+        b.Placement = App.Placement(App.Vector(200, 0, 0), App.Rotation(App.Vector(0, 0, 1), 30))
+        g = jg.newObject("App::FeaturePython", "GroundedJoint")
+        JointObject.GroundedJoint(g, a)
+        doc.recompute()
+
+        def fname(body, cond):
+            sh = Part.getShape(body, transform=False)
+            return [("Face%d" % i) for i, f in enumerate(sh.Faces, 1)
+                    if f.Surface.TypeId == "Part::GeomPlane" and cond(f.normalAt(0, 0))][0]
+        fa = fname(a, lambda n: n.x > 0.5)
+        dj = DofCore.createDofJoint(asm, [a, [fa, fa]], [b, [fname(b, lambda n: n.y > 0.5)] * 2])
+        DofCore.captureCurrent(dj)
+        DofCore.syncHelpers(dj)
+        j = jg.newObject("App::FeaturePython", "Distance")
+        JointObject.Joint(j, JointObject.JointTypes.index("Distance"))
+        j.Reference1 = [a, [fa, fa]]
+        j.Reference2 = [b, [fname(b, lambda n: n.z > 0.5)] * 2]
+        doc.recompute()
+        return doc, b, dj, j
+
+    def cut(doc, b):
+        # Nut quer ueber die Deckflaeche: teilt sie und kerbt die Seitenflaeche
+        pk = b.newObject("PartDesign::SubtractiveBox", "Nut")
+        pk.Length, pk.Width, pk.Height = 20, 80, 6
+        pk.Placement.Base = App.Vector(40, -10, 6)
+        doc.recompute()
+
+    def normal(b, ref):
+        sh = Part.getShape(b, transform=False, noElementMap=True)
+        return sh.getElement(ref[1][0]).normalAt(0, 0)
+
+    doc, b, dj, j = setup("RefRepair")
+    AetRefs.record(doc)
+    check("Signatur gemerkt, Bindung nicht berührt", hasattr(j, AetRefs.SIG_PROP) and "Touched" not in j.State,
+          str(j.State))
+    check("Erneutes Merken ändert nichts", AetRefs.record(doc) == 0)
+    # gemerkte Geometrie uebersteht Speichern und Oeffnen
+    path = os.path.join(tempfile.gettempdir(), "aet_refrepair.FCStd")
+    doc.saveAs(path)
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(path)
+    b, dj, j = doc.getObject("B"), doc.getObject("DofJoint"), doc.getObject("Distance")
+    cut(doc, b)
+    check("Ausschnitt: Bezüge verloren (Ausgangslage)", AetRefs.broken(dj.Reference2) and AetRefs.broken(j.Reference2),
+          "{} {}".format(dj.Reference2[1], j.Reference2[1]))
+    done = AetRefs.repair(doc)
+    DofCore.repairHelpers(doc)
+    doc.recompute()
+    check("Bezüge wiederhergestellt", len(done) == 2 and not AetRefs.broken(dj.Reference2) and not AetRefs.broken(j.Reference2),
+          "{} {}".format(dj.Reference2[1], j.Reference2[1]))
+    check("Richtige Flächen (Seite +y, Deckfläche +z)", normal(b, dj.Reference2).y > 0.99 and normal(b, j.Reference2).z > 0.99)
+    check("FreeCAD-Bindung wieder gültig", "Up-to-date" in j.State, str(j.State))
+    App.closeDocument(doc.Name)
+
+    doc, b, dj, j = setup("RefRepairPlc")
+    # nichts gemerkt: z. B. Datei mit schon verlorenem Bezug geoeffnet
+    cut(doc, b)
+    AetRefs.repair(doc)
+    doc.recompute()
+    check("Ohne gemerkte Geometrie: FreeCAD-Bindung über ihre Lage repariert",
+          not AetRefs.broken(j.Reference2) and normal(b, j.Reference2).z > 0.99, str(j.Reference2[1]))
+    App.closeDocument(doc.Name)
+
+    # DOF-Bindung (alles gesperrt) mit verlorenem, nicht wiederzufindendem Bezug:
+    # Hilfsbindungen aussetzen, sonst zieht der Solver das Bauteil zum Ursprung
+    doc, b, dj, j = setup("RefLost")
+    doc.removeObject(j.Name)
+    for a in DofCore.AXES:
+        setattr(dj, DofCore.tProp(a), True)
+        setattr(dj, DofCore.rProp(a), True)
+    DofCore.captureCurrent(dj)
+    DofCore.syncHelpers(dj)
+    doc.recompute()
+    b.Placement = App.Placement(App.Vector(150, 20, 5), b.Placement.Rotation)
+    doc.recompute()
+    before = App.Placement(b.Placement)
+    cut(doc, b)
+    DofCore.repairHelpers(doc)
+    for o in doc.Objects:
+        o.touch()
+    doc.recompute()
+    check("DOF-Bindung mit verlorenem Bezug: Hilfsbindungen ausgesetzt",
+          AetRefs.broken(dj.Reference2) and len(dj.Helpers) > 0 and all(h.Suppressed for h in dj.Helpers),
+          str([h.Suppressed for h in dj.Helpers]))
+    check("DOF-Bindung mit verlorenem Bezug meldet Fehler (Symbol „!“)", "Invalid" in dj.State, str(dj.State))
+    check("Bauteil springt nicht zum Ursprung", b.Placement.isSame(before, 1e-6),
+          "{} -> {}".format(before.Base, b.Placement.Base))
+    # Bezug neu gewaehlt: Hilfsbindungen wieder aktiv
+    side = [("Face%d" % i) for i, f in enumerate(Part.getShape(b, transform=False).Faces, 1)
+            if f.Surface.TypeId == "Part::GeomPlane" and f.normalAt(0, 0).y > 0.99][0]
+    dj.Reference2 = [b, [side, side]]
+    DofCore.repairHelpers(doc)
+    for h in dj.Helpers:
+        h.touch()
+    doc.recompute()
+    check("Bezug neu gewählt: Hilfsbindungen wieder aktiv", not any(h.Suppressed for h in dj.Helpers))
+    App.closeDocument(doc.Name)
+
+
 def run():
-    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testDiameterChange):
+    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testDiameterChange, testRefRepair, testEdgeSnap):
         try:
             t()
         except Exception:

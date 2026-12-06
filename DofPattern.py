@@ -338,7 +338,12 @@ def syncPattern(pat):
         pat.SourceKey = mirrorKey(pat)
     _notifyCopiesChanged(src)
     # Garnituren auf dem Original mitkopieren und ihre Bohrungen anpassen
-    for g in garniturenOn(src):
+    # (auch die Garnituren hinter Folge-Garnituren, wenn src selbst eine Kopie ist)
+    garns = []
+    for _s, g in garniturSourcesOn(src):
+        if g not in garns:
+            garns.append(g)
+    for g in garns:
         try:
             import FstGarnitur
 
@@ -374,6 +379,30 @@ def garniturenOn(src):
             d = G.dataOf(o)
             if d is not None and d.Component == src.Name:
                 res.append(o)
+    return res
+
+
+def garniturSourcesOn(src):
+    """Was beim Mitkopieren auf src zu kopieren ist: [(Quelle, Garnitur)].
+
+    Quelle ist die Garnitur selbst oder eine Folge-Garnitur (Link), die auf src
+    sitzt, z. B. wenn src schon eine Spiegel- oder Anordnungskopie ist.
+    Garnitur ist das eigentliche Garnitur-Bauteil dahinter.
+    """
+    try:
+        import FstGarnitur as G
+    except ImportError:
+        return []
+    res = [(g, g) for g in garniturenOn(src)]
+    for o in src.Document.Objects:
+        if G.isFollower(o) and getattr(o, G.FOLLOW_HOST, "") == src.Name:
+            base = o.LinkedObject
+            seen = 0
+            while base is not None and not G.isGarniturPart(base) and G.isLink(base) and seen < 10:
+                base = base.LinkedObject
+                seen += 1
+            if base is not None and G.isGarniturPart(base):
+                res.append((o, base))
     return res
 
 
@@ -489,31 +518,40 @@ def syncFollowers(pat, helpers=True):
         for f in existing:
             G.removeFollower(f)
         return
-    garns = garniturenOn(src) if getattr(pat, "IncludeGarnituren", True) else []
+    # auch Folge-Garnituren, wenn src selbst eine Kopie ist (Spiegelung einer Spiegelung)
+    sources = garniturSourcesOn(src) if getattr(pat, "IncludeGarnituren", True) else []
     copies = [c for c in pat.Copies if c is not None]
+
+    def sourceName(f):
+        return getattr(f, G.FOLLOW_SOURCE, "") or (f.LinkedObject.Name if f.LinkedObject is not None else "")
+
     have = {}
     for f in existing:
-        key = (f.LinkedObject.Name if f.LinkedObject is not None else "", getattr(f, G.FOLLOW_HOST))
+        key = (sourceName(f), getattr(f, G.FOLLOW_HOST))
         if key in have:
             G.removeFollower(f)
         else:
             have[key] = f
-    wanted = [(g, c) for g in garns for c in copies]
-    keys = {(g.Name, c.Name) for g, c in wanted}
+    wanted = [(s, g, c) for s, g in sources for c in copies]
+    keys = {(s.Name, c.Name) for s, g, c in wanted}
     for key, f in list(have.items()):
-        if key not in keys:
+        if key not in keys or f.LinkedObject is None:
             G.removeFollower(f)
             del have[key]
 
-    for g, c in wanted:
-        f = have.get((g.Name, c.Name))
+    for s, g, c in wanted:
+        f = have.get((s.Name, c.Name))
         if f is None:
             f = assembly.newObject("App::Link", "GarniturKopie")
+            # immer auf die eigentliche Garnitur: so bohrt sie auch die
+            # anderen geklemmten Teile an der Lage der Kopie
             f.LinkedObject = g
             G._mark(f, G.FOLLOW_HOST, c.Name)
             G._mark(f, G.FOLLOW_PATTERN, pat.Name)
+            if s is not g:
+                G._mark(f, G.FOLLOW_SOURCE, s.Name)
         f.Label = "{} ({})".format(g.Label, c.Label)
-        gplc = G.childFrame(G.parentFrameOf(g), g)
+        gplc = G.childFrame(G.parentFrameOf(s), s)
         target = copyMap(pat, c)(gplc)
         f.Placement = G.parentFrameOf(f).inverse() * target
         jn = getattr(f, G.FOLLOW_JOINT, "")
@@ -632,6 +670,7 @@ def createPattern(assembly, source, ptype):
         import DofPatternGui
 
         DofPatternGui.ViewProviderDofPattern(pat.ViewObject)
+        pat.ViewObject.Visibility = False  # neue Muster ausgeblendet
     return pat
 
 

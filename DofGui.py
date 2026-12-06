@@ -46,13 +46,101 @@ def startEditDofJoint(dj):
 # ---------------------------------------------------------------------------
 
 
+AXIS_COLORS = ((0.90, 0.15, 0.10), (0.10, 0.70, 0.15), (0.15, 0.45, 0.95))  # x, y, z
+
+
+def _axes(frame, size, width=3):
+    """Koordinatensystem (x rot, y gruen, z blau) wie bei FreeCAD-Bindungen."""
+    sep = coin.SoSeparator()
+    ds = coin.SoDrawStyle()
+    ds.lineWidth = width
+    sep.addChild(ds)
+    o = frame.Base
+    for k, color in enumerate(AXIS_COLORS):
+        e = App.Vector(0, 0, 0)
+        e[k] = 1.0
+        p = o + frame.Rotation.multVec(e) * size
+        s = coin.SoSeparator()
+        c = coin.SoBaseColor()
+        c.rgb.setValue(*color)
+        co = coin.SoCoordinate3()
+        co.point.setValues(0, 2, [(o.x, o.y, o.z), (p.x, p.y, p.z)])
+        ls = coin.SoLineSet()
+        ls.numVertices.setValue(2)
+        s.addChild(c)
+        s.addChild(co)
+        s.addChild(ls)
+        sep.addChild(s)
+    sep.addChild(DofGlyphs.sphere(o, size * 0.08, DofGlyphs.ORANGE))
+    return sep
+
+
+def markerSize(dj):
+    parts = []
+    for ref in (dj.Reference1, dj.Reference2):
+        try:
+            parts.append(UtilsAssembly.getMovingPart(ref))
+        except Exception:
+            pass
+    bb = App.BoundBox()
+    for p in parts:
+        try:
+            import Part
+
+            sh = Part.getShape(p)
+            if not sh.isNull():
+                bb.add(sh.BoundBox)
+        except Exception:
+            pass
+    if not bb.isValid():
+        return 20.0
+    return max(8.0, min(60.0, bb.DiagonalLength * 0.04))
+
+
 class ViewProviderDofJoint:
+    """Sichtbar: die beiden Koordinatensysteme der Bindung (wie FreeCAD-Bindungen).
+    Standardmaessig ausgeblendet."""
+
     def __init__(self, vobj):
         vobj.Proxy = self
 
     def attach(self, vobj):
         self.Object = vobj.Object
-        vobj.addDisplayMode(coin.SoGroup(), "Standard")
+        self.root = coin.SoSeparator()
+        vobj.addDisplayMode(self.root, "Standard")
+
+    def redraw(self):
+        root = getattr(self, "root", None)
+        obj = getattr(self, "Object", None)
+        if root is None or obj is None:
+            return
+        root.removeAllChildren()
+        try:
+            vo = obj.ViewObject
+            if not vo.Visibility:
+                return
+            # interne Bindungen (Muster, Garnitur-Kopien) stehen nicht im Baum und
+            # lassen sich dort nicht ausblenden: nie zeichnen
+            if hasattr(vo, "ShowInTree") and not vo.ShowInTree:
+                return
+            if DofCore.refLost(obj.Reference1) or DofCore.refLost(obj.Reference2):
+                return
+            f1, f2 = DofCore.frames(obj)
+            asm = DofCore.getAssembly(obj)
+            if asm is not None:  # Bindungen liegen im System der Baugruppe
+                inv = asm.getGlobalPlacement().inverse()
+                f1, f2 = inv * f1, inv * f2
+            size = markerSize(obj)
+            root.addChild(_axes(f1, size))
+            root.addChild(_axes(f2, size * 0.7, width=2))
+            if (f1.Base - f2.Base).Length > 1e-6:
+                root.addChild(DofGlyphs.line(f1.Base, f2.Base, DofGlyphs.GREY))
+        except Exception:
+            root.removeAllChildren()
+
+    def onChanged(self, vobj, prop):
+        if prop == "Visibility":
+            self.redraw()
 
     def getDisplayModes(self, vobj):
         return ["Standard"]
@@ -72,6 +160,7 @@ class ViewProviderDofJoint:
             for h in obj.Helpers:
                 if h is not None:
                     DofCore.hideInTree(h)
+        self.redraw()
 
     def doubleClicked(self, vobj):
         return startEditDofJoint(vobj.Object)
@@ -906,9 +995,55 @@ class _DeleteObserver:
 _deleteObserver = None
 
 
+_lostReported = set()
+
+
+def _refsCheck(doc):
+    """Geometrie gueltiger Bezuege merken; faellig, wenn ein verlorener Bezug
+    wiedergefunden werden kann. Nicht wiederzufindende einmal melden."""
+    import AetRefs
+
+    AetRefs.record(doc)
+    for o, prop in AetRefs.lost(doc):
+        key = (doc.Name, o.Name, prop, tuple(getattr(o, prop)[1]))
+        if key not in _lostReported:
+            _lostReported.add(key)
+            App.Console.PrintWarning(
+                "Bindung „{}“: Bezug {} ({}) verloren und nicht wiederzufinden – bitte neu wählen.\n".format(
+                    o.Label, prop, ", ".join(getattr(o, prop)[1])
+                )
+            )
+    return bool(AetRefs.repairable(doc))
+
+
+def _refsRun(doc):
+    import AetRefs
+
+    done = AetRefs.repair(doc)
+    for o, prop, old, new in done:
+        App.Console.PrintMessage(
+            "Bindung „{}“: Bezug {} wiederhergestellt ({} → {}).\n".format(
+                o.Label, prop, ", ".join(old), ", ".join(new)
+            )
+        )
+    return bool(done)
+
+
+def _markersCheck(doc):
+    """Nach dem Loesen (Bauteile bewegt) die sichtbaren DOF-Bindungen und
+    Spiegelebenen neu zeichnen. Nie faellig, nur Anzeige."""
+    for o in doc.Objects:
+        vp = getattr(getattr(o, "ViewObject", None), "Proxy", None)
+        if type(vp).__name__ in ("ViewProviderDofJoint", "ViewProviderDofPattern") and o.ViewObject.Visibility:
+            vp.redraw()
+    return False
+
+
 def registerFollowUps():
     import AetRecompute
 
+    AetRecompute.register(AetRecompute.Task("DOF-Anzeige", _markersCheck, lambda doc: False))
+    AetRecompute.register(AetRecompute.Task("Bezüge", _refsCheck, _refsRun, waitForDialog=True))
     AetRecompute.register(AetRecompute.Task("DOF-Hilfsbindungen", _repairCheck, _repairRun))
     AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
     AetRecompute.install()

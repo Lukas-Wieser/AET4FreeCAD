@@ -36,13 +36,194 @@ def startEditPattern(pat):
     return True
 
 
+PLANE_COLOR = (0.95, 0.55, 0.05)
+
+
+def mirrorPlaneNode(base, normal, half):
+    """Spiegelebene als halbdurchsichtiges Quadrat mit Rand und Normalenpfeil."""
+    n = App.Vector(normal)
+    n = n.normalize() if n.Length > 1e-12 else App.Vector(1, 0, 0)
+    rot = App.Rotation(App.Vector(0, 0, 1), n)
+    u = rot.multVec(App.Vector(1, 0, 0)) * half
+    v = rot.multVec(App.Vector(0, 1, 0)) * half
+    corners = [base + u + v, base - u + v, base - u - v, base + u - v]
+    pts = [(p.x, p.y, p.z) for p in corners]
+
+    sep = coin.SoSeparator()
+    # Flaeche (beidseitig, halbdurchsichtig)
+    face = coin.SoSeparator()
+    hints = coin.SoShapeHints()
+    hints.vertexOrdering = coin.SoShapeHints.UNKNOWN_ORDERING
+    mat = coin.SoMaterial()
+    mat.diffuseColor.setValue(*PLANE_COLOR)
+    mat.emissiveColor.setValue(*[c * 0.4 for c in PLANE_COLOR])
+    mat.transparency.setValue(0.75)
+    co = coin.SoCoordinate3()
+    co.point.setValues(0, 4, pts)
+    fs = coin.SoFaceSet()
+    fs.numVertices.setValue(4)
+    for node in (hints, mat, co, fs):
+        face.addChild(node)
+    sep.addChild(face)
+    # Rand
+    edge = coin.SoSeparator()
+    ds = coin.SoDrawStyle()
+    ds.lineWidth = 2
+    col = coin.SoBaseColor()
+    col.rgb.setValue(*PLANE_COLOR)
+    co2 = coin.SoCoordinate3()
+    co2.point.setValues(0, 5, pts + [pts[0]])
+    ls = coin.SoLineSet()
+    ls.numVertices.setValue(5)
+    for node in (ds, col, co2, ls):
+        edge.addChild(node)
+    sep.addChild(edge)
+    # Normale
+    import DofGlyphs
+
+    sep.addChild(DofGlyphs.line(base, base + n * half * 0.5, PLANE_COLOR))
+    return sep
+
+
+def _solidLine(pts, color, width=2):
+    sep = coin.SoSeparator()
+    ds = coin.SoDrawStyle()
+    ds.lineWidth = width
+    col = coin.SoBaseColor()
+    col.rgb.setValue(*color)
+    co = coin.SoCoordinate3()
+    co.point.setValues(0, len(pts), [(p.x, p.y, p.z) for p in pts])
+    ls = coin.SoLineSet()
+    ls.numVertices.setValue(len(pts))
+    for node in (ds, col, co, ls):
+        sep.addChild(node)
+    return sep
+
+
+def _arrowHead(tip, direction, size, color):
+    """Pfeilspitze (Kegel) an tip in Richtung direction."""
+    sep = coin.SoSeparator()
+    tr = coin.SoTransform()
+    d = App.Vector(direction)
+    d = d.normalize() if d.Length > 1e-12 else App.Vector(1, 0, 0)
+    base = tip - d * (size * 0.5)
+    tr.translation.setValue(base.x, base.y, base.z)
+    q = App.Rotation(App.Vector(0, 1, 0), d).Q
+    tr.rotation.setValue(coin.SbRotation(q[0], q[1], q[2], q[3]))
+    mat = coin.SoMaterial()
+    mat.diffuseColor.setValue(*color)
+    mat.emissiveColor.setValue(*[c * 0.5 for c in color])
+    cone = coin.SoCone()
+    cone.bottomRadius = size * 0.3
+    cone.height = size
+    for node in (tr, mat, cone):
+        sep.addChild(node)
+    return sep
+
+
+def patternNode(pat, c, size):
+    """Anordnen: Richtungen/Achse und die Lagen der Kopien (Mittelpunkte).
+
+    c: Mitte des Originals (System der Baugruppe), size: Groesse der Symbole."""
+    import math
+
+    import DofGlyphs
+
+    sep = coin.SoSeparator()
+    pts = [c]
+    head = size * 0.25
+    dot = size * 0.05
+    if pat.PatternType == "Rechteck":
+        dirs = []
+        for d, n, s in ((pat.Dir1, pat.Count1, pat.Spacing1.Value), (pat.Dir2, pat.Count2, pat.Spacing2.Value)):
+            d = App.Vector(d)
+            d = d.normalize() if d.Length > 1e-12 else App.Vector(1, 0, 0)
+            dirs.append((d, max(1, n), s))
+        (d1, n1, s1), (d2, n2, s2) = dirs
+        pts = [c + d1 * (i * s1) + d2 * (j * s2) for j in range(n2) for i in range(n1)]
+        for d, n, s in dirs:
+            if n > 1 and abs(s) > 1e-9:
+                end = c + d * ((n - 1) * s)
+                sep.addChild(_solidLine([c, end], PLANE_COLOR, 3))
+                sep.addChild(_arrowHead(end, d * (1 if s > 0 else -1), head, PLANE_COLOR))
+    elif pat.PatternType == "Radial":
+        axis = App.Vector(pat.AxisDir)
+        axis = axis.normalize() if axis.Length > 1e-12 else App.Vector(0, 0, 1)
+        a0 = App.Vector(pat.AxisBase)
+        foot = a0 + axis * (c - a0).dot(axis)  # Achspunkt auf Hoehe des Originals
+        sep.addChild(_solidLine([foot - axis * size, foot + axis * size], PLANE_COLOR, 3))
+        sep.addChild(_arrowHead(foot + axis * size, axis, head, PLANE_COLOR))
+        n = max(1, pat.RadialCount)
+        total = pat.RadialAngle.Value
+        step = total / n if abs(abs(total) - 360.0) < 1e-9 else total / max(1, n - 1)
+        span = step * (n - 1)
+
+        def rot(p, ang):
+            return foot + App.Rotation(axis, ang).multVec(p - foot)
+
+        pts = [rot(c, step * k) for k in range(n)]
+        if (c - foot).Length > 1e-6 and abs(span) > 1e-9:
+            seg = max(8, int(abs(span) / 5))
+            arc = [rot(c, span * t / seg) for t in range(seg + 1)]
+            sep.addChild(_solidLine(arc, PLANE_COLOR, 2))
+            tang = axis.cross(arc[-1] - foot) * (1 if span > 0 else -1)
+            sep.addChild(_arrowHead(arc[-1], tang, head, PLANE_COLOR))
+            sep.addChild(DofGlyphs.line(foot, c, PLANE_COLOR))
+    for k, p in enumerate(pts):
+        sep.addChild(DofGlyphs.sphere(p, dot * (1.6 if k == 0 else 1.0), PLANE_COLOR))
+    return sep
+
+
 class ViewProviderDofPattern:
+    """Sichtbar: Spiegelebene bzw. Richtungen/Drehachse und Lagen der Kopien.
+    Standardmaessig ausgeblendet."""
+
     def __init__(self, vobj):
         vobj.Proxy = self
 
     def attach(self, vobj):
         self.Object = vobj.Object
-        vobj.addDisplayMode(coin.SoGroup(), "Standard")
+        self.root = coin.SoSeparator()
+        vobj.addDisplayMode(self.root, "Standard")
+
+    def redraw(self):
+        root = getattr(self, "root", None)
+        pat = getattr(self, "Object", None)
+        if root is None or pat is None:
+            return
+        root.removeAllChildren()
+        try:
+            if not pat.ViewObject.Visibility:
+                return
+            src = pat.Source
+            if src is None:
+                return
+            import Part
+
+            bb = Part.getShape(src).BoundBox
+            asm = DofCore.getAssembly(pat)
+            if asm is not None:  # Bauteilform global, Ebene im System der Baugruppe
+                c = asm.getGlobalPlacement().inverse().multVec(bb.Center)
+            else:
+                c = bb.Center
+            if pat.PatternType != "Spiegeln":
+                top = coin.SoAnnotation()  # vor den Bauteilen, sonst in ihnen verdeckt
+                top.addChild(patternNode(pat, c, max(10.0, bb.DiagonalLength * 0.6)))
+                root.addChild(top)
+                return
+            n = App.Vector(pat.PlaneNormal)
+            n = n.normalize() if n.Length > 1e-12 else App.Vector(1, 0, 0)
+            base = App.Vector(pat.PlaneBase)
+            # Ebene dort zeigen, wo Original und Spiegelbild sind (Lotfusspunkt)
+            foot = c - n * (c - base).dot(n)
+            half = max(10.0, bb.DiagonalLength * 0.6)
+            root.addChild(mirrorPlaneNode(foot, n, half))
+        except Exception:
+            root.removeAllChildren()
+
+    def onChanged(self, vobj, prop):
+        if prop == "Visibility":
+            self.redraw()
 
     def getDisplayModes(self, vobj):
         return ["Standard"]
@@ -65,6 +246,10 @@ class ViewProviderDofPattern:
             for j in obj.Joints:
                 if j is not None:
                     DofCore.hideInTree(j)
+        if prop in ("PlaneBase", "PlaneNormal", "Source", "PatternType", "Copies", "SourceKey",
+                    "Dir1", "Dir2", "Count1", "Count2", "Spacing1", "Spacing2",
+                    "AxisBase", "AxisDir", "RadialCount", "RadialAngle"):
+            self.redraw()
 
     def onDelete(self, vobj, subelements):
         pat = vobj.Object

@@ -254,6 +254,7 @@ def hideInTree(obj):
     """
     if App.GuiUp and obj.ViewObject is not None and hasattr(obj.ViewObject, "ShowInTree"):
         obj.ViewObject.ShowInTree = False
+        obj.ViewObject.Visibility = False  # nicht im Baum, also auch nicht ausblendbar
 
 
 def createHelper(dj, role):
@@ -273,6 +274,20 @@ def createHelper(dj, role):
         h.ViewObject.Visibility = False
         hideInTree(h)
     return h
+
+
+def refLost(ref):
+    """Bezug fehlt oder sein Element ist verloren ("?Face3")."""
+    if not ref or len(ref) != 2 or ref[0] is None:
+        return True
+    return any("?" in str(s) for s in (ref[1] or []))
+
+
+def parentRefsLost(helper):
+    dj = getattr(helper, "DofParent", None)
+    if dj is None:
+        return False
+    return refLost(dj.Reference1) or refLost(dj.Reference2)
 
 
 class DofHelperJoint(JointObject.Joint):
@@ -307,10 +322,23 @@ class DofHelperJoint(JointObject.Joint):
             obj.DofParent = dj
             obj.setEditorMode("DofParent", 1)
 
+    def execute(self, obj):
+        # Bezug der DOF-Bindung verloren: Lage des Elements unbekannt (FreeCAD
+        # rechnet dann am Ursprung des Ursprungsteils). Hilfsbindung aussetzen,
+        # statt die Bauteile dorthin zu ziehen; wieder aktiv, sobald der Bezug passt.
+        lost = parentRefsLost(obj)
+        if bool(getattr(obj, "Suppressed", False)) != lost:
+            obj.Suppressed = lost
+        if lost:
+            return
+        super().execute(obj)
+
     def updateJCSPlacements(self, obj):
         dj = getattr(obj, "DofParent", None)
         if dj is None or not dj.Reference1 or not dj.Reference2:
             return
+        if parentRefsLost(obj):
+            return  # letzte gueltige Lage behalten
         if obj.Reference1 is None or obj.Reference2 is None:
             return
         f1, f2 = frames(dj)
@@ -398,6 +426,11 @@ class DofJoint:
         self.setProperties(obj)
 
     def execute(self, obj):
+        # wie FreeCAD-Bindungen: Fehler melden, der Baum zeigt dann das "!"-Symbol
+        for prop, name in (("Reference1", "Element 1"), ("Reference2", "Element 2")):
+            if refLost(getattr(obj, prop, None)):
+                obj.Status = "Bezug verloren: " + name
+                raise RuntimeError("Bezug verloren in {} ({})".format(name, prop))
         roles = helperRoles(obj)
         n = 6 - sum(
             [getattr(obj, tProp(a)) for a in AXES] + [getattr(obj, rProp(a)) for a in AXES]
@@ -431,6 +464,7 @@ def createDofJoint(assembly, ref1, ref2):
         import DofGui
 
         DofGui.ViewProviderDofJoint(dj.ViewObject)
+        dj.ViewObject.Visibility = False  # neue Bindungen ausgeblendet
     return dj
 
 

@@ -87,6 +87,27 @@ def screwTypes():
     return sorted(res)
 
 
+def screwGroups():
+    """Schraubentypen nach Fasteners-Gruppe (Sechskant, Innensechskant, ...).
+
+    Ergebnis: Liste (Gruppenname, [Typen nach Beschreibung]), in der
+    Reihenfolge der Fasteners-Werkzeugleiste.
+    """
+    fc, _ = fasteners()
+    types = set(screwTypes())
+    groups = []
+    index = {}
+    for t, entry in fc.FSScrewCommandTable.items():
+        if t not in types:
+            continue
+        name = str(entry[1])
+        if name not in index:
+            index[name] = len(groups)
+            groups.append((name, []))
+        groups[index[name]][1].append(t)
+    return [(n, sorted(ts, key=describe)) for n, ts in groups]
+
+
 def nutTypes():
     fc, sm = fasteners()
     return sorted(t for t in fc.FSScrewCommandTable if sm.GetTypeName(t) == "Nut" and _isMetric(t))
@@ -777,45 +798,159 @@ def planeFaces(data):
     return res
 
 
-def faceAt(data, point):
+EDGE_TOL = 1e-4
+
+
+class FaceMap:
+    """Aussenraender der Flaechen in der Garnitur-Ebene, einmal als 2D-Polygone
+    im Flaechensystem aufbereitet.
+
+    Fuer das Platzieren mit der Maus: Punkt-in-Flaeche und Randabstaende
+    werden dann rein rechnerisch bestimmt, ohne bei jeder Mausbewegung die
+    Form des Bauteils zu holen und Boolesche Operationen zu rechnen.
+    """
+
+    def __init__(self, data):
+        self.frame = baseFrame(data)
+        inv = self.frame.inverse()
+        self.polys = []  # (Flaeche, [(x, y), ...], (xmin, xmax, ymin, ymax))
+        for face in planeFaces(data):
+            wire = face.OuterWire if face.OuterWire else face.Wires[0]
+            defl = max(0.01, wire.BoundBox.DiagonalLength / 2000.0)
+            try:
+                pts = wire.discretize(Deflection=defl)
+            except Exception:
+                pts = [v.Point for v in wire.OrderedVertexes]
+            poly = [(q.x, q.y) for q in (inv.multVec(p) for p in pts)]
+            if len(poly) > 1 and abs(poly[0][0] - poly[-1][0]) < 1e-9 and abs(poly[0][1] - poly[-1][1]) < 1e-9:
+                poly.pop()
+            if len(poly) < 3:
+                continue
+            xs = [p[0] for p in poly]
+            ys = [p[1] for p in poly]
+            self.polys.append((face, poly, (min(xs), max(xs), min(ys), max(ys))))
+
+    def valid(self, data):
+        try:
+            return self.frame.isSame(baseFrame(data), 1e-9)
+        except Exception:
+            return False
+
+    def local(self, point):
+        q = self.frame.inverse().multVec(point)
+        return q.x, q.y
+
+    def toGlobal(self, x, y):
+        return self.frame.multVec(App.Vector(x, y, 0))
+
+    @staticmethod
+    def _segments(poly):
+        n = len(poly)
+        for i in range(n):
+            yield poly[i], poly[(i + 1) % n]
+
+    @classmethod
+    def _inside(cls, poly, x, y):
+        inside = False
+        for (x1, y1), (x2, y2) in cls._segments(poly):
+            # auf dem Rand zaehlt als innen
+            dx, dy = x2 - x1, y2 - y1
+            L2 = dx * dx + dy * dy
+            if L2 > 0:
+                t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+                if (x1 + t * dx - x) ** 2 + (y1 + t * dy - y) ** 2 < EDGE_TOL * EDGE_TOL:
+                    return True
+            if (y1 > y) != (y2 > y):
+                xc = x1 + (y - y1) * dx / dy
+                if xc > x:
+                    inside = not inside
+        return inside
+
+    def polyAt(self, x, y):
+        for entry in self.polys:
+            x0, x1, y0, y1 = entry[2]
+            if x0 - EDGE_TOL <= x <= x1 + EDGE_TOL and y0 - EDGE_TOL <= y <= y1 + EDGE_TOL:
+                if self._inside(entry[1], x, y):
+                    return entry
+        return None
+
+    def faceAt(self, point):
+        e = self.polyAt(*self.local(point))
+        return e[0] if e else None
+
+    def distances(self, x, y, entry=None):
+        """{Richtung: Abstand} zum ersten Rand in +x, -x, +y, -y (lokal)."""
+        entry = entry or self.polyAt(x, y)
+        if entry is None:
+            return {}
+        best = {}
+        for (x1, y1), (x2, y2) in self._segments(entry[1]):
+            # waagrechter Strahl (y fest)
+            if (y1 - y) * (y2 - y) <= 0 and abs(y2 - y1) > 1e-12:
+                xc = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+                for k, t in (("+x", xc - x), ("-x", x - xc)):
+                    if t > EDGE_TOL and t < best.get(k, 1e300):
+                        best[k] = t
+            # senkrechter Strahl (x fest)
+            if (x1 - x) * (x2 - x) <= 0 and abs(x2 - x1) > 1e-12:
+                yc = y1 + (x - x1) * (y2 - y1) / (x2 - x1)
+                for k, t in (("+y", yc - y), ("-y", y - yc)):
+                    if t > EDGE_TOL and t < best.get(k, 1e300):
+                        best[k] = t
+        return best
+
+    def edgeDistances(self, point):
+        x, y = self.local(point)
+        d = self.distances(x, y)
+        res = []
+        for k, (ux, uy) in (("+x", (1, 0)), ("-x", (-1, 0)), ("+y", (0, 1)), ("-y", (0, -1))):
+            if k in d:
+                res.append((k, self.toGlobal(x + ux * d[k], y + uy * d[k]), d[k]))
+        return res
+
+
+def faceAt(data, point, fmap=None):
     """Flaeche, in deren Aussenrand der Punkt liegt (Bohrungen zaehlen als innen)."""
-    for face in planeFaces(data):
-        outer = Part.Face(face.OuterWire) if face.OuterWire else face
-        if outer.isInside(point, 1e-4, True):
-            return face
-    return None
+    return (fmap or FaceMap(data)).faceAt(point)
 
 
-def edgeDistances(data, point, face=None):
+def edgeDistances(data, point, face=None, fmap=None):
     """Abstaende vom Punkt zum Flaechenrand in +x, -x, +y, -y des Flaechensystems.
 
     Ergebnis: Liste (Name, Randpunkt, Abstand); Richtungen ohne Rand fehlen.
     """
-    face = face or faceAt(data, point)
-    if face is None:
-        return []
-    f = baseFrame(data)
-    x = f.Rotation.multVec(App.Vector(1, 0, 0))
-    y = f.Rotation.multVec(App.Vector(0, 1, 0))
-    outer = Part.Face(face.OuterWire) if face.OuterWire else face
-    reach = face.BoundBox.DiagonalLength + 1.0
-    res = []
-    for name, d in (("+x", x), ("-x", -x), ("+y", y), ("-y", -y)):
-        seg = Part.LineSegment(point, point + d * reach).toShape()
-        try:
-            common = seg.common(outer)
-        except Exception:
-            continue
-        best = None
-        for e in common.Edges:
-            ts = [(v.Point - point).dot(d) for v in e.Vertexes]
-            if ts and min(ts) < 1e-4:  # der Abschnitt, der am Punkt beginnt
-                t = max(ts)
-                if best is None or t < best:
-                    best = t
-        if best is not None:
-            res.append((name, point + d * best, best))
-    return res
+    return (fmap or FaceMap(data)).edgeDistances(point)
+
+
+def snapToEdges(data, point, step, fmap=None):
+    """Punkt so verschieben, dass die Abstaende zum naechsten Rand in x und in y
+    glatte Vielfache von step sind (statt der x/y-Werte im Flaechensystem).
+
+    Richtungen ohne Rand rasten wie bisher auf das x/y-Raster ein.
+    Ergebnis: globaler Punkt (auf der Flaechenebene).
+    """
+    fmap = fmap or FaceMap(data)
+    x, y = fmap.local(point)
+    for _ in range(2):  # zweiter Durchgang fuer schraege Raender
+        dist = fmap.distances(x, y)
+        nx, ny = x, y
+        for axis, plus, minus in (("x", "+x", "-x"), ("y", "+y", "-y")):
+            v = x if axis == "x" else y
+            cands = [(dist[k], s) for k, s in ((plus, 1), (minus, -1)) if k in dist]
+            if cands:
+                d, s = min(cands)
+                # Rand bleibt, Abstand wird glatt (nie 0: nicht genau auf den Rand)
+                v = v + s * (d - max(snapValue(d, step), step))
+            else:
+                v = snapValue(v, step)
+            if axis == "x":
+                nx = v
+            else:
+                ny = v
+        if abs(nx - x) < 1e-9 and abs(ny - y) < 1e-9:
+            break
+        x, y = nx, ny
+    return fmap.toGlobal(x, y)
 
 
 def _setPartPlacement(part, globalFrame):
@@ -1078,6 +1213,7 @@ HOLD_MARK = "AetGarniturHold"      # DOF-Bindung Garnitur -> Bauteil (Wert: Name
 FOLLOW_HOST = "AetFollowHost"      # Folge-Garnitur: Name der Kopie, auf der sie sitzt
 FOLLOW_PATTERN = "AetFollowPattern"  # Folge-Garnitur: Name des Musters
 FOLLOW_JOINT = "AetFollowJoint"    # Folge-Garnitur: Name ihrer Bindung zur Kopie
+FOLLOW_SOURCE = "AetFollowSource"  # Folge-Garnitur einer Kopie: Folge-Garnitur, von der sie kopiert ist
 
 
 def _mark(obj, name, value):
@@ -1207,9 +1343,21 @@ def syncFollowersFor(part, helpers=True):
         import DofPattern
     except ImportError:
         return
-    for o in part.Document.Objects:
-        if DofPattern.isPatternObj(o) and o.Source is not None and o.Source.Name == data.Component:
+    # auch Muster auf Kopien, die schon eine Folge-Garnitur tragen (Spiegelung
+    # einer Spiegelung); in Runden, weil jede Runde neue Folge-Garnituren anlegt
+    doc = part.Document
+    hosts = {data.Component}
+    done = set()
+    for _ in range(6):
+        todo = [o for o in doc.Objects
+                if DofPattern.isPatternObj(o) and o.Source is not None
+                and o.Source.Name in hosts and o.Name not in done]
+        if not todo:
+            break
+        for o in todo:
             DofPattern.syncFollowers(o, helpers)
+            done.add(o.Name)
+        hosts |= {getattr(f, FOLLOW_HOST, "") for f in followersOf(part)}
 
 
 def remove(part):
@@ -1291,6 +1439,7 @@ def cleanupOrphans(doc):
         elif isFollower(o) and (
             doc.getObject(getattr(o, FOLLOW_HOST, "") or "-") is None
             or doc.getObject(getattr(o, FOLLOW_PATTERN, "") or "-") is None
+            or (getattr(o, FOLLOW_SOURCE, "") and doc.getObject(getattr(o, FOLLOW_SOURCE)) is None)
         ):
             # Kopie oder Muster geloescht (z. B. Spiegelung im Baum entfernt):
             # Folge-Garnitur weg, Original neu aufbauen (Bohrungen der Kopie entfernen)

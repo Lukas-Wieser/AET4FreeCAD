@@ -61,6 +61,13 @@ class _Observer:
         except Exception:
             pass
 
+    def slotCreatedDocument(self, doc):
+        # nach dem Oeffnen einmal pruefen (z. B. Bezuege merken); wartet, bis geladen
+        try:
+            self._schedule(doc.Name, RETRY_MS)
+        except Exception:
+            pass
+
     def slotRecomputedDocument(self, doc):
         try:
             name = doc.Name
