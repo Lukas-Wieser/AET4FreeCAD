@@ -797,6 +797,9 @@ def testPartGroup():
     check("Gruppe: Winkel (3×)", pg is not None and pg.Label == "Winkel (3×)", pg.Label if pg else "-")
     xs = sorted(round(c.Placement.Base.x) for c in pat.Copies)
     check("Gruppe: Kopien an der richtigen Stelle", xs == [150, 300], str(xs))
+    import MassCost
+    names = sorted(p["name"] for p in MassCost.collect_parts([(asm, "a")]))
+    check("Kosten: Gruppenteile nicht doppelt", len(names) == 3, str(names))
     # alte Datei: alles direkt in der Baugruppe
     for o in list(pg.Group):
         pg.removeObject(o)

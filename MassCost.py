@@ -118,6 +118,26 @@ def _is_visible(obj):
         return True
 
 
+def _nested_in_subgroups(group):
+    """Namen der Objekte, die in einer Untergruppe von group liegen.
+
+    Assembly.Group listet ab FreeCAD 26 auch den Inhalt einfacher Gruppen
+    (App::DocumentObjectGroup) mit auf; ohne diesen Filter wuerden diese
+    Teile doppelt gezaehlt.
+    """
+    nested = set()
+    stack = [o for o in group if o is not None and o.isDerivedFrom("App::DocumentObjectGroup")]
+    while stack:
+        g = stack.pop()
+        for o in getattr(g, "Group", None) or []:
+            if o is None or o.Name in nested:
+                continue
+            nested.add(o.Name)
+            if o.isDerivedFrom("App::DocumentObjectGroup"):
+                stack.append(o)
+    return nested
+
+
 def collect_parts(entries):
     """Liefert die zu bewertenden Teile.
 
@@ -154,7 +174,10 @@ def collect_parts(entries):
         # Container (App::Part, Assembly, Gruppen): Kinder bewerten.
         group = getattr(resolved, "Group", None)
         if isinstance(group, list) and not resolved.isDerivedFrom("Part::Feature"):
+            nested = _nested_in_subgroups(group)
             for child in group:
+                if child.Name in nested:
+                    continue  # kommt ueber seine Untergruppe
                 visit(child, key + "/" + child.Name, depth + 1)
             return
 
