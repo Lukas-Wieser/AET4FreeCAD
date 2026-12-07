@@ -337,6 +337,26 @@ CONTAINERS = ("App::Part", "App::DocumentObjectGroup", "Assembly::AssemblyObject
 SKIP_TYPES = ("Assembly::JointGroup", "Assembly::ViewGroup", "Assembly::BomGroup", "Spreadsheet::Sheet")
 
 
+def directChildren(group):
+    """Kinder ohne die, die in einer Untergruppe liegen.
+
+    Assembly.Group listet ab FreeCAD 26 auch den Inhalt einfacher Gruppen
+    (App::DocumentObjectGroup) mit auf; sie kommen ueber ihre Gruppe.
+    """
+    group = [o for o in group if o is not None]
+    nested = set()
+    stack = [o for o in group if o.isDerivedFrom("App::DocumentObjectGroup")]
+    while stack:
+        g = stack.pop()
+        for o in getattr(g, "Group", None) or []:
+            if o is None or o.Name in nested:
+                continue
+            nested.add(o.Name)
+            if o.isDerivedFrom("App::DocumentObjectGroup"):
+                stack.append(o)
+    return [o for o in group if o.Name not in nested]
+
+
 def candidates(root):
     """Sichtbare Volumenkoerper unter root (Assembly) bzw. im Dokument.
 
@@ -357,7 +377,7 @@ def candidates(root):
         p = path + [obj.Name]
         if tgt.TypeId in CONTAINERS:
             inner = frame if tgt.TypeId != "App::DocumentObjectGroup" else parentFrame
-            for child in tgt.Group:
+            for child in directChildren(tgt.Group):
                 walk(child, inner, p)
             return
         if tgt.isDerivedFrom("Part::Feature") or tgt.TypeId == "PartDesign::Body":
@@ -365,7 +385,7 @@ def candidates(root):
 
     if root is not None:
         rf = childFrame(parentFrameOf(root), root)
-        for child in root.Group:
+        for child in directChildren(root.Group):
             walk(child, rf, [root.Name])
     else:
         doc = App.ActiveDocument
@@ -536,10 +556,12 @@ def boltPositions(data):
 # ---------------------------------------------------------------------------
 
 
-def _intervals(shape, origin, d, dist):
-    line = Part.LineSegment(origin, origin + d * dist).toShape()
-    bb = line.BoundBox
-    bb.enlarge(0.01)
+def _intervals(shape, rays, origin, d, bb):
+    """Materialabschnitte (von, bis) entlang d, gemessen ab der Ebene durch origin.
+
+    rays: Strahl oder Verbund paralleler Strahlen, die in dieser Ebene beginnen.
+    bb: Huellquader der Strahlen.
+    """
     if not bb.intersect(shape.BoundBox):
         return []
     res = []
@@ -547,7 +569,7 @@ def _intervals(shape, origin, d, dist):
         if not bb.intersect(solid.BoundBox):
             continue
         try:
-            common = line.common(solid)
+            common = rays.common(solid)
         except Exception:
             continue
         for e in common.Edges:
@@ -555,6 +577,54 @@ def _intervals(shape, origin, d, dist):
             if ts and ts[-1] - ts[0] > 1e-4:
                 res.append((ts[0], ts[-1]))
     return res
+
+
+# Ergebnisse von measureClamp: Schluessel aus Lage, Pruefparametern und den
+# beteiligten Teilen (Lage und Form). Aendert sich nichts, wird nicht neu geschnitten.
+_CLAMP_CACHE = {}
+
+
+def _placementKey(pl):
+    b, q = pl.Base, pl.Rotation.Q
+    return (round(b.x, 6), round(b.y, 6), round(b.z, 6)) + tuple(round(v, 9) for v in q)
+
+
+def _shapeKey(tgt, shape):
+    """Form-Kennung von shape (= localShape von tgt): gleich bei gleicher
+    Geometrie, auch nach Neuberechnung."""
+    # Solange tgt nicht neu berechnet wurde, ist seine Form dieselbe: dann
+    # nicht erneut auswerten (derselbe Koerper kommt fuer jede Schraube vor).
+    try:
+        own = tgt.Shape
+        memo = (tgt.Document.Name, tgt.Name, own.hashCode())
+    except Exception:
+        return _shapeKeyOf(shape)
+    hit = _SHAPE_KEYS.get(memo)
+    if hit is not None:
+        return hit[0]
+    if len(_SHAPE_KEYS) > 500:
+        _SHAPE_KEYS.clear()
+    key = _shapeKeyOf(shape)
+    # die Form mit ablegen: solange sie lebt, kann ihre Kennung (hashCode)
+    # nicht an eine andere Form vergeben werden
+    _SHAPE_KEYS[memo] = (key, own)
+    return key
+
+
+_SHAPE_KEYS = {}
+
+
+def _shapeKeyOf(shape):
+    bb = shape.BoundBox
+    vs = shape.Vertexes
+    sx = sy = sz = 0.0
+    for v in vs:
+        p = v.Point
+        sx += p.x
+        sy += p.y
+        sz += p.z
+    return (tuple(round(v, 5) for v in (bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax)),
+            len(shape.Faces), len(shape.Edges), len(vs), round(sx, 4), round(sy, 4), round(sz, 4))
 
 
 def _boxHits(localBox, placement, box):
@@ -596,6 +666,7 @@ def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
         rayBox.add(o)
         rayBox.add(o + d * (dist + 0.05 + over))
     rayBox.enlarge(0.1)
+    relevant = []
     for cand in candidates(root):
         path, obj, tgt, cframe = cand
         if obj.Name in exclude or tgt.Name in exclude:
@@ -607,18 +678,36 @@ def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
             continue
         if not shape.Solids:
             continue
+        relevant.append((cand, shape))
+
+    # Unveraendert seit der letzten Messung (Lage, Pruefparameter, Teile)?
+    key = (_placementKey(frame), round(dist, 6), round(probeRadius, 6), tuple(sorted(exclude)),
+           tuple((tuple(c[0]), c[2].Name, _placementKey(c[3]), _shapeKey(c[2], sh)) for c, sh in relevant))
+    cached = _CLAMP_CACHE.get(key)
+    if cached is not None:
+        clamp, paths = cached
+        return clamp, [c for c, _ in relevant if tuple(c[0]) in paths]
+
+    # alle Strahlen in einem Verbund: ein Schnitt je Koerper statt einer je Strahl
+    rays = Part.makeCompound([Part.LineSegment(o, o + d * (dist + 0.05 + over)).toShape() for o in origins])
+    for cand, shape in relevant:
         shape = shape.copy()
+        cframe = cand[3]
         shape.Placement = cframe
         found = False
-        for o in origins:
-            for a, b in _intervals(shape, o, d, dist + 0.05 + over):
-                a -= 0.05
-                b -= 0.05
-                if b > 1e-3 and b <= dist + 1e-3:
-                    found = True
-                    clamp = max(clamp, b)
+        # alle Strahlen beginnen in derselben Ebene quer zu d: der Abstand
+        # entlang d ist fuer jeden Strahl (pt - start) . d
+        for a, b in _intervals(shape, rays, start, d, rayBox):
+            a -= 0.05
+            b -= 0.05
+            if b > 1e-3 and b <= dist + 1e-3:
+                found = True
+                clamp = max(clamp, b)
         if found:
             hits.append(cand)
+    if len(_CLAMP_CACHE) > 2000:
+        _CLAMP_CACHE.clear()
+    _CLAMP_CACHE[key] = (clamp, frozenset(tuple(c[0]) for c in hits))
     return clamp, hits
 
 

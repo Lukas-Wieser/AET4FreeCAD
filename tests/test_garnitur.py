@@ -615,6 +615,30 @@ def testDiameterChange():
     App.closeDocument(doc.Name)
 
 
+def testClampCache():
+    """Klemmlaenge aus dem Zwischenspeicher nur, solange sich nichts geaendert hat."""
+    doc = App.newDocument("Cache")
+    plateBody(doc, "Oben", 0, 10)
+    bot = plateBody(doc, "Unten", -15, 15)
+    doc.recompute()
+    frame = App.Placement(App.Vector(50, 30, 10), App.Rotation())
+    c1, h1 = G.measureClamp(frame, 100, 3)
+    n = len(G._CLAMP_CACHE)
+    c2, h2 = G.measureClamp(frame, 100, 3)
+    check("Cache: gleiches Ergebnis ohne Neumessung", near(c1, 25) and near(c2, 25) and len(h2) == 2
+          and len(G._CLAMP_CACHE) == n, "{:.3f} {:.3f} {}".format(c1, c2, len(h2)))
+    bot.Placement.Base.z = -20
+    doc.recompute()
+    c3, _ = G.measureClamp(frame, 100, 3)
+    check("Cache: Teil verschoben → neu gemessen", near(c3, 30), "{:.3f}".format(c3))
+    box = doc.getObject("UntenBox")
+    box.Placement = App.Placement(App.Vector(0, 0, -5), App.Rotation())
+    doc.recompute()
+    c4, _ = G.measureClamp(frame, 100, 3)
+    check("Cache: Form geändert → neu gemessen", near(c4, 35), "{:.3f} (z min {:.1f})".format(c4, bot.Shape.BoundBox.ZMin))
+    App.closeDocument(doc.Name)
+
+
 def testSnap():
     check("Raster grob gezoomt", G.snapStep(5.0) == 50.0)
     check("Raster 5 mm", G.snapStep(0.3) == 5.0, str(G.snapStep(0.3)))
@@ -827,7 +851,7 @@ def testPartGroup():
 
 
 def run():
-    for t in (testSnap, testRivets, testPlates, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
         try:
             t()
         except Exception:
