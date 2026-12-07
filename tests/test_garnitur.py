@@ -8,6 +8,7 @@ Aufruf (FreeCAD 26.3, AET4FreeCAD im Mod-Ordner eingebunden):
 Gibt je Pruefung OK/FEHLER aus und am Ende eine Zusammenfassung.
 """
 
+import math
 import os
 import sys
 import tempfile
@@ -615,6 +616,38 @@ def testDiameterChange():
     App.closeDocument(doc.Name)
 
 
+def testBatch():
+    """Skript-Schnittstelle: viele Garnituren, eine Neuberechnung am Ende."""
+    doc = App.newDocument("Stapel")
+    top = plateBody(doc, "Oben", 0, 10, size=(600, 60))
+    bot = plateBody(doc, "Unten", -15, 15, size=(600, 60))
+    doc.recompute()
+    vol_top = top.Shape.Volume
+    G.beginBatch(doc)
+    G.beginBatch(doc)  # geschachtelt
+    parts = []
+    with G.batch(doc):
+        for k in range(3):
+            part = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+            d = G.dataOf(part)
+            d.OffsetX, d.OffsetY = G.offsetsFromPoint(d, App.Vector(100 + 150 * k, 30, 10))
+            G.rebuild(part)
+            parts.append(part)
+    check("Stapel: Dokument bleibt bis zum Ende unberechnet", "Touched" in top.State and G.inBatch(doc))
+    G.endBatch(doc)
+    check("Stapel: geschachtelt erst beim äußersten Ende", G.inBatch(doc))
+    n = G.endBatch(doc)
+    check("Stapel: Ende berechnet alle", n == 3 and not G.inBatch(doc) and "Touched" not in top.State, str(n))
+    clamps = [round(G.dataOf(p).ClampLength.Value, 3) for p in parts]
+    check("Stapel: Klemmlängen", clamps == [25.0] * 3, str(clamps))
+    hole = math.pi * (G.dataOf(parts[0]).HoleDiameter.Value / 2) ** 2 * 10
+    check("Stapel: drei Bohrungen", near(vol_top - top.Shape.Volume, 3 * hole, 1.0),
+          "{:.1f}".format(vol_top - top.Shape.Volume))
+    xs = sorted(round(p.Placement.Base.x) for p in parts)
+    check("Stapel: Lagen", xs == [100, 250, 400], str(xs))
+    App.closeDocument(doc.Name)
+
+
 def testClampCache():
     """Klemmlaenge aus dem Zwischenspeicher nur, solange sich nichts geaendert hat."""
     doc = App.newDocument("Cache")
@@ -851,7 +884,7 @@ def testPartGroup():
 
 
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
         try:
             t()
         except Exception:

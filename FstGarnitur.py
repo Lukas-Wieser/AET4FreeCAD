@@ -20,6 +20,7 @@ Lochbild: ``boltPositions`` liefert die Lagen der
 Schrauben im Garnitur-System. Vorerst genau eine Schraube bei (0, 0).
 """
 
+import contextlib
 import math
 
 import FreeCAD as App
@@ -1490,9 +1491,23 @@ def rebuild(part, refresh=False, measure=True):
     data.Status = "; ".join(msgs) if msgs else tr("Klemmlänge {:.1f} mm, {} Teil(e)").format(
         clamp, len(data.ClampedParts)
     )
+    pending = _BATCH.get(doc.Name)
+    if pending is not None:
+        pending[1].add(part.Name)  # Neuberechnung erst in endBatch()
+        return data
+    _finish(doc, [part])
+    return data
+
+
+def _finish(doc, parts):
+    """Dokument neu berechnen, dann Kopien und Hilfsbindungen nachziehen."""
     doc.recompute()
-    if followersOf(part):
-        syncFollowersFor(part)  # Hilfsbindungen brauchen die fertige Form
+    synced = False
+    for part in parts:
+        if followersOf(part):
+            syncFollowersFor(part)  # Hilfsbindungen brauchen die fertige Form
+            synced = True
+    if synced:
         doc.recompute()
     # Bohrungen aendern die Elementnamen der Teile; Hilfsbindungen neu setzen
     try:
@@ -1502,7 +1517,56 @@ def rebuild(part, refresh=False, measure=True):
             doc.recompute()
     except ImportError:
         pass
-    return data
+
+
+# ---------------------------------------------------------------------------
+# Skript-Schnittstelle: viele Garnituren ohne Neuberechnung je Garnitur
+# ---------------------------------------------------------------------------
+
+# Dokumentname -> [Schachtelungstiefe, Namen der geaenderten Garnituren]
+_BATCH = {}
+
+
+def beginBatch(doc):
+    """Fuer Skripte (z. B. Nodus): create() und rebuild() berechnen das Dokument
+    nicht mehr selbst neu, bis endBatch(doc) es einmal fuer alle tut.
+
+    Gemessen wird weiter an der aktuellen Form der Teile; Bohrungen anderer
+    Garnituren derselben Stapelung stoeren nicht (die Pruefstrahlen laufen
+    ausserhalb der Bohrung). Aufrufe duerfen geschachtelt werden.
+    """
+    entry = _BATCH.setdefault(doc.Name, [0, set()])
+    entry[0] += 1
+
+
+def endBatch(doc):
+    """Beendet beginBatch(doc). Beim aeussersten Aufruf: einmal neu berechnen,
+    Kopien (Anordnen/Spiegeln) und Hilfsbindungen aller geaenderten Garnituren
+    nachziehen. Ergebnis: Anzahl der nachgezogenen Garnituren."""
+    entry = _BATCH.get(doc.Name)
+    if entry is None:
+        return 0
+    entry[0] -= 1
+    if entry[0] > 0:
+        return 0
+    del _BATCH[doc.Name]
+    parts = [p for p in (doc.getObject(n) for n in sorted(entry[1])) if p is not None and isGarniturPart(p)]
+    _finish(doc, parts)
+    return len(parts)
+
+
+def inBatch(doc):
+    return doc.Name in _BATCH
+
+
+@contextlib.contextmanager
+def batch(doc):
+    """with FstGarnitur.batch(doc): ... -- beginBatch/endBatch als Block."""
+    beginBatch(doc)
+    try:
+        yield
+    finally:
+        endBatch(doc)
 
 
 def _isNumber(s):
