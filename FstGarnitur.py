@@ -557,6 +557,16 @@ def _intervals(shape, origin, d, dist):
     return res
 
 
+def _boxHits(localBox, placement, box):
+    """Huellquader localBox (lokal) in der Lage placement schneidet box (global)?"""
+    if not localBox.isValid():
+        return True
+    gb = App.BoundBox()
+    for i in range(8):
+        gb.add(placement.multVec(localBox.getPoint(i)))
+    return gb.intersect(box)
+
+
 def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
     """Klemmlaenge entlang -z von frame.
 
@@ -580,12 +590,22 @@ def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
     over = 1.0
     clamp = 0.0
     hits = []
+    # Strahlenbereich (global): nur Teile, deren Huellquader ihn schneidet, werden kopiert und geschnitten
+    rayBox = App.BoundBox()
+    for o in origins:
+        rayBox.add(o)
+        rayBox.add(o + d * (dist + 0.05 + over))
+    rayBox.enlarge(0.1)
     for cand in candidates(root):
         path, obj, tgt, cframe = cand
         if obj.Name in exclude or tgt.Name in exclude:
             continue
         shape = localShape(obj)
-        if shape is None or not shape.Solids:
+        if shape is None:
+            continue
+        if not _boxHits(shape.BoundBox, cframe, rayBox):
+            continue
+        if not shape.Solids:
             continue
         shape = shape.copy()
         shape.Placement = cframe
