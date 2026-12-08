@@ -695,6 +695,19 @@ def testSimplified():
     check("Neue Garnitur übernimmt die Darstellung der Gruppe",
           G.dataOf(part2).Simplified and all(FstSimple.isSimple(it) for it in G.dataOf(part2).Items))
     App.closeDocument(doc.Name)
+    # Sechskantkopf an der Form erkannt, auch wenn die Fasteners-Gruppe uebersetzt ist (deutsches GUI)
+    orig = G._group
+    try:
+        G._group = lambda t: "Außensechskant" if orig(t) == "Hex head" else orig(t)
+        FstSimple._DIMS.clear()
+        h17 = FstSimple.dims("ISO4017", "M16")["head"]
+        h4762 = FstSimple.dims("ISO4762", "M16")["head"]
+    finally:
+        G._group = orig
+        FstSimple._DIMS.clear()
+    check("Vereinfacht: Sechskantkopf bei übersetzter Gruppe", h17[0] == "hex" and abs(h17[1] - 12 / math.cos(math.pi / 6)) < 0.3,
+          str(h17))
+    check("Vereinfacht: Zylinderkopf bleibt Zylinder", h4762[0] == "cyl", str(h4762))
 
 
 def testBatch():

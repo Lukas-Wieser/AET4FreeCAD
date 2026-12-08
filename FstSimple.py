@@ -65,6 +65,24 @@ def _radius(shape, z):
     return r
 
 
+def _isHex(shape, z):
+    """Sechskant im Schnitt bei Hoehe z? Aeussere Kontur: kleinster/groesster Abstand zur Achse
+    ist beim Sechskant cos 30 = 0,87 (Kreis: 1). Unabhaengig von der Sprache der Fasteners-Gruppen."""
+    try:
+        wires = shape.slice(App.Vector(0, 0, 1), z)
+    except Exception:
+        return False
+    best = None
+    for w in wires:
+        pts = [p for e in w.Edges for p in e.discretize(24)]
+        if not pts:
+            continue
+        rs = [math.hypot(p.x, p.y) for p in pts]
+        if best is None or max(rs) > best[1]:
+            best = (min(rs), max(rs))
+    return best is not None and best[1] > 0 and 0.8 < best[0] / best[1] < 0.93
+
+
 def _bore(shape, z, d):
     """Radius der Bohrung im Schnitt bei Hoehe z: kleinste geschlossene Kontur um die Achse
     (wie beim Fasteners-Teil, damit die Masse in beiden Darstellungen gleich ist); ohne
@@ -161,8 +179,11 @@ def _measure(kind, group, shape, d, length):
             return res
         if top > 0.05:
             fr = (0.1, 0.3, 0.5, 0.7, 0.9)
-            if group == "Hex head":
-                r = _radius(shape, 0.7 * top) or max(_radius(shape, f * top) for f in fr)
+            # Gruppe nur unuebersetzt verlaesslich ('Hex head', im deutschen GUI 'Außensechskant'):
+            # Sechskant an der Form erkennen
+            if group == "Hex head" or _isHex(shape, 0.7 * top) or _isHex(shape, 0.5 * top):
+                zh = 0.7 * top if _isHex(shape, 0.7 * top) else 0.5 * top
+                r = _radius(shape, zh) or max(_radius(shape, f * top) for f in fr)
                 res["head"] = ("hex", r, top)
             else:
                 res["head"] = ("cyl", max(_radius(shape, f * top) for f in fr) or rmax, top)
