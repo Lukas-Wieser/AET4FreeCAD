@@ -163,7 +163,10 @@ Gibt es keine, wird die längste genommen und im Status gewarnt.
 **Bohrungen**: In PartDesign-Bodies entsteht ein Feature *Bohrung (Garnitur …)*
 an der Spitze des Bodies. Es folgt der Garnitur und schneidet auch die Bohrungen
 aller Kopien. **Gespiegelte Teile** (aus *Spiegeln*) bekommen die Bohrung
-direkt in ihren gespiegelten Körper; das Original bleibt unverändert. Andere
+direkt in ihren gespiegelten Körper; das Original bleibt unverändert.
+**BIM-Bauteile** (Arch/BIM-Profile, Platten und andere Bauteile mit
+*Subtractions*) bekommen einen ausgeblendeten Körper *Bohrungen (Bauteil)* in
+ihren Subtractions, mit den Bohrungen aller Garnituren, die sie klemmen. Andere
 Teile (Part-Objekte, Links in andere Dateien) werden nicht verändert; die
 Garnitur bekommt dann einen ausgeblendeten *Bohrungskörper*. Beim Löschen der
 Garnitur (im Baum oder in der 3D-Ansicht) verschwinden die Bohrungen in allen

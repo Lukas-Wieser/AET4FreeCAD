@@ -1003,6 +1003,86 @@ def testPartGroup():
     App.closeDocument(doc.Name)
 
 
+def testBimParts():
+    """Arch/BIM-Bauteile (Subtractions): ein Bohrungskoerper je Bauteil, ohne eigenen Bohrungskoerper der Garnitur."""
+    import Arch
+    import FstHole
+
+    doc = App.newDocument("GarniturBim")
+
+    def slab(name, z0, thick):
+        o = Arch.makeStructure(length=100, width=60, height=thick)
+        o.Label = name
+        o.Placement = App.Placement(App.Vector(0, 30, z0 + thick / 2.0), App.Rotation())  # Arch: Quader mittig in y und z
+        return o
+
+    top, bot = slab("Oben", 0, 10), slab("Unten", -15, 15)
+    doc.recompute()
+    vol_top, vol_bot = top.Shape.Volume, bot.Shape.Volume
+    face = topFaceName(top.Shape, 10)
+    part = G.create(doc, top.Name, face)
+    doc.recompute()
+    data = G.dataOf(part)
+    hd = data.HoleDiameter.Value
+    hole = math.pi * (hd / 2) ** 2
+    check("BIM: zwei Teile geklemmt", len(data.ClampedTargets) == 2, str(list(data.ClampedTargets)))
+    check("BIM: kein Bohrungskörper der Garnitur", data.HoleTool is None)
+    bt, bb = FstHole.bimFor(top), FstHole.bimFor(bot)
+    check("BIM: Bohrungskörper je Bauteil in Subtractions", bt is not None and bb is not None and bt is not bb)
+    check("BIM: Bohrungskörper ist Part::Feature, ausgeblendet (ohne AET ladbar)",
+          bt.TypeId == "Part::Feature" and not bt.Visibility and not bb.Visibility, bt.TypeId)
+    check("BIM: Bohrung im oberen Teil", near(vol_top - top.Shape.Volume, hole * 10, 1.0), "ΔV={:.1f}".format(vol_top - top.Shape.Volume))
+    check("BIM: Bohrung im unteren Teil", near(vol_bot - bot.Shape.Volume, hole * 15, 1.0), "ΔV={:.1f}".format(vol_bot - bot.Shape.Volume))
+
+    # unveraendert neu aufbauen: die Bauteile werden nicht neu berechnet
+    G.rebuild(part)
+    check("BIM: unveränderte Bohrungen berühren die Bauteile nicht", "Touched" not in top.State and "Touched" not in bot.State,
+          str(top.State))
+
+    # zweite Garnitur im selben Bauteil: derselbe Koerper, zwei Bohrungen
+    data.OffsetX = -20
+    G.rebuild(part)
+    doc.recompute()
+    part2 = G.create(doc, top.Name, topFaceName(top.Shape, 10))   # Flaechennummern aendern sich mit den Bohrungen
+    G.dataOf(part2).OffsetX = 20
+    G.rebuild(part2)
+    doc.recompute()
+    check("BIM: zweite Garnitur im selben Körper", FstHole.bimFor(top) is bt and sorted(bt.HoleSources) == sorted([part.Name, part2.Name]),
+          str(list(bt.HoleSources)))
+    check("BIM: zwei Bohrungen", near(vol_top - top.Shape.Volume, 2 * hole * 10, 2.0), "ΔV={:.1f}".format(vol_top - top.Shape.Volume))
+
+    # Lochbild geaendert: Bohrungen folgen
+    G.dataOf(part2).PatternY = "30"
+    G.dataOf(part2).PatternCentered = True
+    G.rebuild(part2)
+    doc.recompute()
+    check("BIM: Lochbild geändert -> drei Bohrungen", near(vol_top - top.Shape.Volume, 3 * hole * 10, 3.0),
+          "ΔV={:.1f}".format(vol_top - top.Shape.Volume))
+
+    # Garnitur bewegt (wie durch den Solver): Bohrungen veraltet, werden nachgefuehrt
+    # (ein bewegtes BIM-Bauteil allein braucht das nicht: Subtractions sind global)
+    part.Placement.Base.y += 5
+    doc.recompute()
+    probe = G.garniturFrame(data).Base
+    probe = App.Vector(probe.x, probe.y, -7.5)
+    stale = FstHole.staleHoles(doc)
+    check("BIM: bewegte Garnitur -> Bohrungen veraltet", bt in stale and bb in stale, str([o.Name for o in stale]))
+    for o in stale:
+        FstHole.refresh(o)
+    doc.recompute()
+    check("BIM: nachgebohrt, Bohrung wieder an der Schraube", not bot.Shape.isInside(probe, 0.01, True)
+          and not FstHole.staleHoles(doc))
+
+    # Garnituren entfernen: Bohrungen und Koerper weg
+    G.remove(part2)
+    G.remove(part)
+    doc.recompute()
+    check("BIM: Bohrungskörper entfernt", FstHole.bimFor(top) is None and FstHole.bimFor(bot) is None
+          and not any(FstHole.isBim(o) for o in doc.Objects))
+    check("BIM: Volumen wieder voll", near(top.Shape.Volume, vol_top, 0.5) and near(bot.Shape.Volume, vol_bot, 0.5))
+    App.closeDocument(doc.Name)
+
+
 def testFileWithoutAet():
     """Gespeicherte Datei ist ohne AET lesbar: Hilfsbindungen als FreeCAD-Bindungen,
     Spiegelform leer und ausgeblendet, Form im Spiegelkoerper (Part::Feature)."""
@@ -1074,7 +1154,7 @@ def testFileWithoutAet():
 
 
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testFileWithoutAet):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet):
         try:
             t()
         except Exception:

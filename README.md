@@ -161,7 +161,10 @@ warning.
 **Holes**: in PartDesign bodies a feature *Hole (Bolt assembly …)* is added at the
 tip of the body. It follows the bolt assembly and also cuts the holes of all
 copies. **Mirrored parts** (from *Mirror*) get the hole directly in their
-mirrored body; the original stays unchanged. Other parts (Part objects, links to
+mirrored body; the original stays unchanged. **BIM parts** (Arch/BIM structures,
+plates and other components with *Subtractions*) get one hidden *Holes (part)*
+object in their Subtractions with the holes of all bolt assemblies that clamp them.
+Other parts (Part objects, links to
 other files) are not changed; the bolt assembly then gets a hidden *Hole body*.
 Deleting the bolt assembly (in the tree or in the 3D view) removes the holes from
 all parts again, together with its joint and its copies.

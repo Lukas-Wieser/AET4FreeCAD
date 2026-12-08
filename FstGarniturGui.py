@@ -1149,7 +1149,7 @@ def _holesRun(doc):
 
     stale = FstHole.staleHoles(doc)
     for o in stale:
-        o.touch()
+        FstHole.refresh(o)
     return bool(stale)
 
 

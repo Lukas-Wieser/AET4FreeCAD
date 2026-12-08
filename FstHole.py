@@ -5,6 +5,9 @@
   (PartDesign::FeaturePython) an der Spitze des Bodies. Es zieht die
   Bohrungszylinder der Garnitur und aller ihrer Kopien (Links, z. B. aus der
   Rechteck-Anordnung) von der Form ab.
+- In BIM-Teilen (Arch/BIM-Bauteile mit Subtractions, z. B. Profile und Platten)
+  ein ausgeblendeter Bohrungskoerper je Bauteil (Part::Feature) in dessen
+  Subtractions: die Bohrungen aller Garnituren, die das Bauteil klemmen.
 - Fuer alle anderen Teile wird nichts veraendert: die Garnitur bekommt einen
   ausgeblendeten Bohrungskoerper, den man selbst abziehen kann.
 
@@ -91,6 +94,14 @@ def _mirrorKey(mirror):
     return "|".join(keys)
 
 
+def refresh(obj):
+    """Veraltete Bohrung (aus staleHoles) neu berechnen lassen."""
+    if isBim(obj):
+        updateBim(obj)
+    else:
+        obj.touch()
+
+
 def staleHoles(doc):
     """Bohrungs-Features und Spiegel, deren Bohrungen nicht mehr zur aktuellen Lage
     der Garnituren passen (z. B. nachdem der Assembly-Solver Teile bewegt hat).
@@ -105,6 +116,9 @@ def staleHoles(doc):
                     stale.append(o)
             elif isMirror(o) and hasattr(o, "HoleKey"):
                 if _mirrorKey(o) != o.HoleKey:
+                    stale.append(o)
+            elif isBim(o):
+                if _bimKey(o) != o.HoleKey:
                     stale.append(o)
         except Exception:
             continue
@@ -228,11 +242,192 @@ def cutMirror(mirror, shape):
     return shape.cut(tool)
 
 
+# -- BIM-Bauteile (Arch/BIM-Komponenten mit Subtractions) ------------------------
+# Ein ausgeblendeter Koerper je gebohrtem Bauteil traegt die Bohrungen aller Garnituren, die es klemmen, und steht in
+# den Subtractions des Bauteils (ein Boolean je Bauteil). Die Garnituren stehen nur als Namen darin (keine
+# Abhaengigkeit): ein Recompute der Garnituren berechnet die Bauteile nicht neu. Der Koerper wird nur dann neu
+# berechnet, wenn sich seine Bohrungen geaendert haben (Schluessel aus Lage, Richtung, Radius, Tiefe), beim Aufbau
+# einer Garnitur (sync) oder wenn der Assembly-Solver Teile bewegt hat (staleHoles).
+
+BIM_MARK = "AetBimHoles"  # Kennzeichen des Bohrungskoerpers (Part::Feature)
+BIM_HOLES = True  # fuer Skripte (z. B. Nodus): AET bohrt BIM-Bauteile selbst
+
+# Der Bohrungskoerper ist ein einfaches Part::Feature (kein Python-Objekt): ohne AET laedt FreeCAD ihn
+# ausgeblendet, mit seiner gespeicherten Form, und das Bauteil zieht ihn weiter ab. AET schreibt die Form
+# selbst (updateBim), sobald sich die Bohrungen geaendert haben.
+
+
+def _bimProperties(obj):
+    def add(typ, name, doc, mode=2):
+        if name not in obj.PropertiesList:
+            obj.addProperty(typ, name, tr("Bohrung"), doc)
+            obj.setEditorMode(name, mode)
+
+    add("App::PropertyBool", BIM_MARK, tr("Bohrungen einer Garnitur in einem BIM-Bauteil"))
+    add("App::PropertyString", "HoleTarget", tr("BIM-Bauteil, von dem die Bohrungen abgezogen werden"), 1)
+    add("App::PropertyStringList", "HoleSources", tr("Garnituren (Namen)"), 1)
+    add("App::PropertyStringList", "HolePaths", tr("Pfad zum Bauteil je Garnitur"))
+    add("App::PropertyString", "HoleKey", tr("Lage der zuletzt geschnittenen Bohrungen"))
+
+
+def updateBim(obj):
+    """Bohrungen neu in den Koerper schreiben (das Bauteil folgt beim naechsten Recompute)."""
+    tools = _bimTools(obj)
+    obj.HoleKey = _bimKey(obj)
+    obj.Shape = Part.makeCompound(tools) if tools else Part.Shape()
+
+
+def isBim(obj):
+    try:
+        return obj is not None and obj.TypeId == "Part::Feature" and BIM_MARK in obj.PropertiesList
+    except Exception:
+        return False
+
+
+def isBimTarget(obj, tgt, doc):
+    """BIM-Bauteil, das selbst (nicht ueber einen Link) geklemmt wird: Arch/BIM-Komponente mit Subtractions."""
+    if obj is not tgt or tgt.Document != doc or tgt.TypeId != "Part::FeaturePython":
+        return False
+    if "Subtractions" not in tgt.PropertiesList:
+        return False
+    return hasattr(getattr(tgt, "Proxy", None), "processSubShapes")  # ArchComponent.Component und Ableitungen
+
+
+def _bimToLocal(doc, target, path):
+    """Global -> System, in dem das Bauteil seine Subtractions abzieht (das seines Containers)."""
+    frame = G.frameByPath(doc, path.split("/")) if path else None
+    if frame is None or target is None:
+        return None
+    return target.Placement.multiply(frame.inverse())
+
+
+def _bimTools(obj):
+    doc = obj.Document
+    target = doc.getObject(obj.HoleTarget)
+    paths = list(obj.HolePaths) + [""] * len(obj.HoleSources)
+    tools = []
+    for name, path in zip(obj.HoleSources, paths):
+        part = doc.getObject(name)
+        if part is None or G.dataOf(part) is None or not G.dataOf(part).MakeHoles:
+            continue
+        toLocal = _bimToLocal(doc, target, path)
+        if toLocal is None:
+            continue
+        t = G.holeTool(part, toLocal=toLocal, target=obj.HoleTarget)
+        if t is not None:
+            tools.append(t)
+    return tools
+
+
+def _bimKey(obj):
+    doc = obj.Document
+    target = doc.getObject(obj.HoleTarget)
+    paths = list(obj.HolePaths) + [""] * len(obj.HoleSources)
+    keys = []
+    for name, path in zip(obj.HoleSources, paths):
+        part = doc.getObject(name)
+        if part is None or G.dataOf(part) is None or not G.dataOf(part).MakeHoles:
+            continue
+        toLocal = _bimToLocal(doc, target, path)
+        if toLocal is None:
+            continue
+        keys.append(name + ":" + G.holeKey(part, toLocal, obj.HoleTarget))
+    return "|".join(keys)
+
+
+def bimFor(target):
+    """Bohrungskoerper eines BIM-Bauteils (aus seinen Subtractions) oder None."""
+    for o in getattr(target, "Subtractions", []) or []:
+        if isBim(o) and o.HoleTarget == target.Name:
+            return o
+    return None
+
+
+def _newBim(target):
+    doc = target.Document
+    f = doc.addObject("Part::Feature", "BimBohrungen")
+    _bimProperties(f)
+    setattr(f, BIM_MARK, True)
+    f.HoleTarget = target.Name
+    f.Label = trf("Bohrungen ({})", target.Label)
+    f.Visibility = False
+    target.Subtractions = list(target.Subtractions or []) + [f]
+    return f
+
+
+def _removeBim(f):
+    doc = f.Document
+    target = doc.getObject(f.HoleTarget)
+    if target is not None and f in (getattr(target, "Subtractions", []) or []):
+        target.Subtractions = [x for x in target.Subtractions if x != f]
+    doc.removeObject(f.Name)
+
+
+def _setBimEntry(f, part, path):
+    """Garnitur part (Pfad path zum Bauteil) eintragen, aendern oder mit path=None austragen.
+    Ohne Eintraege wird der Koerper entfernt. Ergebnis: der Koerper oder None."""
+    srcs = list(f.HoleSources)
+    paths = list(f.HolePaths) + [""] * len(srcs)
+    entry = "/".join(path) if path is not None else None
+    if part.Name in srcs:
+        i = srcs.index(part.Name)
+        if entry is None:
+            del srcs[i]
+            del paths[i]
+        else:
+            paths[i] = entry
+    elif entry is not None:
+        srcs.append(part.Name)
+        paths.append(entry)
+    if not srcs:
+        _removeBim(f)
+        return None
+    if list(f.HoleSources) != srcs:
+        f.HoleSources = srcs
+    if list(f.HolePaths) != paths[: len(srcs)]:
+        f.HolePaths = paths[: len(srcs)]
+    return f
+
+
+def _bims(data):
+    doc = data.Document
+    return [b for b in (doc.getObject(n) for n in getattr(data, "HoleBims", [])) if b is not None and isBim(b)]
+
+
+def _touchStaleBims(bims):
+    """Nur Koerper neu berechnen, deren Bohrungen sich geaendert haben (sonst wuerde jedes Bauteil neu berechnet)."""
+    for b in bims:
+        if b is not None and _bimKey(b) != b.HoleKey:
+            updateBim(b)
+
+
+def refreshBim(part):
+    """Nach Aenderungen an der Garnitur ausserhalb von sync (z. B. Lochspiel je Teil): Bohrungen nachfuehren."""
+    data = G.dataOf(part)
+    if data is not None:
+        _touchStaleBims(_bims(data))
+
+
+def dropDeadBimSources(f, alive):
+    doc = f.Document
+    keep = [(s, p) for s, p in zip(f.HoleSources, list(f.HolePaths) + [""] * len(f.HoleSources)) if alive(doc.getObject(s))]
+    if not keep:
+        _removeBim(f)
+        return
+    f.HoleSources = [s for s, _ in keep]
+    f.HolePaths = [p for _, p in keep]
+    updateBim(f)
+
+
 def removeAll(part):
     data = G.dataOf(part)
     for f in _features(data):
         removeFeature(f)
     data.HoleFeatures = []
+    for b in _bims(data):
+        _setBimEntry(b, part, None)
+    if hasattr(data, "HoleBims"):
+        data.HoleBims = []
     for m in _mirrors(data):
         _setMirrorEntry(m, part, None)
     if hasattr(data, "HoleMirrors"):
@@ -259,20 +454,38 @@ def sync(part, hits, msgs):
             f.touch()
         for m in _mirrors(data):
             m.touch()
+        _touchStaleBims(_bims(data))
         if data.HoleTool is not None:
             _updateTool(part, data)
         return
 
     wanted = {}
     mirrors = {}
+    bims = {}
     others = []
     for path, obj, tgt, frame in hits:
         if tgt.TypeId == "PartDesign::Body" and tgt.Document == doc:
             wanted[tgt.Name] = path
         elif mirrorFor(tgt) is not None and tgt.Document == doc:
             mirrors[mirrorFor(tgt).Name] = path
+        elif isBimTarget(obj, tgt, doc):
+            bims[tgt.Name] = path
         else:
             others.append(obj.Label)
+
+    keepBims = []
+    for b in _bims(data):
+        if b.HoleTarget not in bims:
+            _setBimEntry(b, part, None)
+    for name, path in bims.items():
+        target = doc.getObject(name)
+        b = bimFor(target) or _newBim(target)
+        keepBims.append(_setBimEntry(b, part, path))
+    if hasattr(data, "HoleBims"):
+        names = sorted(b.Name for b in keepBims if b is not None)
+        if list(data.HoleBims) != names:
+            data.HoleBims = names
+    _touchStaleBims(keepBims)
 
     for m in _mirrors(data):
         if m.Name not in mirrors:

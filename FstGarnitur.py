@@ -1055,6 +1055,7 @@ class GarniturData:
         )
         add("App::PropertyStringList", "ClampedTargets", tr("Prüfung"), tr("Geklemmte Teile (Zielobjekte)"), 2)
         add("App::PropertyStringList", "HoleMirrors", tr("Intern"), tr("Gespiegelte Teile mit Bohrung (Namen)"), 2)
+        add("App::PropertyStringList", "HoleBims", tr("Intern"), tr("Bohrungen in BIM-Teilen (Namen)"), 2)
         add("App::PropertyString", "PatternX", tr("Lochbild"), tr("Abstände in x, z. B. '70 70' oder '2*70' (leer = eine Reihe)"))
         add("App::PropertyString", "PatternY", tr("Lochbild"), tr("Abstände in y, z. B. '50' (leer = eine Reihe)"))
         add("App::PropertyBool", "PatternCentered", tr("Lochbild"), tr("Lochbild mittig zum Bezugspunkt"))
@@ -2316,6 +2317,9 @@ def cleanupOrphans(doc):
             continue
         if FstHole.isHole(o) and not alive(o.Garnitur):
             FstHole.removeFeature(o)
+            n += 1
+        elif FstHole.isBim(o) and any(not alive(doc.getObject(s)) for s in o.HoleSources):
+            FstHole.dropDeadBimSources(o, alive)
             n += 1
         elif FstHole.isMirror(o) and any(not alive(s) for s in o.HoleSources):
             keep = [(s, p) for s, p in zip(o.HoleSources, list(o.HolePaths) + [""] * len(o.HoleSources)) if alive(s)]
