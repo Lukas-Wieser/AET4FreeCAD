@@ -220,7 +220,22 @@ def _prism(r, z0, z1, n, hole=0.0):
     return face.extrude(App.Vector(0, 0, z1 - z0))
 
 
+_SHAPES = {}
+
+
 def makeShape(ftype, diam, length=None):
+    """Vereinfachte Form; gleiche Teile (Typ, Durchmesser, Laenge) teilen sich eine fertige Form (Kopie)."""
+    key = (ftype, diam, str(length) if length else "")
+    sh = _SHAPES.get(key)
+    if sh is None:
+        sh = _makeShape(ftype, diam, length)
+        if len(_SHAPES) > 2000:
+            _SHAPES.clear()
+        _SHAPES[key] = sh
+    return sh.copy()
+
+
+def _makeShape(ftype, diam, length=None):
     m = dims(ftype, diam)
     if m["kind"] == "washer":
         return _prism(m["r"], m["z0"], m["z1"], WASHER_SIDES, m.get("hole", 0.0))
