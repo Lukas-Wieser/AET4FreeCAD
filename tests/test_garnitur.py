@@ -616,6 +616,52 @@ def testDiameterChange():
     App.closeDocument(doc.Name)
 
 
+def testSimplified():
+    """Vereinfachte Darstellung: gleiche Laengen und Lagen, einfache Koerper, Gruppe schaltet alle."""
+    import FstSimple
+
+    doc = App.newDocument("Einfach")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    asm.newObject("Assembly::JointGroup", "Joints")
+    top = plateBody(doc, "Oben", 0, 10, parent=asm)
+    plateBody(doc, "Unten", -15, 15, parent=asm)
+    doc.recompute()
+    part = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+    data = G.dataOf(part)
+    data.HeadSide = ["ISO7089"]
+    data.NutSide = ["ISO7089", "ISO4032"]
+    G.rebuild(part)
+
+    def snap():
+        res = []
+        for it in data.Items:
+            s = it.Shape.copy()
+            s.Placement = it.getGlobalPlacement()
+            bb = s.optimalBoundingBox()
+            res.append((it.Type, it.Diameter, round(bb.ZMin, 3), round(bb.ZMax, 3)))
+        return data.ScrewLength, round(data.ClampLength.Value, 3), res
+
+    det = snap()
+    faces_det = sum(len(it.Shape.Faces) for it in data.Items)
+    data.Simplified = True
+    G.rebuild(part, measure=False)
+    sim = snap()
+    check("Vereinfacht: nur einfache Körper", all(FstSimple.isSimple(it) for it in data.Items))
+    check("Vereinfacht: gleiche Länge, Klemmlänge, Höhen", sim == det, "{} / {}".format(det, sim))
+    check("Vereinfacht: weniger Flächen", sum(len(it.Shape.Faces) for it in data.Items) < faces_det)
+    check("Vereinfacht: gültige Formen", all(it.Shape.isValid() and not it.Shape.isNull() for it in data.Items))
+    grp = G.connectorGroup(asm)
+    grp.Simplified = False  # Gruppe schaltet ihre Garnituren um
+    check("Gruppe schaltet Darstellung", data.Simplified is False and G.needsDisplayUpdate(part))
+    G.rebuild(part, measure=False)
+    check("Zurück zu Fasteners-Teilen", not any(FstSimple.isSimple(it) for it in data.Items) and snap() == det)
+    grp.Simplified = True
+    part2 = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+    check("Neue Garnitur übernimmt die Darstellung der Gruppe",
+          G.dataOf(part2).Simplified and all(FstSimple.isSimple(it) for it in G.dataOf(part2).Items))
+    App.closeDocument(doc.Name)
+
+
 def testBatch():
     """Skript-Schnittstelle: viele Garnituren, eine Neuberechnung am Ende."""
     doc = App.newDocument("Stapel")
@@ -884,7 +930,7 @@ def testPartGroup():
 
 
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
         try:
             t()
         except Exception:

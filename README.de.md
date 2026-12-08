@@ -177,6 +177,14 @@ In einer Baugruppe liegen alle Garnituren und ihre Kopien in der Gruppe
 Gruppe **Verbindungsmittel** geht an alle Garnituren darin; einzelne Garnituren
 lassen sich danach noch abweichend setzen.
 
+**Vereinfachte Darstellung** (Häkchen im Dialog, Eigenschaft *Simplified* an der
+Garnitur oder an der Gruppe **Verbindungsmittel** für alle): einfache Körper statt
+Fasteners-Teilen. Sechskantköpfe und Muttern werden Sechskant-Prismen, runde Köpfe
+Zylinder, Senkköpfe Kegel, Scheiben Zwölfecke, jeweils mit runder Bohrung; ohne
+Fasen und Gewinde. Höhen und Bohrungen stammen aus den Fasteners-Teilen:
+Schraubenlängen und Lagen bleiben gleich, die Masse in der Kostenberechnung bleibt
+etwa gleich (bei den üblichen Typen auf wenige Prozent).
+
 **In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
 DoF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt
 die Garnitur. Eingeblendet zeigt diese Bindung die Schraubenachse mit Ringen an der

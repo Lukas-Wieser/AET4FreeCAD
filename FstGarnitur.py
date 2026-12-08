@@ -646,7 +646,7 @@ def _boxHits(localBox, placement, box):
 # ---------------------------------------------------------------------------
 
 _CAND = {}  # Dokumentname -> Cache (siehe _startCandCache)
-_OWN_MODULES = ("FstGarnitur", "FstHole", "DofCore", "DofPattern", "JointObject", "FastenersCmd", "PEMInserts",
+_OWN_MODULES = ("FstGarnitur", "FstSimple", "FstHole", "DofCore", "DofPattern", "JointObject", "FastenersCmd", "PEMInserts",
                 "FastenerBase")
 _TREE_PROPS = ("Placement", "Visibility", "Group", "LinkedObject", "LinkPlacement", "ElementList")
 
@@ -886,6 +886,8 @@ class GarniturData:
         if add("App::PropertyLength", "Protrusion", tr("Schraube"), tr("Mindest-Überstand über die letzte Mutter")):
             obj.Protrusion = 2.0
         add("App::PropertyString", "ScrewLength", tr("Schraube"), tr("Ermittelte Schraubenlänge"), 1)
+        add("App::PropertyBool", "Simplified", tr("Schraube"),
+            tr("Vereinfachte Darstellung: einfache Körper statt Fasteners-Teilen (ohne Fasen und Gewinde)"))
         if add("App::PropertyLength", "CheckingDistance", tr("Prüfung"), tr("Wie weit nach Teilen gesucht wird")):
             obj.CheckingDistance = 100.0
         add("App::PropertyBool", "Reverse", tr("Prüfung"), tr("Schraubenrichtung umkehren (Kopf auf der Gegenseite)"))
@@ -972,12 +974,21 @@ def connectorGroup(assembly):
     for o in assembly.Group:
         if o.TypeId == "App::DocumentObjectGroup" and hasattr(o, CONNECTOR_GROUP):
             ensureMaterial(o, GROUP_MATERIAL_DOC)
+            ensureSimplified(o)
             return o
     g = assembly.newObject("App::DocumentObjectGroup", "Verbindungsmittel")
     g.Label = tr("Verbindungsmittel")
     _mark(g, CONNECTOR_GROUP, "1")
     ensureMaterial(g, GROUP_MATERIAL_DOC)
+    ensureSimplified(g)
     return g
+
+
+def ensureSimplified(group):
+    """Schalter 'Simplified' an der Gruppe 'Verbindungsmittel' (gilt fuer alle ihre Garnituren)."""
+    if "Simplified" not in group.PropertiesList:
+        group.addProperty("App::PropertyBool", "Simplified", tr("Verbindungsmittel"),
+                          tr("Vereinfachte Darstellung für alle Garnituren dieser Gruppe"))
 
 
 def isAutoGarniturLabel(label):
@@ -1144,6 +1155,9 @@ class _MaterialObserver:
         self.busy = False
 
     def slotChangedObject(self, obj, prop):
+        if prop == "Simplified" and not self.busy:
+            _simplifiedChanged(obj)
+            return
         if prop != MATERIAL or self.busy:
             return
         try:
@@ -1167,6 +1181,65 @@ class _MaterialObserver:
 _materialObserver = None
 
 
+def _simplifiedChanged(obj):
+    """Darstellung umgeschaltet: an der Gruppe -> alle Garnituren; an einer Garnitur -> neu aufbauen (GUI)."""
+    try:
+        doc = obj.Document
+        if doc.Restoring or (hasattr(obj, "isRestoring") and obj.isRestoring()):
+            return
+    except Exception:
+        return
+    if obj.TypeId == "App::DocumentObjectGroup" and CONNECTOR_GROUP in obj.PropertiesList:
+        for o in obj.Group:
+            data = dataOf(o) if isGarniturPart(o) else None
+            if data is not None and bool(getattr(data, "Simplified", False)) != obj.Simplified:
+                data.Simplified = obj.Simplified  # meldet sich selbst (unten)
+        return
+    if type(getattr(obj, "Proxy", None)).__name__ != DATA_TYPE or not App.GuiUp:
+        return
+    part = partOf(obj)
+    if part is None or inBatch(doc):
+        return
+    _pendingDisplay.setdefault(doc.Name, set()).add(part.Name)
+    from PySide import QtCore
+
+    QtCore.QTimer.singleShot(0, lambda n=doc.Name: _displayLater(n))
+
+
+_pendingDisplay = {}
+
+
+def needsDisplayUpdate(part):
+    """Passen die Teile der Garnitur nicht zur eingestellten Darstellung?"""
+    import FstSimple
+
+    data = dataOf(part)
+    if data is None:
+        return False
+    simple = bool(getattr(data, "Simplified", False))
+    return any(it is not None and FstSimple.isSimple(it) != simple for it in data.Items)
+
+
+def _displayLater(docname):
+    names = _pendingDisplay.pop(docname, set())
+    if not names or docname not in App.listDocuments():
+        return
+    doc = App.getDocument(docname)
+    parts = [p for p in (doc.getObject(n) for n in sorted(names)) if p is not None and isGarniturPart(p)]
+    parts = [p for p in parts if needsDisplayUpdate(p)]
+    if not parts:
+        return
+    doc.openTransaction(tr("Darstellung umschalten"))
+    try:
+        with batch(doc):
+            for p in parts:
+                rebuild(p, measure=False)
+        doc.commitTransaction()
+    except Exception as e:
+        doc.abortTransaction()
+        App.Console.PrintError(tr("Garnitur: {}\n").format(e))
+
+
 def installMaterialObserver():
     global _materialObserver
     if _materialObserver is None:
@@ -1188,10 +1261,12 @@ def create(doc, rootName, faceSub, pointSub="", dirSub="", build=True):
     ensureMaterial(part, PART_MATERIAL_DOC)
     if assembly is not None and not _isDefault(group.getPropertyByName(MATERIAL)):
         setattr(part, MATERIAL, group.getPropertyByName(MATERIAL))
+    simple = assembly is not None and bool(getattr(group, "Simplified", False))
     data = doc.addObject("App::FeaturePython", "GarniturDaten")
     GarniturData(data)
     data.Label = tr("Garnitur-Daten")
     part.addObject(data)
+    data.Simplified = simple  # Darstellung der Gruppe uebernehmen
     data.FaceRoot = rootName
     data.FaceSub = faceSub
     data.PointSub = pointSub or ""
@@ -1449,7 +1524,11 @@ def _needsShape(item):
     return "Touched" in item.State or "Invalid" in item.State or item.Shape.isNull()
 
 
-def _newItem(doc, part, ftype, diam=None):
+def _newItem(doc, part, ftype, diam=None, simple=False):
+    if simple:
+        import FstSimple
+
+        return FstSimple.newItem(doc, part, ftype, diam)
     fc, sm = fasteners()
     a = doc.addObject("Part::FeaturePython", sm.GetTypeName(ftype))
     fc.FSScrewObject(a, ftype, None)
@@ -1461,7 +1540,16 @@ def _newItem(doc, part, ftype, diam=None):
     return a
 
 
-def _ensureItem(doc, part, current, ftype, diam=None):
+def _ensureItem(doc, part, current, ftype, diam=None, simple=False):
+    import FstSimple
+
+    if current is not None and FstSimple.isSimple(current) != simple:
+        doc.removeObject(current.Name)  # Darstellung gewechselt
+        current = None
+    if current is not None and simple:
+        if current.Type != ftype:
+            current.Type = ftype
+        return current
     if current is not None:
         try:
             if current.Type == ftype:
@@ -1472,7 +1560,7 @@ def _ensureItem(doc, part, current, ftype, diam=None):
         except Exception:
             pass
         doc.removeObject(current.Name)
-    return _newItem(doc, part, ftype, diam)
+    return _newItem(doc, part, ftype, diam, simple)
 
 
 def _setDiameter(item, diam):
@@ -1562,6 +1650,7 @@ def rebuild(part, refresh=False, measure=True):
     data.ClampLength = clamp
 
     # Teile anlegen / anpassen: je Schraube ein vollstaendiger Satz
+    simple = bool(getattr(data, "Simplified", False))
     spec = _stackSpec(data)
     full = spec * nb
     old = [o for o in data.Items]
@@ -1571,7 +1660,7 @@ def rebuild(part, refresh=False, measure=True):
         cur = old[i] if i < len(old) and i < len(roles) and roles[i] == role else None
         if cur is None and i < len(old) and old[i] is not None:
             doc.removeObject(old[i].Name)
-        items.append(_ensureItem(doc, part, cur, ftype, diam))
+        items.append(_ensureItem(doc, part, cur, ftype, diam, simple))
     for o in old[len(full):]:
         if o is not None:
             doc.removeObject(o.Name)
@@ -1597,7 +1686,7 @@ def rebuild(part, refresh=False, measure=True):
         length = _pickLength(screw, headSum + cb + nutSum + data.Protrusion.Value, msgs)
         if length is not None and screw.Length != length:
             try:
-                ok = length in screw.getEnumerationsOfProperty("Length")
+                ok = simple or length in screw.getEnumerationsOfProperty("Length")
             except Exception:
                 ok = False
             if not ok:

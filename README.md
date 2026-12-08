@@ -174,6 +174,14 @@ In an assembly, all bolt assemblies and their copies sit in the group
 **Fasteners** group is passed on to all bolt assemblies in it; single bolt
 assemblies can still be set differently afterwards.
 
+**Simplified display** (checkbox in the panel, property *Simplified* on the bolt
+assembly or on the **Fasteners** group for all of them): simple solids instead of
+Fasteners parts. Hex heads and nuts become hexagonal prisms, round heads
+cylinders, countersunk heads cones, washers 12-sided prisms with a round hole; no
+chamfers or thread. Heights and holes are taken from the Fasteners parts, so bolt
+lengths and positions stay the same and the mass in the cost calculation stays
+about the same (within a few percent for common types).
+
 **In assemblies** the bolt assembly becomes a part of the assembly and is fixed to
 the part of the face by a DoF Joint. If the plate moves, the bolt assembly
 follows. When shown, this joint displays the bolt axis with rings at the top and

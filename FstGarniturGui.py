@@ -673,9 +673,16 @@ class TaskGarnitur:
         g.addWidget(self.cbDia, 1, 1)
         g.addWidget(QtWidgets.QLabel(tr("Mindest-Überstand:")), 2, 0)
         g.addWidget(self.protrusion, 2, 1)
+        self.simplified = QtWidgets.QCheckBox(tr("Vereinfachte Darstellung"))
+        self.simplified.setToolTip(
+            tr("Einfache Körper statt Fasteners-Teilen: Kopf und Mutter als Sechskant, Scheibe als Vieleck,\n"
+            "ohne Fasen und Gewinde. Schneller beim Aufbauen und Anzeigen.")
+        )
+        self.simplified.setChecked(bool(getattr(d, "Simplified", False)))
+        g.addWidget(self.simplified, 3, 0, 1, 2)
         self.lblResult = QtWidgets.QLabel()
         self.lblResult.setWordWrap(True)
-        g.addWidget(self.lblResult, 3, 0, 1, 2)
+        g.addWidget(self.lblResult, 4, 0, 1, 2)
         lay.addWidget(box)
 
         # Pruefung
@@ -752,6 +759,7 @@ class TaskGarnitur:
         self.patY.editingFinished.connect(self.schedule)
         self.patCentered.toggled.connect(self.schedule)
         self.reverse.toggled.connect(self.schedule)
+        self.simplified.toggled.connect(self.schedule)
         self.holes.toggled.connect(self.schedule)
         self.clearance.currentIndexChanged.connect(self.schedule)
         self.head.changed.connect(self.schedule)
@@ -798,6 +806,8 @@ class TaskGarnitur:
         d.Protrusion = self.protrusion.value()
         d.CheckingDistance = self.dist.value()
         d.Reverse = self.reverse.isChecked()
+        if bool(getattr(d, "Simplified", False)) != self.simplified.isChecked():
+            d.Simplified = self.simplified.isChecked()
         d.HeadSide = self.head.types()
         d.NutSide = self.nut.types()
         d.MakeHoles = self.holes.isChecked()
