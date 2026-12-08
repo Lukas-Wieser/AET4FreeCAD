@@ -44,3 +44,11 @@ try:
     MassCost.install()
 except Exception as _e:
     FreeCAD.Console.PrintError("AET4FreeCAD (Kosten): {}\n".format(_e))
+
+# Nach einer Aktualisierung des Add-ons (Addon Manager, git pull) einen Neustart anbieten.
+try:
+    import AetUpdate
+
+    AetUpdate.install()
+except Exception as _e:
+    FreeCAD.Console.PrintWarning("AET4FreeCAD (Aktualisierung): {}\n".format(_e))
