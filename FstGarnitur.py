@@ -2315,6 +2315,7 @@ def cleanupOrphans(doc):
                 continue
         except ReferenceError:  # schon mit einem anderen Objekt geloescht
             continue
+        before = n
         if FstHole.isHole(o) and not alive(o.Garnitur):
             FstHole.removeFeature(o)
             n += 1
@@ -2358,7 +2359,8 @@ def cleanupOrphans(doc):
 
             DofCore.deleteDofJoint(o)
             n += 1
-        names = {x.Name for x in doc.Objects}
+        if n != before:  # nur nach einer Aenderung neu einlesen (sonst quadratisch in der Anzahl der Objekte)
+            names = {x.Name for x in doc.Objects}
     for pn in rebuildParts:
         p = doc.getObject(pn)
         if p is not None and isGarniturPart(p):

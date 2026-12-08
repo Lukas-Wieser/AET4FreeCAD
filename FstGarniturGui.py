@@ -1103,6 +1103,8 @@ class _CleanupObserver:
         import AetRecompute
 
         busy = AetRecompute._observer is not None and name in AetRecompute._observer.running
+        # Stapel eines Skripts (z. B. Nodus): erst danach aufraeumen, sonst laeuft das zwischen jedem Skriptbefehl
+        busy = busy or G.inBatch(doc)
         if getattr(doc, "Restoring", False) or busy:  # wird noch geladen / berechnet
             self.pending.add(name)
             QtCore.QTimer.singleShot(200, lambda: self._run(name, report))
