@@ -41,6 +41,8 @@ SIG_PROP = "AetRefSignature"  # versteckte Eigenschaft an der Bindung
 def isBindingJoint(obj):
     """FreeCAD-Bindung oder DoF-Bindung (keine Hilfsbindung)."""
     cls = getattr(getattr(obj, "Proxy", None), "__class__", None)
+    if hasattr(obj, "DofRole") and hasattr(obj, "DofParent"):
+        return False  # Hilfsbindung (heisst beim Speichern auch "Joint")
     return cls is not None and cls.__name__ in ("Joint", "DofJoint") and hasattr(obj, "Reference1")
 
 
@@ -290,7 +292,7 @@ def _plan(o, prop):
             # gemerkte Geometrie gilt nur, wenn derselbe Bezug gemeint war
             if _split(mem[0][i])[0] == head:
                 sig = mem[1][i]
-        if sig is None and o.Proxy.__class__.__name__ == "Joint":
+        if sig is None and o.Proxy.__class__.__name__ == "Joint" and not hasattr(o, "DofRole"):
             sig = _placementSig(o, prop, i, elt)
         if sig is None:
             return None

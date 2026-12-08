@@ -149,7 +149,7 @@ class MirrorShape:
         src = obj.Source
         if src is None:
             return
-        shape = Part.getShape(src).copy()
+        shape = _sourceShape(src)
         placement = shape.Placement
         shape.Placement = App.Placement()
         shape.transformShape(placement.toMatrix(), True)
@@ -167,14 +167,24 @@ class MirrorShape:
             except Exception as e:
                 App.Console.PrintWarning("AET4FreeCAD (Spiegeln): Bohrung: {}\n".format(e))
         result.Placement = App.Placement()
-        obj.Shape = result
         obj.Placement = App.Placement()
+        body = mirrorResult(obj)
+        if body is not None:
+            # Form im Spiegelkoerper (Part::Feature, ohne AET ladbar); dieses
+            # Objekt selbst bleibt leer und zeichnet ohne AET nichts
+            body.Shape = result
+            body.Placement = App.Placement()
+            obj.Shape = Part.Shape()
+        else:
+            obj.Shape = result  # aeltere Dateien bis zur Umstellung
         # Material vom Original, damit z. B. Masse und Kosten stimmen
         mat = getattr(src, "ShapeMaterial", None)
-        if mat is not None and hasattr(obj, "ShapeMaterial"):
+        for o in (obj, body):
+            if o is None or mat is None or not hasattr(o, "ShapeMaterial"):
+                continue
             try:
-                if obj.ShapeMaterial.UUID != mat.UUID:
-                    obj.ShapeMaterial = mat
+                if o.ShapeMaterial.UUID != mat.UUID:
+                    o.ShapeMaterial = mat
             except Exception:
                 pass
 
@@ -207,6 +217,13 @@ class ViewProviderMirrorShape:
         if prop in ("Visibility", "DisplayMode", "ShowInTree"):
             _blankLater(vobj.Object)
 
+    def onDelete(self, vobj, _subelements):
+        # Spiegelkoerper (traegt die Form) mit entfernen
+        body = mirrorResult(vobj.Object)
+        if body is not None:
+            vobj.Object.Document.removeObject(body.Name)
+        return True
+
     def dumps(self):
         return None
 
@@ -232,8 +249,14 @@ def blankMirrorShape(docname, name):
         return
     if vo is None:
         return
-    if not isinstance(getattr(vo, "Proxy", None), ViewProviderMirrorShape):
-        ViewProviderMirrorShape(vo)
+    if isMirrorShape(obj):
+        body = mirrorResult(obj)
+        if body is not None:
+            blankMirrorShape(docname, body.Name)
+        if not isinstance(getattr(vo, "Proxy", None), ViewProviderMirrorShape):
+            ViewProviderMirrorShape(vo)
+    elif not isMirrorBody(obj):
+        return
     if getattr(vo, "ShowInTree", False):
         vo.ShowInTree = False
     if not vo.Visibility:
@@ -243,6 +266,181 @@ def blankMirrorShape(docname, name):
             vo.SwitchNode.whichChild = -1
     except Exception:
         pass
+
+
+def isMirrorShape(obj):
+    return type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape"
+
+
+# Spiegelkoerper: Part::Feature mit der Form eines MirrorShape. Ohne AET bleibt
+# er (anders als ein Part::FeaturePython) ausgeblendet gespeichert; die Kopien
+# (Links) zeigen ihn. Die Verweis-Eigenschaft macht ihn abhaengig vom
+# MirrorShape, so wird er nach diesem neu berechnet.
+MIRROR_OF = "AetMirror"
+
+
+def isMirrorBody(obj):
+    try:
+        return obj is not None and obj.TypeId == "Part::Feature" and isMirrorShape(getattr(obj, MIRROR_OF, None))
+    except Exception:
+        return False
+
+
+def mirrorResult(m):
+    """Spiegelkoerper eines MirrorShape (oder None)."""
+    if m is None:
+        return None
+    for o in m.InList:
+        if o.TypeId == "Part::Feature" and getattr(o, MIRROR_OF, None) is m:
+            return o
+    return None
+
+
+def mirrorOf(obj):
+    """MirrorShape zu einem MirrorShape oder seinem Spiegelkoerper (sonst None)."""
+    if isMirrorShape(obj):
+        return obj
+    return getattr(obj, MIRROR_OF, None) if isMirrorBody(obj) else None
+
+
+def _sourceShape(src):
+    """Form der Quelle. Ist die Quelle selbst gespiegelt, liegt die Form im
+    Spiegelkoerper; sie bekommt die Kennung der Spiegelform, damit die
+    Elementnamen (und damit die Bezuege der Bindungen) gleich bleiben."""
+    import Part
+
+    m = mirrorOf(src)
+    body = mirrorResult(m) if m is not None else None
+    if body is None:
+        return Part.getShape(src).copy()
+    shape = Part.getShape(body).copy()
+    shape.Tag = m.ID
+    return shape
+
+
+def ensureMirrorBody(m):
+    """Spiegelkoerper zu m anlegen (oder vorhandenen liefern)."""
+    body = mirrorResult(m)
+    if body is not None:
+        return body
+    doc = m.Document
+    body = doc.addObject("Part::Feature", "DofMirrorBody")
+    body.addProperty("App::PropertyLink", MIRROR_OF, "AET4FreeCAD", tr("Spiegel-Objekt, das diese Form berechnet"))
+    body.setEditorMode(MIRROR_OF, 1)
+    setattr(body, MIRROR_OF, m)
+    body.Label = m.Label
+    if not m.Shape.isNull():
+        body.Shape = m.Shape.copy()
+    if App.GuiUp and body.ViewObject is not None:
+        try:
+            body.ViewObject.ShapeAppearance = m.ViewObject.ShapeAppearance
+        except Exception:
+            pass
+        body.ViewObject.ShowInTree = False
+        blankMirrorShape(doc.Name, body.Name)
+    return body
+
+
+def removeMirror(m):
+    if m is None:
+        return
+    doc = m.Document
+    body = mirrorResult(m)
+    if body is not None:
+        doc.removeObject(body.Name)
+    doc.removeObject(m.Name)
+
+
+def _retargetOverrides(doc, old, new):
+    """Bohrungs-Abweichungen und geklemmte Teile sind nach Zielnamen gespeichert."""
+    for o in doc.Objects:
+        ov = list(getattr(o, "HoleOverrides", []) or [])
+        if any(e.split("=", 1)[0] == old for e in ov):
+            o.HoleOverrides = [(new + "=" + e.split("=", 1)[1]) if e.split("=", 1)[0] == old else e for e in ov]
+        ct = list(getattr(o, "ClampedTargets", []) or [])
+        if old in ct:
+            o.ClampedTargets = [new if n == old else n for n in ct]
+
+
+def mirrorsToConvert(doc):
+    """MirrorShape ohne Spiegelkoerper oder mit Kopien, die noch direkt auf sie verlinken."""
+    res = []
+    for m in doc.Objects:
+        if not isMirrorShape(m):
+            continue
+        if mirrorResult(m) is None or any(o.TypeId == "App::Link" and o.LinkedObject == m for o in m.InList):
+            res.append(m)
+    return res
+
+
+def convertMirrors(doc):
+    """Aeltere Dateien: Form in einen Spiegelkoerper legen, Kopien darauf verlinken.
+    Nicht waehrend eines Recompute aufrufen. Ergebnis: Anzahl umgestellter Spiegelungen."""
+    todo = mirrorsToConvert(doc)
+    for m in todo:
+        body = ensureMirrorBody(m)
+        for o in list(m.InList):
+            if o.TypeId == "App::Link" and o.LinkedObject == m:
+                o.LinkedObject = body
+        _retargetOverrides(doc, m.Name, body.Name)
+    # Spiegelung einer gespiegelten Kopie behaelt die Spiegelform als Quelle
+    # (Form aus deren Spiegelkoerper, siehe _sourceShape)
+    for m in todo:
+        m.touch()  # Form in den Spiegelkoerper, MirrorShape selbst leer
+    if todo:
+        doc.recompute()
+    return len(todo)
+
+
+class _MirrorSaveObserver:
+    """Spiegelkoerper ausgeblendet speichern.
+
+    Mit AET bleibt der Koerper eingeblendet (Masseeigenschaften), zeichnet sich
+    aber nicht selbst (blankMirrorShape). Ohne AET fehlt diese Ansicht; er waere
+    dann doppelt zur Kopie zu sehen. Daher steht er in der Datei ausgeblendet;
+    die Kopie (Link) zeigt ihn trotzdem. Sichtbarkeit aendert das Dokument
+    nicht (NoModify), es gilt nach dem Speichern weiter als gespeichert.
+    """
+
+    def __init__(self):
+        self.shown = {}
+
+    def slotStartSaveDocument(self, doc, _filename):
+        names = []
+        for o in doc.Objects:
+            if (isMirrorShape(o) or isMirrorBody(o)) and o.Visibility:
+                o.Visibility = False
+                names.append(o.Name)
+        self.shown[doc.Name] = names
+
+    def slotFinishSaveDocument(self, doc, _filename):
+        for name in self.shown.pop(doc.Name, []):
+            o = doc.getObject(name)
+            if o is not None:
+                o.Visibility = True
+                if App.GuiUp:
+                    blankMirrorShape(doc.Name, name)
+
+    def slotChangedObject(self, obj, prop):
+        # Spiegelkoerper wieder eingeblendet (z. B. "Alles einblenden"): nicht selbst zeichnen
+        if prop == "Visibility" and App.GuiUp and isMirrorBody(obj) and not App.isRestoring():
+            try:
+                _blankLater(obj)
+            except Exception:
+                pass
+
+
+_mirrorSaveObserver = None
+
+
+def installMirrorObserver():
+    global _mirrorSaveObserver
+    if _mirrorSaveObserver is None:
+        _mirrorSaveObserver = _MirrorSaveObserver()
+        App.addDocumentObserver(_mirrorSaveObserver)
+
+
+installMirrorObserver()
 
 
 def _newMirrorShape(doc, linked):
@@ -256,6 +454,8 @@ def _newMirrorShape(doc, linked):
         except Exception:
             pass
         ViewProviderMirrorShape(m.ViewObject)
+    ensureMirrorBody(m)
+    if App.GuiUp:
         blankMirrorShape(doc.Name, m.Name)
     return m
 
@@ -287,6 +487,7 @@ def syncMirrorShape(pat):
         m.Source = linked
     m.Base = base
     m.Normal = normal
+    ensureMirrorBody(m)
     m.recompute()  # Form sofort, die Hilfsbindungen der Kopie brauchen ihre Ecken
     # Kopie: Link (ohne LinkTransform) auf m mit Platzierung X
     ps = UtilsAssembly.getGlobalPlacement(wholeRef(src))
@@ -459,12 +660,13 @@ def syncPattern(pat):
     if pat.PatternType == "Spiegeln":
         m, rel = syncMirrorShape(pat)
         rels = [rel]
-        target, lt = m, False
+        target, lt = ensureMirrorBody(m), False
+        _retargetOverrides(doc, m.Name, target.Name)
     else:
         if pat.MirrorShape is not None:
-            name = pat.MirrorShape.Name
+            m = pat.MirrorShape
             pat.MirrorShape = None
-            doc.removeObject(name)
+            removeMirror(m)
         rels = instanceTransforms(pat)
         target, lt = sourceLinked(src)
 
@@ -888,6 +1090,9 @@ def patternOutputs(doc):
             names.update(c.Name for c in o.Copies if c is not None)
             if getattr(o, "MirrorShape", None) is not None:
                 names.add(o.MirrorShape.Name)
+                body = mirrorResult(o.MirrorShape)
+                if body is not None:
+                    names.add(body.Name)
     return names
 
 
@@ -928,7 +1133,7 @@ def deletePattern(pat, keepCopies=False):
             if c is not None:
                 doc.removeObject(c.Name)
         if pat.MirrorShape is not None:
-            doc.removeObject(pat.MirrorShape.Name)
+            removeMirror(pat.MirrorShape)
     doc.removeObject(pat.Name)
     if group is not None:
         dissolveGroupIfSingle(group)

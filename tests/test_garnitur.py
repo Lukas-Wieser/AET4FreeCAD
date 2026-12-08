@@ -324,7 +324,11 @@ def testRefsMirror():
     DofPattern.syncPattern(pat)
     doc.recompute()
     copy = [c for c in pat.Copies if c is not None][0]
-    mirror = pat.MirrorShape
+    mshape = pat.MirrorShape
+    mirror = DofPattern.mirrorResult(mshape)  # Spiegelkoerper traegt die Form
+    check("Spiegelkörper: Part::Feature, Kopie verlinkt darauf, Spiegelform leer",
+          mirror is not None and mirror.TypeId == "Part::Feature" and copy.LinkedObject == mirror and mshape.Shape.isNull(),
+          "{} / {}".format(mirror and mirror.TypeId, copy.LinkedObject.Name))
     vol_m, vol_b = mirror.Shape.Volume, bot.Shape.Volume
     face = topFaceName(Part.getShape(copy), 10)
     part = G.create(doc, asm.Name, copy.Name + "." + face)
@@ -350,7 +354,7 @@ def testRefsMirror():
 
     G.remove(part)
     doc.recompute()
-    check("Löschen: Spiegel ohne Bohrung", near(mirror.Shape.Volume, vol_m, 0.01) and not mirror.HoleSources)
+    check("Löschen: Spiegel ohne Bohrung", near(mirror.Shape.Volume, vol_m, 0.01) and not mshape.HoleSources)
     check("Löschen: Blech sichtbar", bot.Tip.Visibility and near(bot.Shape.Volume, vol_b, 0.01))
 
     # Original bewegt sich (z. B. geaenderte Bindung): Spiegelung erkennt das und folgt gespiegelt
@@ -431,7 +435,7 @@ def testFollowers():
     DofPattern.syncPattern(mir)
     doc.recompute()
     vl, vb = lasche.Shape.Volume, bot.Shape.Volume
-    mshape = mir.MirrorShape
+    mshape = DofPattern.mirrorResult(mir.MirrorShape)
 
     part = G.create(doc, asm.Name, lasche.Name + "." + topFaceName(lasche.Shape, 10))
     data = G.dataOf(part)
@@ -529,15 +533,16 @@ def testFollowers():
         check("… zeigt nach oben", near(zf2.z, 1.0, 1e-6), str(zf2))
     check("… Unterteil 5 Bohrungen", near(vb - bot.Shape.Volume, 5 * hv * 15, 2.0), "ΔV={:.1f}".format(vb - bot.Shape.Volume))
     m2 = mir2.MirrorShape
-    check("… Spiegel der Spiegelung hat die Bohrung (über die Geometrie)", near(m2.Shape.Volume, lasche.Shape.Volume, 0.5),
-          "{:.1f} / {:.1f}".format(m2.Shape.Volume, lasche.Shape.Volume))
+    b2 = DofPattern.mirrorResult(m2)
+    check("… Spiegel der Spiegelung hat die Bohrung (über die Geometrie)", near(b2.Shape.Volume, lasche.Shape.Volume, 0.5),
+          "{:.1f} / {:.1f}".format(b2.Shape.Volume, lasche.Shape.Volume))
     # zweite Spiegelung wieder loeschen
     for j in list(mir2.Joints):
         if j is not None:
             DofCore.deleteDofJoint(j)
     for c in list(mir2.Copies):
         doc.removeObject(c.Name)
-    doc.removeObject(m2.Name)
+    DofPattern.removeMirror(m2)
     doc.removeObject(mir2.Name)
     G.cleanupOrphans(doc)
     doc.recompute()
@@ -574,8 +579,7 @@ def testFollowers():
             DofCore.deleteDofJoint(j)
     for c in list(mir.Copies):
         doc.removeObject(c.Name)
-    if mir.MirrorShape is not None:
-        doc.removeObject(mir.MirrorShape.Name)
+    DofPattern.removeMirror(mir.MirrorShape)
     doc.removeObject(mir.Name)
     G.cleanupOrphans(doc)
     doc.recompute()
@@ -999,8 +1003,78 @@ def testPartGroup():
     App.closeDocument(doc.Name)
 
 
+def testFileWithoutAet():
+    """Gespeicherte Datei ist ohne AET lesbar: Hilfsbindungen als FreeCAD-Bindungen,
+    Spiegelform leer und ausgeblendet, Form im Spiegelkoerper (Part::Feature)."""
+    import re
+    import zipfile
+
+    import JointObject
+    import DofCore
+    import DofPattern
+
+    doc = App.newDocument("OhneAET")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    lasche = plateBody(doc, "Lasche", 0, 10, parent=asm)
+    g = jg.newObject("App::FeaturePython", "GroundedJoint")
+    JointObject.GroundedJoint(g, lasche)
+    doc.recompute()
+    mir = DofPattern.createPattern(asm, lasche, "Spiegeln")
+    mir.PlaneBase, mir.PlaneNormal = App.Vector(-50, 0, 0), App.Vector(1, 0, 0)
+    DofPattern.syncPattern(mir)
+    doc.recompute()
+    m = mir.MirrorShape
+    body = DofPattern.mirrorResult(m)
+    copy = [c for c in mir.Copies if c is not None][0]
+    helpers = [o for o in doc.Objects if DofCore.isHelper(o)]
+    check("Hilfsbindungen vorhanden, Koordinatensysteme fest",
+          helpers and all(h.Detach1 and h.Detach2 for h in helpers), str(len(helpers)))
+    path = os.path.join(tempfile.mkdtemp(), "ohne_aet.FCStd")
+    doc.saveAs(path)
+    x = zipfile.ZipFile(path).read("Document.xml").decode("utf-8")
+    data = x[x.find("<ObjectData"):]
+
+    def saved(name):
+        i = data.find('<Object name="{}"'.format(name))
+        return data[i:data.find("</Object>", i)]
+
+    proxies = {re.search(r'module="([^"]+)"\s+class="([^"]+)"', saved(h.Name)).groups() for h in helpers}
+    check("Gespeichert als FreeCAD-Bindung (JointObject.Joint)", proxies == {("JointObject", "Joint")}, str(proxies))
+    vis = lambda name: re.findall(r'name="Visibility".*?<Bool value="(\w+)"', saved(name), re.S)[:1]
+    check("Spiegelform und Spiegelkörper ausgeblendet gespeichert", vis(m.Name) == ["false"] and vis(body.Name) == ["false"],
+          "{} {}".format(vis(m.Name), vis(body.Name)))
+    check("Nach dem Speichern wieder eingeblendet (Masse/Kosten)", m.Visibility and body.Visibility)
+    App.closeDocument(doc.Name)
+
+    doc = App.openDocument(path)
+    helpers = [o for o in doc.Objects if DofCore.isHelper(o)]
+    check("Beim Oeffnen wieder AET-Hilfsbindungen",
+          helpers and all(isinstance(h.Proxy, DofCore.DofHelperJoint) for h in helpers),
+          str({type(h.Proxy).__name__ for h in helpers}))
+    mir = [o for o in doc.Objects if DofPattern.isPattern(o)][0]
+    m, copy = mir.MirrorShape, [c for c in mir.Copies if c is not None][0]
+    body = DofPattern.mirrorResult(m)
+    vol = body.Shape.Volume
+
+    # aeltere Datei: Kopie verlinkt auf die Spiegelform selbst, kein Spiegelkoerper
+    copy.LinkedObject = m
+    doc.removeObject(body.Name)
+    m.touch()
+    doc.recompute()
+    check("Alte Datei: Spiegelform trägt die Form", near(m.Shape.Volume, vol, 0.5)
+          and DofPattern.mirrorsToConvert(doc) == [m])
+    n = DofPattern.convertMirrors(doc)
+    body = DofPattern.mirrorResult(m)
+    check("Umgestellt: Spiegelkörper, Kopie verlinkt darauf, Spiegelform leer",
+          n == 1 and body is not None and copy.LinkedObject == body and m.Shape.isNull()
+          and near(body.Shape.Volume, vol, 0.5) and not DofPattern.mirrorsToConvert(doc),
+          "{} {}".format(n, copy.LinkedObject.Name))
+    App.closeDocument(doc.Name)
+
+
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testFileWithoutAet):
         try:
             t()
         except Exception:

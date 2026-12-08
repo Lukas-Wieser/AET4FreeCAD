@@ -157,8 +157,9 @@ def collect_parts(entries):
         label = obj.Label
 
         # Gespiegelter Koerper (AET Spiegeln): Material des Originals
-        source = getattr(resolved, "Source", None)
-        if type(getattr(resolved, "Proxy", None)).__name__ == "MirrorShape" and source is not None:
+        mirror = getattr(resolved, "AetMirror", None) if resolved.TypeId == "Part::Feature" else resolved
+        source = getattr(mirror, "Source", None)
+        if type(getattr(mirror, "Proxy", None)).__name__ == "MirrorShape" and source is not None:
             if source.TypeId == "PartDesign::Body" and getattr(source, "Tip", None) is not None:
                 _add(resolved, source, label, key, source.Tip)
             else:

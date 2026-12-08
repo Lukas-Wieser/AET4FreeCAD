@@ -265,6 +265,10 @@ is €. Set another one as the text parameter `Currency` under
 - Bolt assemblies and rivets hook into internal structures of the Fasteners
   Workbench. A future Fasteners version may break this.
 - Documents with bolt assemblies or rivets also need AET4FreeCAD when opened.
+- Without AET4FreeCAD, copies, mirrored parts and DoF Joints still load and
+  display correctly: the hidden joints are saved as standard FreeCAD joints and
+  each mirrored shape as a plain, hidden solid. They can only be edited with
+  AET4FreeCAD. Older files are converted when opened with version 0.6.0 or later.
 
 ## License
 

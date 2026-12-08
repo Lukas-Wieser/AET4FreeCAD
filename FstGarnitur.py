@@ -372,7 +372,7 @@ def candidates(root):
         tgt, _ = linkTarget(obj)
         if isFastener(tgt) or isGarniturPart(tgt):
             return
-        if obj is tgt and type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape":
+        if obj is tgt and (type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape" or hasattr(obj, "AetMirror")):
             return  # nur ueber die Kopie (Link) in der Baugruppe sichtbar
         frame = childFrame(parentFrame, obj)
         p = path + [obj.Name]

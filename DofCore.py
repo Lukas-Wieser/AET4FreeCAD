@@ -18,6 +18,12 @@ FreeCAD-Joint-Klasse), deren Koordinatensysteme (JCS) sie selbst berechnet:
 
 So entstehen keine doppelt gesperrten Freiheitsgrade, auch nicht bei
 Ursprungsebenen und Ursprungspunkten.
+
+Dateien ohne AET4FreeCAD: Die Hilfsbindungen werden unter dem Namen der
+FreeCAD-Bindungsklasse (JointObject.Joint) gespeichert, mit Detach1/Detach2
+(Koordinatensysteme werden nicht nachgerechnet). Ohne AET laedt FreeCAD sie
+als eigene Bindungen und loest die Baugruppe wie mit AET. Mit AET werden sie
+nach dem Oeffnen wieder zu DofHelperJoint (siehe adoptHelpers).
 """
 
 import re
@@ -216,6 +222,9 @@ def syncHelpers(dj):
     """
     doc = dj.Document
     roles = helperRoles(dj)
+    for h in dj.Helpers:
+        if h is not None:
+            adoptHelper(h)
     existing = {}
     for h in dj.Helpers:
         if h is not None and hasattr(h, "DofRole"):
@@ -369,6 +378,9 @@ class DofHelperJoint(JointObject.Joint):
         obj.DofRole = role
         for p in ("JointType", "DofParent", "DofRole"):
             obj.setEditorMode(p, 1)
+        # ohne AET: FreeCAD soll die von AET gesetzten Koordinatensysteme behalten
+        obj.Detach1 = True
+        obj.Detach2 = True
 
     def onDocumentRestored(self, obj):
         self.createProperties(obj)
@@ -436,6 +448,93 @@ class DofHelperJoint(JointObject.Joint):
         if prop == "Distance":
             return
         super().onChanged(obj, prop)
+
+
+# Gespeichert wird die Hilfsbindung als FreeCAD-Bindung (Modul/Klasse aus
+# __module__/__name__): ohne AET laedt FreeCAD dann JointObject.Joint. Aeltere
+# Dateien nennen noch DofCore.DofHelperJoint, das bleibt ladbar.
+DofHelperJoint.__module__ = "JointObject"
+DofHelperJoint.__name__ = DofHelperJoint.__qualname__ = "Joint"
+
+
+def adoptHelper(obj):
+    """Als FreeCAD-Bindung geladene Hilfsbindung wieder von AET rechnen lassen."""
+    if not isHelper(obj):
+        return False
+    proxy = getattr(obj, "Proxy", None)
+    if proxy is None or isinstance(proxy, DofHelperJoint) or not isinstance(proxy, JointObject.Joint):
+        return False
+    proxy.__class__ = DofHelperJoint  # gleiche Instanz: aendert das Dokument nicht
+    if App.GuiUp and obj.ViewObject is not None:
+        vp = getattr(obj.ViewObject, "Proxy", None)
+        try:
+            import DofGui
+
+            if vp is not None and isinstance(vp, JointObject.ViewProviderJoint) and not isinstance(
+                vp, DofGui.ViewProviderDofHelper
+            ):
+                vp.__class__ = DofGui.ViewProviderDofHelper
+        except Exception:
+            pass
+    return True
+
+
+def adoptHelpers(doc):
+    return sum(1 for o in doc.Objects if adoptHelper(o))
+
+
+def detachHelpers(doc):
+    """Vor dem Speichern: Koordinatensysteme der Hilfsbindungen festhalten (aeltere Dateien)."""
+    for o in doc.Objects:
+        if isHelper(o):
+            for p in ("Detach1", "Detach2"):
+                if hasattr(o, p) and not getattr(o, p):
+                    setattr(o, p, True)
+
+
+def _hookJointRestore():
+    """Beim Oeffnen ruft FreeCAD onDocumentRestored der geladenen Joint-Klasse;
+    danach wird die Hilfsbindung wieder zu DofHelperJoint
+    (slotFinishRestoreDocument erreicht Python nicht)."""
+    orig = JointObject.Joint.onDocumentRestored
+    if getattr(orig, "_aetHook", False):
+        return
+
+    def onDocumentRestored(self, joint):
+        orig(self, joint)
+        try:
+            adoptHelper(joint)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD (Hilfsbindungen): {}\n".format(e))
+
+    onDocumentRestored._aetHook = True
+    JointObject.Joint.onDocumentRestored = onDocumentRestored
+
+
+_hookJointRestore()
+
+
+class _HelperObserver:
+    def slotStartSaveDocument(self, doc, _filename):
+        try:
+            detachHelpers(doc)
+        except Exception as e:
+            App.Console.PrintWarning("AET4FreeCAD (Hilfsbindungen): {}\n".format(e))
+
+
+_helperObserver = None
+
+
+def installObserver():
+    global _helperObserver
+    if _helperObserver is None:
+        _helperObserver = _HelperObserver()
+        App.addDocumentObserver(_helperObserver)
+        for doc in App.listDocuments().values():
+            adoptHelpers(doc)
+
+
+installObserver()
 
 
 # ---------------------------------------------------------------------------

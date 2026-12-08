@@ -262,7 +262,7 @@ class ViewProviderDofPattern:
             if c is not None:
                 doc.removeObject(c.Name)
         if pat.MirrorShape is not None:
-            doc.removeObject(pat.MirrorShape.Name)
+            P.removeMirror(pat.MirrorShape)
         return True
 
     def dumps(self):

@@ -286,6 +286,8 @@ class ViewProviderDofJoint:
 
 
 class ViewProviderDofHelper(JointObject.ViewProviderJoint):
+    """Ansicht der Hilfsbindung; gespeichert als FreeCAD-Ansicht (ohne AET ladbar)."""
+
     def getIcon(self):
         return icon("DofHelper.svg")
 
@@ -300,6 +302,31 @@ class ViewProviderDofHelper(JointObject.ViewProviderJoint):
 
     def canDelete(self, _obj):
         return True
+
+
+ViewProviderDofHelper.__module__ = "JointObject"
+ViewProviderDofHelper.__name__ = ViewProviderDofHelper.__qualname__ = "ViewProviderJoint"
+
+
+def _hookJointViewAttach():
+    """Beim Oeffnen geladene FreeCAD-Ansicht einer Hilfsbindung zu ViewProviderDofHelper."""
+    orig = JointObject.ViewProviderJoint.attach
+    if getattr(orig, "_aetHook", False):
+        return
+
+    def attach(self, vobj):
+        orig(self, vobj)
+        try:
+            if DofCore.isHelper(vobj.Object) and not isinstance(self, ViewProviderDofHelper):
+                self.__class__ = ViewProviderDofHelper
+        except Exception:
+            pass
+
+    attach._aetHook = True
+    JointObject.ViewProviderJoint.attach = attach
+
+
+_hookJointViewAttach()
 
 
 # ---------------------------------------------------------------------------
@@ -1000,6 +1027,23 @@ def _repairRun(doc):
     return False
 
 
+def _mirrorBodyCheck(doc):
+    import DofPattern
+
+    return bool(DofPattern.mirrorsToConvert(doc))
+
+
+def _mirrorBodyRun(doc):
+    """Aeltere Dateien: gespiegelte Formen in Spiegelkoerper legen (ohne AET ladbar)."""
+    import DofPattern
+
+    n = DofPattern.convertMirrors(doc)
+    if n:
+        App.Console.PrintMessage(trf("AET4FreeCAD: {} Spiegelung(en) auf Spiegelkörper umgestellt.\n", n))
+        return True
+    return False
+
+
 def _mirrorCheck(doc):
     import DofPattern
 
@@ -1140,6 +1184,7 @@ def registerFollowUps():
     AetRecompute.register(AetRecompute.Task("DoF-Anzeige", _markersCheck, lambda doc: False))
     AetRecompute.register(AetRecompute.Task("Bezüge", _refsCheck, _refsRun, waitForDialog=True))
     AetRecompute.register(AetRecompute.Task("DoF-Hilfsbindungen", _repairCheck, _repairRun))
+    AetRecompute.register(AetRecompute.Task("Spiegelkörper", _mirrorBodyCheck, _mirrorBodyRun, waitForDialog=True))
     AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
     AetRecompute.install()
     global _deleteObserver

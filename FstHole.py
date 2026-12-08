@@ -167,6 +167,22 @@ def isMirror(obj):
     return type(getattr(obj, "Proxy", None)).__name__ == "MirrorShape" and hasattr(obj, "HoleSources")
 
 
+def mirrorFor(obj):
+    """MirrorShape zu einem MirrorShape oder seinem Spiegelkoerper (DofPattern.MIRROR_OF)."""
+    if isMirror(obj):
+        return obj
+    m = getattr(obj, "AetMirror", None)
+    return m if m is not None and isMirror(m) else None
+
+
+def _mirrorTarget(mirror):
+    """Name, unter dem die Kopien den gespiegelten Koerper klemmen (Spiegelkoerper)."""
+    for o in mirror.InList:
+        if o.TypeId == "Part::Feature" and getattr(o, "AetMirror", None) is mirror:
+            return o.Name
+    return mirror.Name
+
+
 def _mirrors(data):
     doc = data.Document
     return [m for m in (doc.getObject(n) for n in getattr(data, "HoleMirrors", [])) if m is not None and isMirror(m)]
@@ -203,7 +219,7 @@ def cutMirror(mirror, shape):
         frame = G.frameByPath(mirror.Document, path.split("/"))
         if frame is None:
             continue
-        t = G.holeTool(part, toLocal=frame.inverse(), target=mirror.Name)
+        t = G.holeTool(part, toLocal=frame.inverse(), target=_mirrorTarget(mirror))
         if t is not None:
             tools.append(t)
     if not tools:
@@ -253,8 +269,8 @@ def sync(part, hits, msgs):
     for path, obj, tgt, frame in hits:
         if tgt.TypeId == "PartDesign::Body" and tgt.Document == doc:
             wanted[tgt.Name] = path
-        elif isMirror(tgt) and tgt.Document == doc:
-            mirrors[tgt.Name] = path
+        elif mirrorFor(tgt) is not None and tgt.Document == doc:
+            mirrors[mirrorFor(tgt).Name] = path
         else:
             others.append(obj.Label)
 

@@ -269,6 +269,11 @@ ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` un
 - Garnitur und Nieten hängen sich in interne Strukturen der Fasteners
   Workbench ein. Eine künftige Fasteners-Version kann das brechen.
 - Dokumente mit Garnituren oder Nieten brauchen AET4FreeCAD auch beim Öffnen.
+- Kopien, gespiegelte Bauteile und DoF-Bindungen werden auch ohne AET4FreeCAD
+  vollständig geladen und richtig angezeigt: die versteckten Bindungen werden als
+  Standard-Bindungen von FreeCAD gespeichert, jede gespiegelte Form als einfacher,
+  ausgeblendeter Körper. Bearbeiten lassen sie sich nur mit AET4FreeCAD. Ältere
+  Dateien werden beim Öffnen ab Version 0.6.0 umgestellt.
 
 ## Lizenz
 
