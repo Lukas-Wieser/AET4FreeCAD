@@ -1309,6 +1309,9 @@ class _MaterialObserver:
         if prop == "Simplified" and not self.busy:
             _simplifiedChanged(obj)
             return
+        if prop in _ITEM_PROPS and not self.busy:
+            _itemPropChanged(obj)
+            return
         if prop != MATERIAL or self.busy:
             return
         try:
@@ -1359,6 +1362,49 @@ def _simplifiedChanged(obj):
 
 _pendingDisplay = {}
 
+# Eigenschaften, die die Teile der Garnitur bestimmen: im Eigenschaften-Editor geaendert, baut die Garnitur
+# danach neu auf (der Dialog baut selbst auf; dann passen die Teile schon und es passiert nichts doppelt)
+_ITEM_PROPS = ("Diameter", "ScrewType", "HeadSide", "NutSide", "PatternX", "PatternY")
+
+
+def _itemPropChanged(obj):
+    if type(getattr(obj, "Proxy", None)).__name__ != DATA_TYPE or not App.GuiUp:
+        return
+    try:
+        doc = obj.Document
+        if doc.Restoring or (hasattr(obj, "isRestoring") and obj.isRestoring()) or inBatch(doc):
+            return
+    except Exception:
+        return
+    part = partOf(obj)
+    if part is None:
+        return
+    _pendingDisplay.setdefault(doc.Name, set()).add(part.Name)
+    from PySide import QtCore
+
+    QtCore.QTimer.singleShot(0, lambda n=doc.Name: _displayLater(n))
+
+
+def needsItemUpdate(part):
+    """Passen Typ, Durchmesser und Anzahl der Teile nicht mehr zu den Einstellungen der Garnitur?"""
+    data = dataOf(part)
+    if data is None:
+        return False
+    try:
+        full = _stackSpec(data) * len(boltPositions(data))
+        items = list(data.Items)
+        if len(items) != len(full) or list(data.ItemRoles) != [r for r, _ in full]:
+            return True
+        for (_, ftype), it in zip(full, items):
+            if it is None or it.Type != ftype:
+                return True
+            want = closestDiameter(ftype, data.Diameter)
+            if want and it.Diameter != want:
+                return True
+    except Exception:
+        return False
+    return False
+
 
 def needsDisplayUpdate(part):
     """Passen die Teile der Garnitur nicht zur eingestellten Darstellung?"""
@@ -1372,19 +1418,25 @@ def needsDisplayUpdate(part):
 
 
 def _displayLater(docname):
+    if _REBUILDING[0]:
+        from PySide import QtCore
+
+        QtCore.QTimer.singleShot(200, lambda: _displayLater(docname))  # nicht mitten in einem Neuaufbau
+        return
     names = _pendingDisplay.pop(docname, set())
     if not names or docname not in App.listDocuments():
         return
     doc = App.getDocument(docname)
     parts = [p for p in (doc.getObject(n) for n in sorted(names)) if p is not None and isGarniturPart(p)]
-    parts = [p for p in parts if needsDisplayUpdate(p)]
-    if not parts:
+    todo = [(p, needsItemUpdate(p)) for p in parts]
+    todo = [(p, items) for p, items in todo if items or needsDisplayUpdate(p)]
+    if not todo:
         return
-    doc.openTransaction(tr("Darstellung umschalten"))
+    doc.openTransaction(tr("Garnitur aktualisieren") if any(i for _, i in todo) else tr("Darstellung umschalten"))
     try:
         with batch(doc):
-            for p in parts:
-                rebuild(p, measure=False)
+            for p, items in todo:
+                rebuild(p, measure=items)  # andere Groesse: Laenge neu ermitteln
         doc.commitTransaction()
     except Exception as e:
         doc.abortTransaction()
@@ -1738,12 +1790,34 @@ def _stackSpec(data):
     )
 
 
+_REBUILDING = [0]  # laufende rebuild()-Aufrufe: verzoegerte Aktualisierungen warten
+_SHRUNK = set()  # Garnituren, deren Bohrung im letzten Aufbau kleiner wurde
+
+
 def rebuild(part, refresh=False, measure=True):
     """Garnitur vollstaendig aktualisieren. Nicht waehrend eines Recompute aufrufen.
 
     refresh: Flaechensystem aus der aktuellen Geometrie neu bestimmen.
     measure: Klemmlaenge und Klemmteile neu ermitteln.
     """
+    _REBUILDING[0] += 1
+    try:
+        _SHRUNK.discard(part.Name)
+        res = _rebuild(part, refresh, measure)
+        if part.Name in _SHRUNK and inBatch(part.Document):
+            _BATCH[part.Document.Name][2].add(part.Name)  # nach endBatch noch einmal messen
+        elif part.Name in _SHRUNK:
+            # kleinere Bohrung: gemessen wurde mit dem Pruefring der alten, groesseren Bohrung (die
+            # Strahlen duerfen nicht in die noch vorhandenen Loecher fallen); jetzt sind die Bohrungen
+            # angepasst, also noch einmal mit dem richtigen Ring messen (an schraegen Teilen anders)
+            res = _rebuild(part, False, True)
+        return res
+    finally:
+        _SHRUNK.discard(part.Name)
+        _REBUILDING[0] -= 1
+
+
+def _rebuild(part, refresh, measure):
     data = dataOf(part)
     doc = part.Document
     msgs = []
@@ -1875,6 +1949,8 @@ def rebuild(part, refresh=False, measure=True):
 
     FstHole.sync(part, hits if measure else None, msgs)
     data.CutDiameter = maxHoleDiameter(data)
+    if measure and cutD > data.CutDiameter + 1e-6:
+        _SHRUNK.add(part.Name)
 
     # in der Baugruppe am Bauteil halten
     _syncHoldJoint(part, data)
@@ -1939,7 +2015,7 @@ def beginBatch(doc):
     Garnituren derselben Stapelung stoeren nicht (die Pruefstrahlen laufen
     ausserhalb der Bohrung). Aufrufe duerfen geschachtelt werden.
     """
-    entry = _BATCH.setdefault(doc.Name, [0, set()])
+    entry = _BATCH.setdefault(doc.Name, [0, set(), set()])
     entry[0] += 1
     if entry[0] == 1:
         _startCandCache(doc)
@@ -1959,6 +2035,10 @@ def endBatch(doc):
     _endCandCache(doc)
     parts = [p for p in (doc.getObject(n) for n in sorted(entry[1])) if p is not None and isGarniturPart(p)]
     _finish(doc, parts)
+    # kleiner gewordene Bohrungen sind jetzt angepasst: mit dem richtigen Pruefring nachmessen
+    for p in (doc.getObject(n) for n in sorted(entry[2])):
+        if p is not None and isGarniturPart(p):
+            rebuild(p)
     return len(parts)
 
 

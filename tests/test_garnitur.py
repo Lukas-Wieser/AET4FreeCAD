@@ -615,6 +615,41 @@ def testDiameterChange():
         check("{}: Bohrung Ø{}".format(d, hole), near(dv, math.pi * (hole / 2) ** 2 * 10, 1.0), "ΔV={:.1f}".format(dv))
     App.closeDocument(doc.Name)
 
+    # zwei Schrauben, schraeges Teil darunter: beim Verkleinern misst schon der erste Aufbau wie ein zweiter
+    # (der Pruefring der alten, groesseren Bohrung ergibt am schraegen Teil eine andere Klemmlaenge)
+    doc = App.newDocument("Verkleinern")
+    top = plateBody(doc, "Blech", 0, 10, size=(200, 60))
+    slope = doc.addObject("Part::Feature", "Schraeg")
+    box = Part.makeBox(200, 60, 8, App.Vector(0, 0, -8))
+    box.rotate(App.Vector(0, 30, 0), App.Vector(1, 0, 0), 15)
+    slope.Shape = box
+    doc.recompute()
+    part = G.create(doc, top.Name, topFaceName(top.Shape, 10))
+    data = G.dataOf(part)
+    data.OffsetX, data.OffsetY = G.offsetsFromPoint(data, App.Vector(100, 30, 10))
+    data.PatternX = "60"
+    data.PatternCentered = True
+    for simple in (False, True):
+        data.Simplified = simple
+        data.Diameter = "M20"
+        G.rebuild(part)
+        data.Diameter = "M8"
+        check("Verkleinern: Teile passen nicht mehr zur Größe (Eigenschaften-Editor)", G.needsItemUpdate(part))
+        G.rebuild(part)
+        check("Verkleinern: Teile passen zur Größe", not G.needsItemUpdate(part))
+        first = (round(data.ClampLength.Value, 4), [round(c, 4) for c in data.BoltClamps])
+        G.rebuild(part)
+        second = (round(data.ClampLength.Value, 4), [round(c, 4) for c in data.BoltClamps])
+        items = list(data.Items)
+        check("Verkleinern (vereinfacht={}): 2 Schrauben, alle M8".format(simple),
+              len(items) == 2 * len(G._stackSpec(data)) and all(it.Diameter == "M8" for it in items),
+              str([it.Diameter for it in items]))
+        check("Verkleinern (vereinfacht={}): erster Aufbau misst wie ein zweiter".format(simple), first == second,
+              "{} / {}".format(first, second))
+        check("Verkleinern (vereinfacht={}): schräges Teil geklemmt".format(simple), "Schraeg" in data.ClampedTargets,
+              str(list(data.ClampedTargets)))
+    App.closeDocument(doc.Name)
+
 
 def testSimplified():
     """Vereinfachte Darstellung: gleiche Laengen und Lagen, einfache Koerper, Gruppe schaltet alle."""

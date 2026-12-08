@@ -65,13 +65,9 @@ class ViewProviderGarniturData:
     def getIcon(self):
         return icon("Garnitur.svg")
 
-    def claimChildren(self):
-        # Schrauben, Muttern, Scheiben im Baum unter den Garnitur-Daten (wie die Skizze unter dem
-        # Block im Body): die Garnitur zeigt dann nur Ursprung und Daten. Sie bleiben im App::Part.
-        try:
-            return [it for it in self.Object.Items if it is not None]
-        except Exception:
-            return []
+    # Kein claimChildren() fuer die Teile (0.5.1): FreeCAD nimmt von einem Geschwister beanspruchte Kinder aus
+    # den Unterobjekten des App::Part, Part.getShape(Garnitur) wird im GUI leer (Kopien ohne Form, Hilfs-
+    # bindungen 'hat keine Ecke', Neuaufbau bricht ab).
 
     def doubleClicked(self, vobj):
         return startEdit(vobj.Object)
