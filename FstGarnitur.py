@@ -638,6 +638,145 @@ def _boxHits(localBox, placement, box):
     return gb.intersect(box)
 
 
+# ---------------------------------------------------------------------------
+# Kandidaten-Cache im Batch: candidates() laeuft sonst fuer jede Messung den
+# ganzen Baum ab und holt jede Form (Part.getShape) -- bei vielen Garnituren
+# O(Garnituren x Teile). Im Batch werden Form und globaler Huellquader je Teil
+# einmal bestimmt; ein Dokument-Beobachter meldet Aenderungen.
+# ---------------------------------------------------------------------------
+
+_CAND = {}  # Dokumentname -> Cache (siehe _startCandCache)
+_OWN_MODULES = ("FstGarnitur", "FstHole", "DofCore", "DofPattern", "JointObject", "FastenersCmd", "PEMInserts",
+                "FastenerBase")
+_TREE_PROPS = ("Placement", "Visibility", "Group", "LinkedObject", "LinkPlacement", "ElementList")
+
+
+def _ownObject(obj):
+    """Objekt der Garnituren selbst (Teile, Daten, Bohrungen, Bindungen): aendert die Kandidaten nicht."""
+    try:
+        if obj.TypeId in SKIP_TYPES or obj.TypeId.startswith("Assembly::"):
+            return True
+        if type(getattr(obj, "Proxy", None)).__module__ in _OWN_MODULES:
+            return True
+        if isGarniturPart(obj):
+            return True
+        par = obj.getParentGeoFeatureGroup()
+        return par is not None and isGarniturPart(par)
+    except Exception:
+        return False
+
+
+class _CandObserver:
+    def _cache(self, obj):
+        try:
+            return _CAND.get(obj.Document.Name)
+        except Exception:
+            return None
+
+    def slotCreatedObject(self, obj):
+        c = self._cache(obj)
+        if c is not None:
+            c["new"].add(obj.Name)  # Proxy fehlt noch: erst bei der naechsten Messung einordnen
+
+    def slotDeletedObject(self, obj):
+        c = self._cache(obj)
+        if c is not None and not _ownObject(obj):
+            c["walk"] = True
+
+    def slotChangedObject(self, obj, prop):
+        if prop != "Shape" and prop not in _TREE_PROPS:
+            return
+        c = self._cache(obj)
+        if c is None or obj.Name in c["new"] or _ownObject(obj):
+            return
+        if prop == "Shape":
+            c["dirty"].add(obj.Name)
+        else:
+            c["walk"] = True
+
+
+_OBSERVER = None
+
+
+def _startCandCache(doc):
+    global _OBSERVER
+    if _OBSERVER is None:
+        _OBSERVER = _CandObserver()
+        App.addDocumentObserver(_OBSERVER)
+    # roots: Wurzel -> Eintraege; shapes: (Pfad, Name) -> (Lage, Eintrag); new/dirty: gemeldete Objekte;
+    # walk: Baum neu ablaufen (die Formen unveraenderter Teile bleiben)
+    _CAND[doc.Name] = {"roots": {}, "shapes": {}, "new": set(), "dirty": set(), "walk": False}
+
+
+def _endCandCache(doc):
+    _CAND.pop(doc.Name, None)
+
+
+def _globalBox(localBox, placement):
+    if not localBox.isValid():
+        return None
+    gb = App.BoundBox()
+    for i in range(8):
+        gb.add(placement.multVec(localBox.getPoint(i)))
+    return gb
+
+
+def _candEntry(cand):
+    """[Kandidat, lokale Form, globaler Huellquader oder None, hat Volumen (None = noch nicht bestimmt)]."""
+    shape = localShape(cand[1])
+    if shape is None:
+        return None
+    return [cand, shape, _globalBox(shape.BoundBox, cand[3]), None]
+
+
+def _walkEntries(c, root):
+    """Kandidaten neu ablaufen; Form und Huellquader unveraenderter Teile (gleicher Pfad, gleiche Lage, keine
+    gemeldete Formaenderung) aus dem Cache."""
+    shapes = c["shapes"]
+    dirty = c["dirty"]
+    res = []
+    for cand in candidates(root):
+        k = (tuple(cand[0]), cand[1].Name)
+        pk = _placementKey(cand[3])
+        old = shapes.get(k)
+        if old is not None and old[0] == pk and cand[1].Name not in dirty and cand[2].Name not in dirty:
+            e = old[1]
+            if e is not None:
+                e = [cand] + e[1:]
+        else:
+            e = _candEntry(cand)
+        shapes[k] = (pk, e)
+        if e is not None:
+            res.append(e)
+    return res
+
+
+def _candidateEntries(root):
+    doc = root.Document if root is not None else App.ActiveDocument
+    c = _CAND.get(doc.Name) if doc is not None else None
+    if c is None:
+        return [x for x in (_candEntry(cd) for cd in candidates(root)) if x is not None]
+    if c["new"]:
+        for n in c["new"]:
+            o = doc.getObject(n)
+            if o is not None and _visible(o) and not _ownObject(o):
+                c["walk"] = True
+                break
+        c["new"].clear()
+    if c["walk"] or c["dirty"]:
+        # Formaenderungen: betroffene Eintraege neu bestimmen (beim Ablaufen); ein Teil ohne Form,
+        # das jetzt eine hat, taucht dabei ebenfalls auf
+        c["roots"].clear()
+        c["walk"] = False
+    key = root.Name if root is not None else ""
+    entries = c["roots"].get(key)
+    if entries is None:
+        entries = _walkEntries(c, root)
+        c["roots"][key] = entries
+        c["dirty"].clear()
+    return entries
+
+
 def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
     """Klemmlaenge entlang -z von frame.
 
@@ -668,16 +807,16 @@ def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
         rayBox.add(o + d * (dist + 0.05 + over))
     rayBox.enlarge(0.1)
     relevant = []
-    for cand in candidates(root):
+    for e in _candidateEntries(root):
+        cand, shape, gbox = e[0], e[1], e[2]
         path, obj, tgt, cframe = cand
         if obj.Name in exclude or tgt.Name in exclude:
             continue
-        shape = localShape(obj)
-        if shape is None:
+        if gbox is not None and not gbox.intersect(rayBox):
             continue
-        if not _boxHits(shape.BoundBox, cframe, rayBox):
-            continue
-        if not shape.Solids:
+        if e[3] is None:
+            e[3] = bool(shape.Solids)
+        if not e[3]:
             continue
         relevant.append((cand, shape))
 
@@ -1035,8 +1174,12 @@ def installMaterialObserver():
         App.addDocumentObserver(_materialObserver)
 
 
-def create(doc, rootName, faceSub, pointSub="", dirSub=""):
-    """Neue Garnitur an einer Flaeche. Gibt das App::Part zurueck."""
+def create(doc, rootName, faceSub, pointSub="", dirSub="", build=True):
+    """Neue Garnitur an einer Flaeche. Gibt das App::Part zurueck.
+
+    build=False: noch nicht aufbauen (kein Messen, keine Teile) -- fuer Skripte, die danach Typ, Durchmesser und
+    Raster setzen und dann einmal rebuild() aufrufen (sonst wird mit den Vorgaben gemessen und gebaut und gleich
+    wieder umgebaut)."""
     assembly = assemblyFor(doc, rootName, faceSub)
     part = doc.addObject("App::Part", "Garnitur")
     if assembly is not None:
@@ -1058,7 +1201,10 @@ def create(doc, rootName, faceSub, pointSub="", dirSub=""):
         import FstGarniturGui
 
         FstGarniturGui.ViewProviderGarniturData(data.ViewObject)
-    rebuild(part, refresh=True)
+    if build:
+        rebuild(part, refresh=True)
+    else:
+        refreshFrame(data)
     return part
 
 
@@ -1295,41 +1441,49 @@ def _setPartPlacement(part, globalFrame):
     part.Placement = pf.inverse() * globalFrame
 
 
-def _newItem(doc, part, ftype):
+# Fasteners-Teile werden nur berechnet, wenn ihre Form gebraucht wird (_height) oder beim Dokument-Recompute:
+# vorher lief execute() je Teil bis zu fuenfmal (Anlegen, Typ, Durchmesser, Hoehe, Laenge).
+
+
+def _needsShape(item):
+    return "Touched" in item.State or "Invalid" in item.State or item.Shape.isNull()
+
+
+def _newItem(doc, part, ftype, diam=None):
     fc, sm = fasteners()
     a = doc.addObject("Part::FeaturePython", sm.GetTypeName(ftype))
     fc.FSScrewObject(a, ftype, None)
     if App.GuiUp:
         fc.FSViewProviderTree(a.ViewObject)
     part.addObject(a)
-    a.recompute()
+    if diam:
+        _setDiameter(a, diam)
     return a
 
 
-def _ensureItem(doc, part, current, ftype):
+def _ensureItem(doc, part, current, ftype, diam=None):
     if current is not None:
         try:
             if current.Type == ftype:
                 return current
             if ftype in current.getEnumerationsOfProperty("Type"):
                 current.Type = ftype
-                current.recompute()
                 return current
         except Exception:
             pass
         doc.removeObject(current.Name)
-    return _newItem(doc, part, ftype)
+    return _newItem(doc, part, ftype, diam)
 
 
 def _setDiameter(item, diam):
     d = closestDiameter(item.Type, diam)
     if d and item.Diameter != d:
         item.Diameter = d
-        item.recompute()
 
 
 def _height(item):
-    item.recompute()
+    if _needsShape(item):
+        item.recompute()
     bb = item.Shape.optimalBoundingBox() if not item.Shape.isNull() else None
     return (bb.ZMax - bb.ZMin) if bb else 0.0
 
@@ -1417,7 +1571,7 @@ def rebuild(part, refresh=False, measure=True):
         cur = old[i] if i < len(old) and i < len(roles) and roles[i] == role else None
         if cur is None and i < len(old) and old[i] is not None:
             doc.removeObject(old[i].Name)
-        items.append(_ensureItem(doc, part, cur, ftype))
+        items.append(_ensureItem(doc, part, cur, ftype, diam))
     for o in old[len(full):]:
         if o is not None:
             doc.removeObject(o.Name)
@@ -1442,8 +1596,13 @@ def rebuild(part, refresh=False, measure=True):
         screw = bitems[len(data.HeadSide)]
         length = _pickLength(screw, headSum + cb + nutSum + data.Protrusion.Value, msgs)
         if length is not None and screw.Length != length:
+            try:
+                ok = length in screw.getEnumerationsOfProperty("Length")
+            except Exception:
+                ok = False
+            if not ok:
+                screw.recompute()  # die Laengenliste passt Fasteners erst in execute() an Typ und Durchmesser an
             screw.Length = length
-        screw.recompute()
         lengths.append(length or "?")
 
         # Lagen (im Garnitur-System; Material bei z < 0)
@@ -1462,7 +1621,9 @@ def rebuild(part, refresh=False, measure=True):
                     App.Vector(0, 0, -cb - s_nut), App.Rotation(App.Vector(1, 0, 0), 180)
                 )
                 s_nut += h
-            it.Placement = at * (flip * local if data.Reverse else local)
+            pl = at * (flip * local if data.Reverse else local)
+            if not it.Placement.isSame(pl, 1e-9):
+                it.Placement = pl
     uniq = sorted(set(lengths), key=lambda l: float(l) if _isNumber(l) else 1e9)
     data.ScrewLength = "/".join(str(l) for l in uniq)
 
@@ -1537,6 +1698,8 @@ def beginBatch(doc):
     """
     entry = _BATCH.setdefault(doc.Name, [0, set()])
     entry[0] += 1
+    if entry[0] == 1:
+        _startCandCache(doc)
 
 
 def endBatch(doc):
@@ -1550,6 +1713,7 @@ def endBatch(doc):
     if entry[0] > 0:
         return 0
     del _BATCH[doc.Name]
+    _endCandCache(doc)
     parts = [p for p in (doc.getObject(n) for n in sorted(entry[1])) if p is not None and isGarniturPart(p)]
     _finish(doc, parts)
     return len(parts)
