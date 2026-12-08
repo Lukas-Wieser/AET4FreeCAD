@@ -691,6 +691,28 @@ def testBatch():
           "{:.1f}".format(vol_top - top.Shape.Volume))
     xs = sorted(round(p.Placement.Base.x) for p in parts)
     check("Stapel: Lagen", xs == [100, 250, 400], str(xs))
+    labels = sorted(p.Label for p in parts)
+    check("Stapel: automatische Bezeichnung auch ab der zweiten Garnitur",
+          all(G.isAutoGarniturLabel(l) and "×M" in l for l in labels), str(labels))
+    # aeltere Garnitur mit der Vorgabe 'Garnitur' (ohne Merker) wird beim Neuberechnen benannt
+    p = parts[1]
+    p.removeProperty("AetAutoLabel")
+    p.Label = "Garnitur"
+    G.rebuild(p)
+    check("Stapel: Vorgabe-Bezeichnung wird nachgeführt", "×M" in p.Label, p.Label)
+    # Klemmlaenge analytisch = mit common, auch mit Bohrungen (gekruemmte Flaechen im Strahlbereich)
+    res = {}
+    for flag in (False, True):
+        G.ANALYTIC_CLAMP = flag
+        G._CLAMP_CACHE.clear()
+        res[flag] = []
+        for p in parts:
+            G.rebuild(p)
+            d = G.dataOf(p)
+            res[flag].append((round(d.ClampLength.Value, 4), sorted(d.ClampedTargets)))
+    G.ANALYTIC_CLAMP = True
+    check("Stapel: Klemmlänge analytisch wie mit common", res[False] == res[True] and res[True][0][0] == 25.0,
+          str(res))
     App.closeDocument(doc.Name)
 
 

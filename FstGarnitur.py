@@ -580,6 +580,109 @@ def _intervals(shape, rays, origin, d, bb):
     return res
 
 
+# Klemmlaenge an ebenen Flaechen ohne Boolesche Operation messen (False: immer common, zum Vergleich)
+ANALYTIC_CLAMP = True
+
+# Ebenen der planaren Flaechen je Form (Lage der Form eingerechnet): (Flaeche, Huellquader, Punkt, Normale)
+# oder (Flaeche, Huellquader, None, None) fuer gekruemmte Flaechen. Schluessel: hashCode der Form, mit Verweis.
+_FACE_PLANES = {}
+
+
+def _facePlanes(solid):
+    key = solid.hashCode()
+    hit = _FACE_PLANES.get(key)
+    if hit is not None and hit[0].isSame(solid):
+        return hit[1]
+    res = []
+    for f in solid.Faces:
+        p = n = None
+        surf = f.Surface
+        if isinstance(surf, Part.Plane):
+            # Punkt und Normale ueber die Flaeche selbst: enthaelt die Lage der Form
+            u0, u1, v0, v1 = f.ParameterRange
+            uv = ((u0 + u1) / 2.0, (v0 + v1) / 2.0)
+            p = f.valueAt(*uv)
+            n = f.normalAt(*uv)
+        res.append((f, f.BoundBox, p, n))
+    if len(_FACE_PLANES) > 4000:
+        _FACE_PLANES.clear()
+    _FACE_PLANES[key] = (solid, res)
+    return res
+
+
+def _rayHits(planes, o, d, L, tol=1e-6):
+    """Schnittparameter t der Geraden o + t*d mit den Flaechen (alle t, auch ausserhalb 0..L).
+
+    None, wenn eine gekruemmte Flaeche den Strahlbereich beruehrt oder ein Fall
+    nicht eindeutig ist (Strahl in einer Flaechenebene): dann misst common.
+    """
+    # gekruemmte Flaechen nur im Strahlbereich pruefen
+    near = App.BoundBox()
+    near.add(o)
+    near.add(o + d * L)
+    near.enlarge(0.01)
+    ts = []
+    for f, fb, p, n in planes:
+        if p is None:
+            if fb.intersect(near):
+                return None
+            continue
+        den = n.dot(d)
+        if abs(den) < 1e-9:
+            if abs(n.dot(o - p)) < 1e-6:
+                return None           # Strahl liegt in der Flaechenebene
+            continue
+        t = n.dot(p - o) / den
+        q = o + d * t
+        if not _nearBox(fb, q):
+            continue
+        if f.isInside(q, 1e-6, True):
+            ts.append(t)
+    ts.sort()
+    # Treffer an Kanten (zwei Flaechen, gleicher Punkt) zusammenfassen
+    out = []
+    for t in ts:
+        if out and t - out[-1] < 1e-5:
+            continue
+        out.append(t)
+    if len(out) % 2:
+        return None
+    return out
+
+
+def _nearBox(bb, q, tol=1e-4):
+    return (bb.XMin - tol <= q.x <= bb.XMax + tol and bb.YMin - tol <= q.y <= bb.YMax + tol
+            and bb.ZMin - tol <= q.z <= bb.ZMax + tol)
+
+
+def _intervalsFast(shape, origins, d, L, origin, bb):
+    """Wie _intervals, fuer ebene Flaechen ohne Boolesche Operation: Gerade mit den
+    Flaechenebenen schneiden, Treffer mit face.isInside pruefen. Strahlen, die eine
+    gekruemmte Flaeche beruehren (oder unklar sind), misst common."""
+    if not bb.intersect(shape.BoundBox):
+        return []
+    res = []
+    for solid in shape.Solids:
+        if not bb.intersect(solid.BoundBox):
+            continue
+        planes = _facePlanes(solid)
+        slow = []
+        for o in origins:
+            ts = _rayHits(planes, o, d, L)
+            if ts is None:
+                slow.append(o)
+                continue
+            for i in range(0, len(ts), 2):
+                a, b = max(ts[i], 0.0), min(ts[i + 1], L)
+                if b - a > 1e-4:
+                    off = (o - origin).dot(d)
+                    res.append((a + off, b + off))
+        if slow:
+            rays = Part.makeCompound([Part.LineSegment(o, o + d * L).toShape() for o in slow])
+            res.extend(_intervals(solid, rays, origin, d, bb))
+    return res
+
+
 # Ergebnisse von measureClamp: Schluessel aus Lage, Pruefparametern und den
 # beteiligten Teilen (Lage und Form). Aendert sich nichts, wird nicht neu geschnitten.
 _CLAMP_CACHE = {}
@@ -683,16 +786,45 @@ class _CandObserver:
         if c is not None and not _ownObject(obj):
             c["walk"] = True
 
+    def slotBeforeChangeObject(self, obj, prop):
+        if prop != "Group":
+            return
+        c = self._cache(obj)
+        if c is not None:
+            try:
+                c["before"][obj.Name] = {x.Name for x in obj.Group}
+            except Exception:
+                pass
+
     def slotChangedObject(self, obj, prop):
         if prop != "Shape" and prop not in _TREE_PROPS:
             return
         c = self._cache(obj)
-        if c is None or obj.Name in c["new"] or _ownObject(obj):
+        if c is None:
+            return
+        before = c["before"].pop(obj.Name, None) if prop == "Group" else None
+        if obj.Name in c["new"] or _ownObject(obj):
             return
         if prop == "Shape":
             c["dirty"].add(obj.Name)
+        elif before is not None and _onlyHiddenMembers(obj, before):
+            return  # z. B. neue Garnitur in 'Verbindungsmittel', versteckte Hilfskoerper in Ordnern
         else:
             c["walk"] = True
+
+
+def _onlyHiddenMembers(group, before):
+    """Gruppe hat nur eigene oder ausgeblendete Objekte gewonnen oder verloren (aendert die Kandidaten nicht)."""
+    try:
+        now = {x.Name for x in group.Group}
+    except Exception:
+        return False
+    doc = group.Document
+    for n in now ^ before:
+        o = doc.getObject(n)
+        if o is not None and _visible(o) and not _ownObject(o):
+            return False
+    return True
 
 
 _OBSERVER = None
@@ -705,7 +837,7 @@ def _startCandCache(doc):
         App.addDocumentObserver(_OBSERVER)
     # roots: Wurzel -> Eintraege; shapes: (Pfad, Name) -> (Lage, Eintrag); new/dirty: gemeldete Objekte;
     # walk: Baum neu ablaufen (die Formen unveraenderter Teile bleiben)
-    _CAND[doc.Name] = {"roots": {}, "shapes": {}, "new": set(), "dirty": set(), "walk": False}
+    _CAND[doc.Name] = {"roots": {}, "shapes": {}, "new": set(), "dirty": set(), "walk": False, "before": {}}
 
 
 def _endCandCache(doc):
@@ -828,16 +960,32 @@ def measureClamp(frame, dist, probeRadius, exclude=(), root=None):
         clamp, paths = cached
         return clamp, [c for c, _ in relevant if tuple(c[0]) in paths]
 
-    # alle Strahlen in einem Verbund: ein Schnitt je Koerper statt einer je Strahl
-    rays = Part.makeCompound([Part.LineSegment(o, o + d * (dist + 0.05 + over)).toShape() for o in origins])
+    Lr = dist + 0.05 + over
+    if not ANALYTIC_CLAMP:
+        # alle Strahlen in einem Verbund: ein Schnitt je Koerper statt einer je Strahl
+        rays = Part.makeCompound([Part.LineSegment(o, o + d * Lr).toShape() for o in origins])
     for cand, shape in relevant:
-        shape = shape.copy()
         cframe = cand[3]
-        shape.Placement = cframe
+        if ANALYTIC_CLAMP:
+            # Strahlen ins System der Form (statt die Form zu kopieren und zu verschieben):
+            # global = cframe * P0^-1 * lokal, P0 = Lage der Form
+            T = shape.Placement.multiply(cframe.inverse())
+            lo = [T.multVec(o) for o in origins]
+            ld = T.Rotation.multVec(d)
+            lbox = App.BoundBox()
+            for o in lo:
+                lbox.add(o)
+                lbox.add(o + ld * Lr)
+            lbox.enlarge(0.1)
+            spans = _intervalsFast(shape, lo, ld, Lr, T.multVec(start), lbox)
+        else:
+            shape = shape.copy()
+            shape.Placement = cframe
+            spans = _intervals(shape, rays, start, d, rayBox)
         found = False
         # alle Strahlen beginnen in derselben Ebene quer zu d: der Abstand
         # entlang d ist fuer jeden Strahl (pt - start) . d
-        for a, b in _intervals(shape, rays, start, d, rayBox):
+        for a, b in spans:
             a -= 0.05
             b -= 0.05
             if b > 1e-3 and b <= dist + 1e-3:
@@ -1003,6 +1151,9 @@ def isAutoGarniturLabel(label):
     words = {"Garnitur", tr("Garnitur {}{}x{}").split("{")[0].strip()}
     for w in words:
         if re.match(r"^{}\s+(\d+\s*[×x]\s*)?M[\d.,]+x[\d/?.,]+(\s+\d{{3}})?$".format(re.escape(w)), label):
+            return True
+        # Vorgabe beim Anlegen ('Garnitur', 'Garnitur006', 'Garnitur 002'): noch nie benannt
+        if re.match(r"^{}\s*(\d{{3}})?$".format(re.escape(w)), label):
             return True
     return False
 
@@ -1255,6 +1406,9 @@ def create(doc, rootName, faceSub, pointSub="", dirSub="", build=True):
     wieder umgebaut)."""
     assembly = assemblyFor(doc, rootName, faceSub)
     part = doc.addObject("App::Part", "Garnitur")
+    import DofCore
+
+    _mark(part, DofCore.AUTO_LABEL, part.Label)  # Bezeichnung automatisch: rebuild setzt 'Garnitur 1×M12x60 001'
     if assembly is not None:
         group = connectorGroup(assembly)
         group.addObject(part)
