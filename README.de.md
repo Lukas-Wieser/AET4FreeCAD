@@ -10,9 +10,9 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 |---|---|---|
 | <img src="icons/DofJoint.svg" width="32"> | **DoF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
 | <img src="icons/ShowDof.svg" width="32"> | **Freiheitsgrade anzeigen** | Verbleibende Freiheitsgrade eines Bauteils anzeigen |
-| <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Bauteil in einer oder zwei Richtungen vervielfältigen |
-| <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Bauteil um eine Achse vervielfältigen |
-| <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Gespiegeltes Bauteil an einer Ebene erzeugen |
+| <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen |
+| <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Ein oder mehrere Bauteile um eine Achse vervielfältigen |
+| <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Ein oder mehrere Bauteile an einer Ebene spiegeln |
 | <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
 | <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
@@ -89,19 +89,28 @@ Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
 
 ![Rechteck-Anordnung](docs/images/anordnen.png)
 
-Befehl starten, Bauteil wählen, Einstellungen setzen. Die Vorschau
-aktualisiert sich sofort.
+Befehl starten, ein oder mehrere Bauteile wählen, Einstellungen setzen. Die
+Vorschau aktualisiert sich sofort. Vorher ausgewählte Bauteile werden übernommen,
+weitere kommen durch Anklicken dazu (beim *Spiegeln* über *Bauteile hinzufügen*)
+und lassen sich mit *Bauteil entfernen* wieder herausnehmen. Alle Bauteile haben
+dieselben Einstellungen; eine Achse oder Ebene „durch Bauteilmitte“ geht durch die
+gemeinsame Mitte aller Bauteile, die Gruppe wird also als Ganzes gedreht oder
+gespiegelt.
 
 - **Rechteck**: zwei Richtungen, jeweils Anzahl und Abstand
 - **Radial**: Drehachse, Anzahl und Gesamtwinkel
-- **Spiegeln**: Spiegelebene. Es entsteht ein eigener gespiegelter Körper. Bewegt
+- **Spiegeln**: Spiegelebene. Sind die Bauteile gewählt, wartet der Dialog auf
+  die Spiegelebene (ebene Fläche oder Ebene); bis dahin zeigt die Vorschau die
+  Ebene durch die Mitte. Es entsteht ein eigener gespiegelter Körper. Bewegt
   sich das Original (z. B. durch eine geänderte Bindung), wird nach dem
   Neuberechnen automatisch neu gespiegelt.
 
 ![Spiegeln](docs/images/spiegeln.png)
 
 Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
-an das Original gebunden. Ein Doppelklick auf das Muster öffnet die Einstellungen
+an das Original gebunden. Jedes Bauteil bekommt im Baum ein eigenes Muster. Ein
+Doppelklick auf das Muster öffnet die Einstellungen – zusammen mit den Mustern
+aller Bauteile, die gemeinsam angelegt wurden –
 wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
 
 **Im Baum** liegen Original und Kopien in einer Gruppe, z. B. *Fußwinkel (4×)*;

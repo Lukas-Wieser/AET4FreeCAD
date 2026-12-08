@@ -10,9 +10,9 @@ cost calculation in the *Mass Properties* dialog.
 |---|---|---|
 | <img src="icons/DofJoint.svg" width="32"> | **DoF Joint** | Lock each degree of freedom individually, similar to Inventor |
 | <img src="icons/ShowDof.svg" width="32"> | **Show degrees of freedom** | Show the remaining degrees of freedom of a part |
-| <img src="icons/PatternRect.svg" width="32"> | **Rectangular pattern** | Copy a part in one or two directions |
-| <img src="icons/PatternRadial.svg" width="32"> | **Polar pattern** | Copy a part around an axis |
-| <img src="icons/Mirror.svg" width="32"> | **Mirror** | Create a mirrored part at a plane |
+| <img src="icons/PatternRect.svg" width="32"> | **Rectangular pattern** | Copy one or more parts in one or two directions |
+| <img src="icons/PatternRadial.svg" width="32"> | **Polar pattern** | Copy one or more parts around an axis |
+| <img src="icons/Mirror.svg" width="32"> | **Mirror** | Mirror one or more parts at a plane |
 | <img src="icons/Garnitur.svg" width="32"> | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
 | <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
@@ -89,19 +89,27 @@ free rotations, together with their number.
 
 ![Rectangular pattern](docs/images/en/pattern.png)
 
-Start the command, select the part, adjust the settings. The preview updates
-immediately.
+Start the command, select one or more parts, adjust the settings. The preview
+updates immediately. Parts selected beforehand are taken over; further parts are
+added by clicking them (for *Mirror* with *Add parts*) and removed again with
+*Remove part*. All parts share the same settings, and an axis or plane "through
+the part centre" goes through the common centre of all parts, so the group is
+rotated or mirrored as a whole.
 
 - **Rectangular**: two directions, each with count and spacing
 - **Polar**: rotation axis, count and total angle
-- **Mirror**: mirror plane. A separate mirrored body is created. If the original
+- **Mirror**: mirror plane. Once the parts are chosen, the dialog waits for the
+  mirror plane (a planar face or a plane); until then the preview uses the plane
+  through the centre. A separate mirrored body is created. If the original
   moves (e.g. because of a changed joint), it is mirrored again automatically
   after recomputing.
 
 ![Mirror](docs/images/en/mirror.png)
 
 Every copy is a part of its own, i.e. a link to the original, and is fixed to the
-original by a joint. Double-clicking the pattern opens its settings again.
+original by a joint. Each part gets a pattern of its own in the tree.
+Double-clicking the pattern opens its settings again, together with the patterns
+of all parts that were created with it.
 Deleting the pattern deletes the copies too.
 
 **In the tree** the original and its copies sit in one group, e.g. *Bracket (4×)*;

@@ -795,6 +795,8 @@ class DofPattern:
         add("App::PropertyString", "Status", tr("Muster"), tr("Zustand"))
         if add("App::PropertyString", "SourceKey", tr("Muster"), tr("Lage des Originals beim letzten Spiegeln")):
             obj.setEditorMode("SourceKey", 2)
+        if add("App::PropertyString", "Batch", tr("Muster"), tr("Gemeinsam angelegte Muster (mehrere Bauteile)")):
+            obj.setEditorMode("Batch", 2)
         obj.setEditorMode("Status", 1)
         obj.setEditorMode("MirrorShape", 1)
 
@@ -854,6 +856,39 @@ def _migrateLater(docname, name):
 
 def isPattern(obj):
     return getattr(obj, "Proxy", None).__class__.__name__ == "DofPattern"
+
+
+# Einstellungen, die alle Muster einer gemeinsamen Anlage (mehrere Bauteile) teilen
+SHARED = ("Dir1", "Count1", "Spacing1", "Dir2", "Count2", "Spacing2", "AxisBase", "AxisDir",
+          "RadialCount", "RadialAngle", "PlaneBase", "PlaneNormal", "IncludeGarnituren")
+
+
+def batchOf(pat):
+    """Alle Muster, die mit pat zusammen angelegt wurden (gleiche Art), pat zuerst."""
+    b = getattr(pat, "Batch", "")
+    if not b:
+        return [pat]
+    others = [o for o in pat.Document.Objects
+              if o is not pat and isPattern(o) and getattr(o, "Batch", "") == b
+              and o.PatternType == pat.PatternType and o.Source is not None]
+    return [pat] + others
+
+
+def copySettings(dst, src):
+    for prop in SHARED:
+        if hasattr(src, prop) and hasattr(dst, prop):
+            setattr(dst, prop, getattr(src, prop))
+
+
+def patternOutputs(doc):
+    """Namen aller Kopien und Spiegelkoerper von Mustern (keine moeglichen Originale)."""
+    names = set()
+    for o in doc.Objects:
+        if isPattern(o):
+            names.update(c.Name for c in o.Copies if c is not None)
+            if getattr(o, "MirrorShape", None) is not None:
+                names.add(o.MirrorShape.Name)
+    return names
 
 
 def createPattern(assembly, source, ptype):
