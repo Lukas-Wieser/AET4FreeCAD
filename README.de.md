@@ -40,6 +40,12 @@ Repository. So kommen Updates automatisch über den Addon-Manager.
    installieren.
 4. FreeCAD neu starten.
 
+**Fasteners Workbench**: ebenfalls über den Addon-Manager installieren; Garnitur
+und Nieten brauchen sie. AET4FreeCAD greift in interne Strukturen der Fasteners
+Workbench ein, daher **nach jedem Fasteners-Update** prüfen, ob Garnitur und
+Nieten noch funktionieren. Falls nicht, AET4FreeCAD aktualisieren bzw. neu
+installieren (Addon-Manager) und FreeCAD neu starten.
+
 <details>
 <summary>Manuell (für die Entwicklung)</summary>
 

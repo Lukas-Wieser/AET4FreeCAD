@@ -39,6 +39,12 @@ arrive through the Addon Manager.
 3. Open *Tools › Addon Manager*, search for **AET4FreeCAD** and install it.
 4. Restart FreeCAD.
 
+**Fasteners Workbench**: install it via the Addon Manager as well; bolt
+assemblies and rivets need it. AET4FreeCAD hooks into internal structures of the
+Fasteners Workbench, so **after every Fasteners update** check that bolt
+assemblies and rivets still work. If not, update AET4FreeCAD or reinstall it
+(Addon Manager) and restart FreeCAD.
+
 <details>
 <summary>Manual (for development)</summary>
 
