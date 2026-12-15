@@ -1,0 +1,9 @@
+name: tests
+on: [push, pull_request]
+
+jobs:
+  i18n:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tests/check_i18n.py
