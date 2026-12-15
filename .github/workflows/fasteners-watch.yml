@@ -1,0 +1,166 @@
+# Prueft taeglich, ob sich die Fasteners Workbench geaendert hat, und testet
+# AET4FreeCAD (Nieten, Garnituren, ...) headless gegen deren aktuellen Stand.
+#
+# - Test bestanden, neue Fasteners-Version (package.xml): Patch-Version von AET
+#   erhoehen, auf main committen, Tag + Release anlegen. Der Addon Manager
+#   bietet damit das Update an.
+# - Test bestanden, nur neue Commits ohne Versionssprung: nichts tun.
+# - Test fehlgeschlagen: Issue mit Testausgabe anlegen (eines je Fasteners-Commit),
+#   kein Release.
+#
+# Manuell: Actions > fasteners-watch > Run workflow (force = auch ohne Aenderung testen,
+# release = bei Erfolg auf jeden Fall eine neue Version anlegen).
+name: fasteners-watch
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Auch ohne neue Fasteners-Commits testen"
+        type: boolean
+        default: false
+      release:
+        description: "Bei Erfolg auf jeden Fall eine neue AET-Version anlegen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: fasteners-watch
+  cancel-in-progress: false
+
+env:
+  FASTENERS_REPO: https://github.com/shaise/FreeCAD_FastenersWB
+  FASTENERS_BRANCH: master
+  LABEL: fasteners-kompatibilitaet
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Fasteners holen
+        id: check
+        run: |
+          git clone --depth 1 --branch "$FASTENERS_BRANCH" "$FASTENERS_REPO" "$RUNNER_TEMP/fasteners"
+          python .github/scripts/fasteners_release.py state >> "$GITHUB_OUTPUT"
+          python .github/scripts/fasteners_release.py remote "$RUNNER_TEMP/fasteners" >> "$GITHUB_OUTPUT"
+          python .github/scripts/fasteners_release.py state
+          python .github/scripts/fasteners_release.py remote "$RUNNER_TEMP/fasteners"
+
+      - name: Entscheiden
+        id: plan
+        env:
+          TESTED_COMMIT: ${{ steps.check.outputs.tested_commit }}
+          TESTED_VERSION: ${{ steps.check.outputs.tested_version }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          VERSION: ${{ steps.check.outputs.version }}
+          FORCE: ${{ inputs.force || false }}
+          RELEASE: ${{ inputs.release || false }}
+        run: |
+          test=false; release=false
+          if [ "$COMMIT" != "$TESTED_COMMIT" ] || [ "$FORCE" = true ] || [ "$RELEASE" = true ]; then test=true; fi
+          if [ "$VERSION" != "$TESTED_VERSION" ] || [ "$RELEASE" = true ]; then release=true; fi
+          # Fehlschlag fuer diesen Commit schon gemeldet? Dann nicht jeden Tag neu testen.
+          if [ "$test" = true ] && [ "$FORCE" != true ] && [ "$RELEASE" != true ]; then
+            n=$(gh issue list --label "$LABEL" --state open --search "${COMMIT:0:10} in:title" --json number --jq length || echo 0)
+            if [ "$n" != 0 ]; then echo "Fehlschlag fuer ${COMMIT:0:10} bereits gemeldet"; test=false; release=false; fi
+          fi
+          echo "test=$test" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Testen: $test, Release bei Erfolg: $release"
+      - name: FreeCAD installieren
+        if: steps.plan.outputs.test == 'true'
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: freecad
+          create-args: freecad=${{ steps.check.outputs.freecad }}
+          channels: conda-forge
+          cache-environment: true
+          init-shell: bash
+
+      - name: Kompatibilitaetstest (tests/test_garnitur.py)
+        id: test
+        if: steps.plan.outputs.test == 'true'
+        env:
+          AET_LANG: de
+          QT_QPA_PLATFORM: offscreen
+          FC: ${{ steps.check.outputs.freecad }}
+        run: |
+          mod="$HOME/.local/share/FreeCAD/v${FC//./-}/Mod"
+          mkdir -p "$mod"
+          ln -sfn "$GITHUB_WORKSPACE" "$mod/AET4FreeCAD"
+          ln -sfn "$RUNNER_TEMP/fasteners" "$mod/fasteners"
+          set +e
+          timeout 1200 freecadcmd tests/test_garnitur.py > "$RUNNER_TEMP/test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/test.log"
+          summary=$(grep -E "^[0-9]+ von [0-9]+ Prüfungen bestanden" "$RUNNER_TEMP/test.log" || true)
+          fails=$(grep -c "^FEHLER" "$RUNNER_TEMP/test.log" || true)
+          echo "summary=${summary:-keine Zusammenfassung (Abbruch, rc=$rc)}" >> "$GITHUB_OUTPUT"
+          if [ -z "$summary" ] || [ "$fails" != 0 ]; then
+            echo "::error::Kompatibilitaetstest fehlgeschlagen: ${summary:-Abbruch} ($fails FEHLER)"
+            exit 1
+          fi
+
+      - name: Issue bei Fehlschlag
+        if: failure() && steps.test.outcome == 'failure'
+        env:
+          COMMIT: ${{ steps.check.outputs.commit }}
+          VERSION: ${{ steps.check.outputs.version }}
+          SUMMARY: ${{ steps.test.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create "$LABEL" --color D93F0B --description "Bruch durch Fasteners-Update" 2>/dev/null || true
+          {
+            echo "Der automatische Test gegen die aktuelle Fasteners Workbench ist fehlgeschlagen."
+            echo
+            echo "- Fasteners: \`$VERSION\` ($FASTENERS_REPO/commit/$COMMIT)"
+            echo "- Ergebnis: $SUMMARY"
+            echo "- Lauf: $RUN_URL"
+            echo
+            echo "Fehlgeschlagene Prüfungen:"
+            echo '```'
+            grep -E "^FEHLER|Error|Traceback" "$RUNNER_TEMP/test.log" | head -60 || true
+            echo '```'
+            echo
+            echo "Es wurde keine neue AET-Version veröffentlicht."
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --label "$LABEL" \
+            --title "Fasteners $VERSION (${COMMIT:0:10}): Kompatibilitätstest fehlgeschlagen" \
+            --body-file "$RUNNER_TEMP/issue.md"
+
+      - name: Neue AET-Version veroeffentlichen
+        if: steps.plan.outputs.release == 'true' && steps.test.outcome == 'success'
+        env:
+          COMMIT: ${{ steps.check.outputs.commit }}
+          VERSION: ${{ steps.check.outputs.version }}
+          SUMMARY: ${{ steps.test.outputs.summary }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          new=$(python .github/scripts/fasteners_release.py bump "$VERSION" "$COMMIT")
+          git add package.xml .github/fasteners-tested.txt
+          git commit -m "$new: Mit Fasteners $VERSION geprüft" -m "Automatisch: tests/test_garnitur.py gegen Fasteners ${COMMIT:0:10} – $SUMMARY"
+          for i in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase origin main
+          done
+          git tag "v$new"
+          git push origin "v$new"
+          gh release create "v$new" --title "AET4FreeCAD $new" \
+            --notes "Mit Fasteners Workbench $VERSION ($FASTENERS_REPO/commit/$COMMIT) geprüft: $SUMMARY."
