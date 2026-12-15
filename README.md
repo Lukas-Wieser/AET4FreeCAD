@@ -253,6 +253,12 @@ is €. Set another one as the text parameter `Currency` under
 `BaseApp/Preferences/Mod/AET4FreeCAD` (the old path
 `.../Mod/FreeCAD-Assembly-Tools` is still read).
 
+## Support the project
+
+If this project is useful to you, you can support its development: 
+
+<a href="https://buymeacoffee.com/lukas.wieser"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: support this project" height="48"></a>
+
 ## Limitations
 
 - The check for double locks only considers joints **directly between the same
