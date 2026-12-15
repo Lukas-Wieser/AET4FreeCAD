@@ -16,6 +16,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
 | <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
+| <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Ebene Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
 Deren Dateien werden nicht verändert; AET4FreeCAD hängt sich beim Laden ein.
@@ -255,6 +256,30 @@ hinzufügen und bei **SpecificPrice** den Preis pro kg eintragen. Die Währung
 ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` unter
 `BaseApp/Preferences/Mod/AET4FreeCAD` ein (der alte Pfad
 `.../Mod/FreeCAD-Assembly-Tools` wird weiterhin gelesen).
+
+## <img src="icons/NcExport.svg" width="24"> DSTV-NC-Export
+
+Ein oder mehrere ebene Bleche auswählen (auch Links in einer Baugruppe oder
+SheetMetal-Abwicklungen) und **DSTV-NC-Export** aufrufen (Menü *Datei*,
+Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine `.nc1`-Datei;
+bei mehreren Teilen wird ein Ordner gewählt.
+
+- **Lage**: die Lage im Raum spielt keine Rolle. Die größte ebene Fläche ist die
+  Ansicht, X liegt entlang der längeren Seite des kleinsten umschließenden
+  Rechtecks und folgt nach Möglichkeit den Achsen des Bauteils, die Datei passt
+  also zum Modell.
+- **Außenkontur (AK)** gegen, **Innenkonturen (IK)** im Uhrzeigersinn. Kreisbögen
+  stehen als Radius mit Vorzeichen auf ihrem Anfangspunkt (positiv = gegen den
+  Uhrzeigersinn, höchstens 180° je Bogen), andere Kurven als Polygon.
+- **Bohrungen (BO)**: runde Durchgangsbohrungen. Sacklöcher werden gemeldet und
+  nicht ausgegeben.
+- **Werkstoff**: Eigenschaft *Werkstoff*, *SteelGrade* oder *Grade*, sonst das am
+  Teil gesetzte Material, sonst ein Kürzel im Namen (z. B. *Lasche S355*), sonst
+  S235JR. **Gewicht** je Meter aus der Dichte des Materials (sonst 7,85 kg/dm³,
+  Aluminium 2,70).
+- **Stückzahl**: mehrere Links auf dasselbe Teil ergeben eine Datei mit dieser
+  Stückzahl.
+- Gebogene Teile, Stufen, Fasen und Senkungen werden abgelehnt (vorher abwickeln).
 
 ## Grenzen
 

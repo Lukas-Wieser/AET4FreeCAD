@@ -15,6 +15,8 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRect", "toolItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_PatternRadial", "toolItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcExport", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcExport", "toolItem": "SheetMetal_AddCornerRelief"},
         ]
 
     def modifyMenuBar(self):
@@ -25,6 +27,7 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_Garnitur", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcExport", "menuItem": "Std_Export"},
         ]
 
 
@@ -37,6 +40,14 @@ def registerCommands():
 
     DofGui.register()
     DofPatternGui.register()
+    try:
+        import NcExportGui
+
+        NcExportGui.register()
+    except Exception as e:
+        import FreeCAD
+
+        FreeCAD.Console.PrintWarning("AET4FreeCAD (DSTV-NC-Export): {}\n".format(e))
     try:
         import FstHook
 

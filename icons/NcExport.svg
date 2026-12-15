@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Blech mit abgerundeter Ecke, Ausklinkung und Bohrungen -->
+  <path d="M 4 16 L 42 16 A 8 8 0 0 1 50 24 L 50 50 L 30 50 A 7 7 0 0 0 16 50 L 4 50 Z"
+        fill="#8aa4c8" stroke="#2c3e57" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="14" cy="27" r="4" fill="#ffffff" stroke="#2c3e57" stroke-width="1.8"/>
+  <circle cx="38" cy="38" r="4" fill="#ffffff" stroke="#2c3e57" stroke-width="1.8"/>
+  <!-- Bemaßung (Koordinaten ab der Ecke) -->
+  <path d="M 4 56 L 50 56" stroke="#2c3e57" stroke-width="1.6"/>
+  <path d="M 4 53 L 4 59 M 50 53 L 50 59" stroke="#2c3e57" stroke-width="1.6"/>
+  <!-- NC-Datei -->
+  <rect x="36" y="2" width="26" height="22" rx="3" fill="#2f8f4e" stroke="#1b5a30" stroke-width="1.8"/>
+  <text x="49" y="18" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold"
+        fill="#ffffff" text-anchor="middle">NC</text>
+</svg>

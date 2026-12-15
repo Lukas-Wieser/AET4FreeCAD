@@ -16,6 +16,7 @@ cost calculation in the *Mass Properties* dialog.
 | <img src="icons/Garnitur.svg" width="32"> | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
 | <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
+| <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Flat plates as DSTV NC file (.nc1) for cutting and drilling machines |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
 Its files are not changed; AET4FreeCAD hooks in when it is loaded.
@@ -253,6 +254,25 @@ is €. Set another one as the text parameter `Currency` under
 `BaseApp/Preferences/Mod/AET4FreeCAD` (the old path
 `.../Mod/FreeCAD-Assembly-Tools` is still read).
 
+## <img src="icons/NcExport.svg" width="24"> DSTV NC export
+
+Select one or more flat plates (also links in an assembly or SheetMetal unfolds)
+and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
+`.nc1` file is written per part; for several parts you choose a folder.
+
+- **Orientation**: the position in space does not matter. The largest flat face is
+  the view, X runs along the longer side of the smallest enclosing rectangle and
+  follows the part's own axes where possible, so the file matches the model.
+- **Outer contour (AK)** counter-clockwise, **inner contours (IK)** clockwise.
+  Arcs are written as a signed radius on their start point (positive =
+  counter-clockwise, at most 180° per arc); other curves as polygons.
+- **Holes (BO)**: round through holes. Blind holes are reported and not written.
+- **Grade**: property *Werkstoff*, *SteelGrade* or *Grade*, otherwise the
+  material set on the part, otherwise a grade in the name (e.g. *Plate S355*),
+  otherwise S235JR. **Weight** per metre from the material density (otherwise
+  7.85 kg/dm³, aluminium 2.70).
+- **Quantity**: several links to the same part become one file with that quantity.
+- Bent parts, steps, chamfers and countersinks are rejected (unfold first).
 ## Support the project
 
 If this project is useful to you, you can support its development: 

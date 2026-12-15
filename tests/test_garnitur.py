@@ -1153,8 +1153,93 @@ def testFileWithoutAet():
     App.closeDocument(doc.Name)
 
 
+def _ncArea(pts):
+    """Flaeche einer DSTV-Kontur [(x, y, r)]: Polygon plus Kreisabschnitte (r: Bogen zum naechsten Punkt)."""
+    a = 0.0
+    for (x0, y0, r), (x1, y1, _r) in zip(pts, pts[1:]):
+        a += 0.5 * (x0 * y1 - x1 * y0)
+        if r:
+            c = math.hypot(x1 - x0, y1 - y0)
+            th = 2 * math.asin(min(1.0, c / (2 * abs(r))))
+            a += math.copysign(0.5 * r * r * (th - math.sin(th)), r)
+    return a
+
+
+def testNcExport():
+    """DSTV-NC-Export: Lage im Raum, Konturen mit Boegen, Bohrungen, Sackloch, Werkstoff, Stueckzahl."""
+    import NcExport as N
+
+    doc = App.newDocument("NcExport")
+
+    def feat(name, shape, pl=None):
+        o = doc.addObject("Part::Feature", name)
+        o.Shape = shape
+        if pl is not None:
+            o.Placement = pl
+        return o
+
+    # schraeg im Raum liegende Platte mit Bohrung
+    p1 = feat("Lasche_S355", Part.makeBox(200, 100, 10).cut(Part.makeCylinder(9, 10, App.Vector(50, 30, 0))),
+              App.Placement(App.Vector(500, -20, 300), App.Rotation(App.Vector(1, 2, 3), 37)))
+    d1 = N.plateData(p1)
+    check("NC: Maße unabhängig von der Lage", near(d1["length"], 200) and near(d1["width"], 100) and near(d1["thickness"], 10),
+          "{:.2f} {:.2f} {:.2f}".format(d1["length"], d1["width"], d1["thickness"]))
+    check("NC: Bohrung wie modelliert", d1["holes"] == [(50.0, 30.0, 18.0)], str(d1["holes"]))
+    check("NC: Werkstoff aus dem Namen", N.grade(p1) == "S355", N.grade(p1))
+    check("NC: Material 'Default' zählt nicht", N.grade(feat("Platte", Part.makeBox(10, 10, 1))) == N.DEFAULT_GRADE)
+
+    # abgerundete Ecken, Langloch, konkave Ausklinkung
+    bx = Part.makeBox(300, 120, 8)
+    sh = bx.makeFillet(10, [e for e in bx.Edges if abs(e.Vertexes[0].Point.z - e.Vertexes[-1].Point.z) > 1])
+    slot = Part.makeCylinder(6, 8, App.Vector(100, 60, 0)).fuse(Part.makeCylinder(6, 8, App.Vector(140, 60, 0)))
+    slot = slot.fuse(Part.makeBox(40, 12, 8, App.Vector(100, 54, 0)))
+    p2 = feat("Blech", sh.cut(slot).cut(Part.makeCylinder(15, 8, App.Vector(220, 0, 0))).removeSplitter())
+    d2 = N.plateData(p2)
+    ak, ik = d2["ak"], d2["ik"]
+    face = max((f for f in p2.Shape.Faces if abs(f.normalAt(0, 0).z) > 0.99), key=lambda f: f.Area)
+    area = _ncArea(ak) + sum(_ncArea(c) for c in ik)
+    check("NC: Konturen geschlossen", ak[0][:2] == ak[-1][:2] and all(c[0][:2] == c[-1][:2] for c in ik))
+    check("NC: Außen gegen, innen im Uhrzeigersinn", _ncArea(ak) > 0 and len(ik) == 1 and _ncArea(ik[0]) < 0)
+    check("NC: Fläche aus Konturen und Bögen = Blechfläche (Radien mit richtigem Vorzeichen)",
+          near(area, face.Area, 0.5), "{:.1f} / {:.1f}".format(area, face.Area))
+    check("NC: Ausklinkung konkav (Radius negativ), Ecken konvex",
+          sorted({round(r) for _x, _y, r in ak if r}) == [-15, 10], str(sorted({round(r) for _x, _y, r in ak if r})))
+    check("NC: Lage wie modelliert (Ausklinkung unten bei x 205..235)",
+          any(near(x, 205) and near(y, 0) and near(r, -15) for x, y, r in ak), str([p for p in ak if p[2] < 0]))
+
+    # Sackloch und gebogenes Teil
+    p3 = feat("Sack", Part.makeBox(100, 50, 20).cut(Part.makeCylinder(5, 10, App.Vector(30, 25, 0))))
+    d3 = N.plateData(p3)
+    check("NC: Sackloch erkannt, nicht als Bohrung", d3["blind"] == [(30.0, 25.0, 10.0)] and not d3["holes"], str(d3["blind"]))
+    p4 = feat("Winkel", Part.makeBox(100, 50, 5).fuse(Part.makeBox(5, 50, 60)))
+    try:
+        N.plateData(p4)
+        bent = False
+    except N.NcError:
+        bent = True
+    check("NC: gebogenes Teil abgelehnt", bent)
+
+    # Datei: gleiche Teile zusammengefasst
+    links = []
+    for i in range(3):
+        lk = doc.addObject("App::Link", "L")
+        lk.LinkedObject = p1
+        links.append(lk)
+    doc.recompute()
+    groups = N.groupSelection(links + [p2])
+    check("NC: gleiche Teile zusammengefasst", [(o.Name, n) for o, n in groups][0][1] == 3 and len(groups) == 2,
+          str([(o.Name, n) for o, n in groups]))
+    path = os.path.join(tempfile.mkdtemp(), "Lasche.nc1")
+    N.writeNc1(links[0], path, qty=3)
+    lines = open(path, encoding="ascii").read().splitlines()
+    check("NC: Datei mit ST/AK/BO/EN, Stückzahl 3, S355",
+          lines[0] == "ST" and lines[7].strip() == "3" and lines[6].strip() == "S355" and "AK" in lines and "BO" in lines
+          and lines[-1] == "EN", str(lines[:10]))
+    App.closeDocument(doc.Name)
+
+
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet):
+    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport):
         try:
             t()
         except Exception:
