@@ -1,4 +1,4 @@
 # Zuletzt mit AET4FreeCAD gepruefte Fasteners-Version (wird vom Workflow
 # fasteners-watch.yml gepflegt, nicht von Hand aendern)
-version=0.6.05
-commit=f11965c1b800790f458609f241ebba6f61848827
+version=0.6.06
+commit=52aaba4b4464c77fab8b6db7cfd9c326ce23082d
