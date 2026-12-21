@@ -807,28 +807,33 @@ class _PatternCommand:
             Gui.Control.showDialog(TaskPattern(assembly, self.ptype))
 
 
+_PATTERNS = {
+    "DofJoint_PatternRect": (
+        "Rechteck",
+        tr("Rechteck-Anordnung"),
+        tr("Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
+    ),
+    "DofJoint_PatternRadial": (
+        "Radial",
+        tr("Radial-Anordnung"),
+        tr("Ein oder mehrere Bauteile um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
+    ),
+    "DofJoint_Mirror": (
+        "Spiegeln",
+        tr("Spiegeln"),
+        tr("Ein oder mehrere Bauteile an einer Ebene spiegeln (eigene, gebundene Bauteile)."),
+    ),
+}
+
+
+def patternCommand(ptype):
+    """Befehlsobjekt zu einem Anordnungstyp (auch fuer AetLazy)."""
+    for ptype_, text, tip in _PATTERNS.values():
+        if ptype_ == ptype:
+            return _PatternCommand(ptype, text, tip)
+    raise KeyError(ptype)
+
+
 def register():
-    Gui.addCommand(
-        "DofJoint_PatternRect",
-        _PatternCommand(
-            "Rechteck",
-            tr("Rechteck-Anordnung"),
-            tr("Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
-        ),
-    )
-    Gui.addCommand(
-        "DofJoint_PatternRadial",
-        _PatternCommand(
-            "Radial",
-            tr("Radial-Anordnung"),
-            tr("Ein oder mehrere Bauteile um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
-        ),
-    )
-    Gui.addCommand(
-        "DofJoint_Mirror",
-        _PatternCommand(
-            "Spiegeln",
-            tr("Spiegeln"),
-            tr("Ein oder mehrere Bauteile an einer Ebene spiegeln (eigene, gebundene Bauteile)."),
-        ),
-    )
+    for name, (ptype, text, tip) in _PATTERNS.items():
+        Gui.addCommand(name, _PatternCommand(ptype, text, tip))

@@ -6,7 +6,7 @@ wurde (beim Aktivieren der Workbench oder beim Oeffnen eines Dokuments mit
 Verbindungsmitteln), und ruft dann die Registrierfunktionen auf:
 
 - FstRivets.register:  Nieten als zusaetzliche Fasteners-Typen
-- FstGarniturGui.registerInFasteners: Befehl "Garnitur" (nur mit GUI)
+- AetLazy.registerInFasteners: Befehl "Garnitur" (nur mit GUI)
 
 Die Fasteners-Werkzeugleisten werden erst nach diesem Import aufgebaut, daher
 erscheinen die Befehle dort ganz normal.
@@ -28,9 +28,9 @@ def _registrars():
         import FreeCAD
 
         if FreeCAD.GuiUp:
-            import FstGarniturGui
+            import AetLazy
 
-            regs.append(FstGarniturGui.registerInFasteners)
+            regs.append(AetLazy.registerInFasteners)
     except Exception:
         _error("Garnitur-Befehl")
     return regs

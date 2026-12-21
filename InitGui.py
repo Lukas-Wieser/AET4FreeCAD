@@ -8,42 +8,22 @@
 
 import FreeCAD
 
-for _what, _fn in (
-    ("Befehle", "registerCommands"),
-    ("Werkzeugleiste", "registerManipulator"),
-    ("Aufgaben-Dialog", "registerTaskDialog"),
-):
-    # Jeder Schritt einzeln: ein Fehler darf die anderen nicht verhindern.
-    try:
-        import DofSetup
-
-        getattr(DofSetup, _fn)()
-    except Exception as _e:
-        FreeCAD.Console.PrintError("AET4FreeCAD ({}): {}\n".format(_what, _e))
-
-# View-Provider-Module vorab laden (siehe Init.py: sonst blockiert FreeCAD den
-# Import beim Oeffnen eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
-for _m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
-    try:
-        __import__(_m)
-    except Exception as _e:
-        FreeCAD.Console.PrintWarning("AET4FreeCAD: {} nicht geladen: {}\n".format(_m, _e))
-
-# Garnitur-Reste aufraeumen (nach Loeschen und beim Oeffnen), unabhaengig von Fasteners.
+# Beim Start nur leichte Befehle und Ausloeser einhaengen; die schweren Module
+# werden erst beim ersten Befehl, beim Aktivieren des Assembly-Arbeitsbereichs
+# oder beim Oeffnen eines Dokuments mit Objekten des Add-ons geladen (AetLazy).
 try:
-    import FstGarniturGui
+    import AetLazy
 
-    FstGarniturGui.registerCleanup()
+    AetLazy.install()
 except Exception as _e:
-    FreeCAD.Console.PrintWarning("AET4FreeCAD (Garnitur aufräumen): {}\n".format(_e))
+    FreeCAD.Console.PrintError("AET4FreeCAD: {}\n".format(_e))
 
-# Rubrik "Cost" im Dialog Masseeigenschaften (Std_MassProperties), in allen Arbeitsbereichen.
 try:
-    import MassCost
+    import DofSetup
 
-    MassCost.install()
+    DofSetup.registerManipulator()
 except Exception as _e:
-    FreeCAD.Console.PrintError("AET4FreeCAD (Kosten): {}\n".format(_e))
+    FreeCAD.Console.PrintError("AET4FreeCAD (Werkzeugleiste): {}\n".format(_e))
 
 # Nach einer Aktualisierung des Add-ons (Addon Manager, git pull) einen Neustart anbieten.
 try:
