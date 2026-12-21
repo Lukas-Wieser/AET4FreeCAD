@@ -34,33 +34,6 @@ class AssemblyToolsManipulator:
 _manipulator = None
 
 
-def registerCommands():
-    import DofGui
-    import DofPatternGui
-
-    DofGui.register()
-    DofPatternGui.register()
-    try:
-        import NcExportGui
-
-        NcExportGui.register()
-    except Exception as e:
-        import FreeCAD
-
-        FreeCAD.Console.PrintWarning("AET4FreeCAD (DSTV-NC-Export): {}\n".format(e))
-    try:
-        import FstHook
-
-        if FstHook.fastenersAvailable():
-            import FstGarniturGui
-
-            FstGarniturGui.register()
-    except Exception as e:
-        import FreeCAD
-
-        FreeCAD.Console.PrintWarning("AET4FreeCAD (Garnitur): {}\n".format(e))
-
-
 def registerManipulator():
     global _manipulator
     if _manipulator is None:

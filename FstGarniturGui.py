@@ -1159,11 +1159,3 @@ def register():
     if CMD not in Gui.listCommands():
         Gui.addCommand(CMD, CommandGarnitur())
     registerCleanup()
-
-
-def registerInFasteners(fc):
-    """Von FstHook aufgerufen: Befehl in die Fasteners-Werkzeugleiste 'FS Commands'."""
-    register()
-    import FastenerBase
-
-    FastenerBase.FSCommands.append(CMD, "command")
