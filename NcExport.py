@@ -349,6 +349,7 @@ def plateData(obj):
             continue
         ik.append(_wirePoints(w, ccw=False))
     # Sacklöcher von unten: Kreise der Unterseite, die oben fehlen
+    bottom = []
     for f in local.Faces:
         if _isPlane(f) and abs(f.BoundBox.ZMax - bb.ZMin) < 1e-4:
             for w in f.Wires[1:]:
@@ -357,6 +358,7 @@ def plateData(obj):
                     h = (round(c.Center.x - bb.XMin, 2), round(c.Center.y - bb.YMin, 2), round(2 * c.Radius, 2))
                     if h not in seen and h not in blind:
                         blind.append(h)
+                        bottom.append(h)
     return {
         "length": bb.XLength,
         "width": bb.YLength,
@@ -365,6 +367,7 @@ def plateData(obj):
         "ik": ik,
         "holes": sorted(set(holes)),
         "blind": sorted(set(blind)),
+        "blind_bottom": sorted(set(bottom)),
         "volume": shape.Volume,
     }
 
@@ -492,10 +495,11 @@ DEFAULT_OPTIONS = {
     "contour": True,  # Aussen- und Innenkonturen
     "holes": True,  # Bohrungen und Sacklöcher
     "grade": True,  # Werkstoff
-    "mirror": False,  # Spiegelteile als gleich ansehen (nur ohne Sacklöcher)
     "tol": 0.05,  # mm
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
     "start": 1,  # erste Nummer
+    "asm_prefix": "B",  # Vorsatz der Baugruppen-Nummern (eigener Nummernkreis)
+    "asm_parts": True,  # Teile in den Baugruppen mit nummerieren
     "reuse": False,  # True: frei gewordene Nummern wieder vergeben (kleinste freie ab start)
     # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;
     # "keep": Nummern vorhandener Teile nie aendern, nur neue Teile nummerieren
@@ -507,19 +511,6 @@ def options(opts=None):
     out = dict(DEFAULT_OPTIONS)
     out.update(opts or {})
     return out
-
-
-def _moves(L, W, tol, mirror):
-    """Abbildungen der Ansicht, unter denen zwei Bleche noch als gleich gelten:
-    Drehung in der Blechebene (180 Grad, bei quadratischen Blechen auch 90 Grad),
-    mit mirror zusaetzlich Spiegelungen. Je (Funktion, gespiegelt)."""
-    rots = [lambda x, y: (x, y), lambda x, y: (L - x, W - y)]
-    if abs(L - W) <= tol:
-        rots += [lambda x, y: (y, L - x), lambda x, y: (W - y, x)]
-    moves = [(f, False) for f in rots]
-    if mirror:
-        moves += [((lambda x, y, f=f: f(L - x, y)), True) for f in rots]
-    return moves
 
 
 def _contourKey(pts, flip, f):
@@ -557,38 +548,105 @@ def _sameSet(a, b, same):
     return True
 
 
+def _ident(x, y):
+    return x, y
+
+
+def _isDisc(d, tol):
+    """Aussenkontur ist ein voller Kreis."""
+    c = (0.5 * d["length"], 0.5 * d["width"])
+    r = 0.5 * d["length"]
+    return abs(d["length"] - d["width"]) <= tol and all(
+        abs(abs(pr) - r) <= tol and abs(math.hypot(x - c[0], y - c[1]) - r) <= tol for x, y, pr in d["ak"][:-1])
+
+
+def _rigid(a0, b0, angle):
+    """Drehung um angle, die den Punkt a0 auf b0 legt."""
+    co, si = math.cos(angle), math.sin(angle)
+    return lambda x, y: (b0[0] + co * (x - a0[0]) - si * (y - a0[1]), b0[1] + si * (x - a0[0]) + co * (y - a0[1]))
+
+
+def _moves(d1, d2, tol):
+    """Abbildungen, die die Aussenkontur von d1 auf die von d2 legen: Drehung in der Blechebene,
+    auch nach dem Wenden des Blechs (flip = gespiegelte Ansicht). Unabhaengig davon, wie die
+    Ansichten ausgerichtet wurden. Liefert (Funktion, flip)."""
+    for flip in (False, True):
+        turn = (lambda x, y: (-x, y)) if flip else _ident
+        a, b = _contourKey(d1["ak"], flip, turn), _contourKey(d2["ak"], False, _ident)
+        if _isDisc(d1, tol):
+            # Kreisscheibe: Anfangspunkt des Kreises ist beliebig, Drehung aus den Ausschnitten
+            c1 = turn(0.5 * d1["length"], 0.5 * d1["width"])
+            c2 = (0.5 * d2["length"], 0.5 * d2["width"])
+            feats = lambda d, t: [t(h[0], h[1]) for h in d["holes"] + d["blind"]] + [  # noqa: E731
+                t(q[0], q[1]) for c in d["ik"] for q in c[:-1]]
+            f1, f2 = feats(d1, turn), feats(d2, _ident)
+            angles = [0.0]
+            if f1:
+                p = max(f1, key=lambda q: math.hypot(q[0] - c1[0], q[1] - c1[1]))
+                rad = math.hypot(p[0] - c1[0], p[1] - c1[1])
+                angles += [math.atan2(q[1] - c2[1], q[0] - c2[0]) - math.atan2(p[1] - c1[1], p[0] - c1[0])
+                           for q in f2 if abs(math.hypot(q[0] - c2[0], q[1] - c2[1]) - rad) <= 2 * tol]
+            for angle in angles:
+                move = _rigid(c1, c2, angle)
+                yield (lambda x, y, m=move, t=turn: m(*t(x, y))), flip
+            continue
+        n = len(a)
+        if n != len(b) or n < 2:
+            continue
+        length = lambda pts, i: math.hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1])  # noqa: E731
+        k = max(range(n), key=lambda i: length(a, i))  # laengste Kante als Bezug
+        la = length(a, k)
+        a0, a1 = a[k], a[(k + 1) % n]
+        for j in range(n):
+            if abs(length(b, j) - la) > 2 * tol or abs(a0[2] - b[j][2]) > tol:
+                continue
+            b0, b1 = b[j], b[(j + 1) % n]
+            angle = math.atan2(b1[1] - b0[1], b1[0] - b0[0]) - math.atan2(a1[1] - a0[1], a1[0] - a0[0])
+            move = _rigid(a0, b0, angle)
+            if _sameContour([move(x, y) + (r,) for x, y, r in a], b, 2 * tol):
+                yield (lambda x, y, m=move, t=turn: m(*t(x, y))), flip
+
+
+def _blind(d, f, flip):
+    """Sacklöcher als (x, y, Durchmesser, Seite); Wenden tauscht oben und unten."""
+    bottom = [tuple(h) for h in d.get("blind_bottom", [])]
+    return [tuple(f(h[0], h[1])) + (h[2], int((tuple(h) in bottom) != flip)) for h in d["blind"]]
+
+
 def samePart(d1, g1, d2, g2, opts=None):
-    """Gleiches Blech? Verglichen wird, was in opts gewaehlt ist (size, contour, holes, grade);
-    Lage im Raum und Drehung in der Blechebene spielen keine Rolle."""
+    """Gleiches Blech? Verglichen wird, was in opts gewaehlt ist (size, contour, holes, grade).
+    Gleich ist, was sich durch Drehen (auch Wenden) zur Deckung bringen laesst."""
     o = options(opts)
     tol = o["tol"]
     if o["grade"] and g1 != g2:
         return False
-    if o["size"] and (abs(d1["thickness"] - d2["thickness"]) > tol or abs(d1["length"] - d2["length"]) > tol
-                      or abs(d1["width"] - d2["width"]) > tol):
+    dims = lambda d: sorted((d["length"], d["width"]))  # noqa: E731
+    if o["size"] and abs(d1["thickness"] - d2["thickness"]) > tol:
+        return False
+    if o["size"] and not o["contour"] and any(abs(u - v) > tol for u, v in zip(dims(d1), dims(d2))):
         return False
     if not (o["contour"] or o["holes"]):
         return True
-    if abs(d1["length"] - d2["length"]) > tol or abs(d1["width"] - d2["width"]) > tol:
-        return False  # Konturen lassen sich nur bei gleichem Rechteck vergleichen
     if (o["contour"] and len(d1["ik"]) != len(d2["ik"])) or (
             o["holes"] and (len(d1["holes"]) != len(d2["holes"]) or len(d1["blind"]) != len(d2["blind"]))):
         return False
-    ident = lambda x, y: (x, y)  # noqa: E731
-    mirror = o["mirror"] and not d1["blind"] and not d2["blind"]
-    close = lambda a, b: all(abs(u - v) <= tol for u, v in zip(a, b))  # noqa: E731
-    for f, flip in _moves(d1["length"], d1["width"], tol, mirror):
+    close = lambda a, b: all(abs(u - v) <= 2 * tol for u, v in zip(a, b))  # noqa: E731
+    if o["contour"]:
+        moves = _moves(d1, d2, tol)
+    else:  # nur Bohrungen: Ansichten wie ausgerichtet, gedreht oder gewendet
+        L, W = d1["length"], d1["width"]
+        moves = [(_ident, False), (lambda x, y: (L - x, W - y), False),
+                 (lambda x, y: (L - x, y), True), (lambda x, y: (x, W - y), True)]
+    for f, flip in moves:
         if o["contour"]:
-            if not _sameContour(_contourKey(d1["ak"], flip, f), _contourKey(d2["ak"], False, ident), tol):
-                continue
             ik1 = [_contourKey(c, flip, f) for c in d1["ik"]]
-            ik2 = [_contourKey(c, False, ident) for c in d2["ik"]]
-            if not _sameSet(ik1, ik2, lambda a, b: _sameContour(a, b, tol)):
+            ik2 = [_contourKey(c, False, _ident) for c in d2["ik"]]
+            if not _sameSet(ik1, ik2, lambda a, b: _sameContour(a, b, 2 * tol)):
                 continue
         if o["holes"]:
             if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["holes"]], d2["holes"], close):
                 continue
-            if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["blind"]], d2["blind"], close):
+            if not _sameSet(_blind(d1, f, flip), _blind(d2, _ident, False), close):
                 continue
         return True
     return False
@@ -628,6 +686,7 @@ def storedData(obj):
         d["ik"] = [[tuple(p) for p in c] for c in d["ik"]]
         d["holes"] = [tuple(p) for p in d["holes"]]
         d["blind"] = [tuple(p) for p in d["blind"]]
+        d["blind_bottom"] = [tuple(p) for p in d.get("blind_bottom", [])]
         return getattr(h, POS_PROP), d, j["grade"], options(j.get("options"))
     except Exception:
         return None
@@ -636,12 +695,12 @@ def storedData(obj):
 def _store(obj, pos, data, g, opts):
     """Nummer und Geometriestand am Bauteil (bzw. Original) speichern."""
     h = _holder(obj) or target(obj)
-    for name, doc in ((POS_PROP, "Positionsnummer (von der Nummerierung vergeben)"),
-                      (POS_DATA_PROP, "Geometriestand bei der Vergabe (JSON)")):
+    for name, doc in ((POS_PROP, tr("Positionsnummer (von der Nummerierung vergeben)")),
+                      (POS_DATA_PROP, tr("Geometriestand bei der Vergabe (JSON)"))):
         if name not in h.PropertiesList:
             h.addProperty("App::PropertyString", name, POS_GROUP, doc)
     h.setPropertyStatus(POS_DATA_PROP, ["Hidden", "ReadOnly"])
-    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind")}
+    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind", "blind_bottom")}
     setattr(h, POS_PROP, pos)
     setattr(h, POS_DATA_PROP, json.dumps({"data": keep, "grade": g, "options": opts}, separators=(",", ":")))
 
@@ -654,103 +713,140 @@ def _numberOf(pos):
 META_MAX = "AetPositionMax"
 
 
-def _maxEver(doc):
+def _maxEver(doc, key=META_MAX):
     try:
-        return int(doc.Meta.get(META_MAX, "0"))
+        return int(doc.Meta.get(key, "0"))
     except Exception:
         return 0
 
 
-def _setMaxEver(doc, n):
-    if n > 0 and _maxEver(doc) != n:
+def _setMaxEver(doc, n, key=META_MAX):
+    if n > 0 and _maxEver(doc, key) != n:
         meta = dict(doc.Meta)
-        meta[META_MAX] = str(n)
+        meta[key] = str(n)
         doc.Meta = meta
 
 
+class _Parts:
+    """Was die Nummerierung ueber Teile wissen muss (Baugruppen: NcAssembly)."""
+
+    prop = POS_PROP
+    meta = META_MAX
+
+    def __init__(self, say):
+        self.say = say
+
+    def target(self, obj):
+        return target(obj)
+
+    def data(self, obj):
+        return plateData(obj), grade(obj, self.say)
+
+    def stored(self, obj):
+        st = storedData(obj)
+        return None if st is None else (st[0], (st[1], st[2]), st[3])
+
+    def position(self, obj):
+        return positionOf(obj)
+
+    def same(self, a, b, opts):
+        return samePart(a[0], a[1], b[0], b[1], opts)
+
+    def prefix(self, o):
+        return o["prefix"]
+
+    def store(self, obj, pos, data, o):
+        _store(obj, pos, data[0], data[1], {k: o[k] for k in ("size", "contour", "holes", "grade", "tol")})
+
+
 def numberParts(objs, opts=None, log=None):
-    """Positionsnummern vergeben und im Dokument speichern.
-    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil).
-    Modus (opts["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
-    "keep" laesst Teile mit Nummer unberuehrt und nummeriert nur Teile ohne Nummer, ohne sie
-    mit alten Teilen zu vergleichen; "compare" (Vorgabe):
-    - Unveraendertes Teil mit Nummer: Nummer bleibt.
-    - Geaendertes Teil: Nummer des gleichen, schon nummerierten Teils, sonst eine neue.
-    - Neues Teil: Nummer eines gleichen, schon nummerierten Teils, sonst eine neue
-      (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
-    Mit opts["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
-    Verglichen wird gegen alle nummerierten Teile der Dokumente der Auswahl.
-    Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein nummeriertes Teil), added (neu), renumbered (geaendert, neue Nummer), error."""
-    o = options(opts)
+    """Positionsnummern an Teile vergeben und im Dokument speichern.
+    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil); siehe number()."""
     say = log or (lambda _m: None)
+    return number(_Parts(say), objs, options(opts), say)
+
+
+def number(kind, objs, o, say):
+    """Gemeinsamer Ablauf fuer Teile und Baugruppen.
+    Modus (o["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
+    "keep" laesst Objekte mit Nummer unberuehrt und nummeriert nur die ohne Nummer, ohne sie
+    mit alten zu vergleichen; "compare" (Vorgabe):
+    - Unveraendert mit Nummer: Nummer bleibt.
+    - Geaendert: Nummer eines gleichen, schon nummerierten, sonst eine neue.
+    - Neu: Nummer eines gleichen, schon nummerierten, sonst eine neue
+      (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
+    Mit o["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
+    Verglichen wird gegen alle nummerierten Objekte der Dokumente der Auswahl.
+    Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein
+    nummeriertes), added (neu), renumbered (geaendert, neue Nummer), error."""
     # Auswahl nach Originalen zusammenfassen
     reps, seen = [], set()
     for ob in objs:
-        t = target(ob)
+        t = kind.target(ob)
         key = (t.Document.Name, t.Name)
         if key not in seen:
             seen.add(key)
             reps.append(ob)
     docs = {ob.Document.Name: ob.Document for ob in reps}
-    docs.update({target(ob).Document.Name: target(ob).Document for ob in reps})
+    docs.update({kind.target(ob).Document.Name: kind.target(ob).Document for ob in reps})
 
     result, todo = [], []
     for ob in reps:
         try:
-            data, g = plateData(ob), grade(ob, say)
+            data = kind.data(ob)
         except NcError as e:
             result.append({"obj": ob, "pos": None, "status": "error", "error": str(e)})
             continue
-        st = None if o["mode"] == "renew" else storedData(ob)
-        if o["mode"] == "keep" and positionOf(ob):
-            result.append({"obj": ob, "pos": positionOf(ob), "status": "unchanged", "error": None})
-        elif st is not None and samePart(data, g, st[1], st[2], st[3]):
+        st = None if o["mode"] == "renew" else kind.stored(ob)
+        if o["mode"] == "keep" and kind.position(ob):
+            result.append({"obj": ob, "pos": kind.position(ob), "status": "unchanged", "error": None})
+        elif st is not None and kind.same(data, st[1], st[2]):
             result.append({"obj": ob, "pos": st[0], "status": "unchanged", "error": None})
         else:
-            todo.append((ob, data, g, "changed" if st is not None else "new"))
+            todo.append((ob, data, "changed" if st is not None else "new"))
 
-    # Vergleichsbestand: alle nummerierten Teile, die nicht gerade neu bewertet werden
+    # Vergleichsbestand: alle nummerierten Objekte, die nicht gerade neu bewertet werden
     pool, highest = [], o["start"] - 1
-    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten Teilen)
+    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten)
         for doc in docs.values():
-            highest = max(highest, _maxEver(doc))
-    changedKeys = {(target(ob).Document.Name, target(ob).Name) for ob, _d, _g, _s in todo}
+            highest = max(highest, _maxEver(doc, kind.meta))
+    changedKeys = {(kind.target(ob).Document.Name, kind.target(ob).Name) for ob, _d, _s in todo}
     used = set()  # belegte Nummern (fuer reuse)
     for doc in ([] if o["mode"] == "renew" else docs.values()):
         for x in doc.Objects:
-            if POS_PROP not in getattr(x, "PropertiesList", []) or not getattr(x, POS_PROP, ""):
+            if kind.prop not in getattr(x, "PropertiesList", []) or not getattr(x, kind.prop, ""):
                 continue
-            highest = max(highest, _numberOf(getattr(x, POS_PROP)))
+            highest = max(highest, _numberOf(getattr(x, kind.prop)))
             changed = (doc.Name, x.Name) in changedKeys
             if not changed:
-                used.add(_numberOf(getattr(x, POS_PROP)))  # alte Nummer geaenderter Teile ist frei
+                used.add(_numberOf(getattr(x, kind.prop)))  # alte Nummer geaenderter ist frei
             if o["mode"] == "keep" or changed:
-                continue  # keep: neue Teile werden nicht mit alten verglichen
-            st = storedData(x)
+                continue  # keep: neue werden nicht mit alten verglichen
+            st = kind.stored(x)
             if st is not None:
-                pool.append((st[0], st[1], st[2]))
-    for ob, data, g, was in todo:
-        for pos, d2, g2 in pool:
-            if samePart(data, g, d2, g2, o):
-                status = "assigned"  # gleich wie ein schon nummeriertes Teil
+                pool.append((st[0], st[1]))
+    for ob, data, was in todo:
+        for pos, other in pool:
+            if kind.same(data, other, o):
+                status = "assigned"
                 break
         else:
             if o["reuse"]:
-                number = o["start"]
-                while number in used:
-                    number += 1
+                n = o["start"]
+                while n in used:
+                    n += 1
             else:
-                number = highest + 1
-            used.add(number)
-            highest = max(highest, number)
-            pos = "{}{}".format(o["prefix"], number)
-            pool.append((pos, data, g))
+                n = highest + 1
+            used.add(n)
+            highest = max(highest, n)
+            pos = "{}{}".format(kind.prefix(o), n)
+            pool.append((pos, data))
             status = "added" if was == "new" else "renumbered"
-        _store(ob, pos, data, g, {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
+        kind.store(ob, pos, data, o)
         say(trf("'{}': Position {}", ob.Label, pos))
         result.append({"obj": ob, "pos": pos, "status": status, "error": None})
     for doc in docs.values():
-        _setMaxEver(doc, highest)
+        _setMaxEver(doc, highest, kind.meta)
     return result
 
 

@@ -303,11 +303,28 @@ with a quantity.
 - **Equal if these match**: dimensions, outer/inner contours, holes and blind
   holes, grade. Plus the **tolerance** (default 0.05 mm), a **prefix** (e.g. *P*
   gives P1, P2 …) and the **first number**. Position in space and rotation within
-  the plate plane do not matter. Mirrored parts count as equal only on request
-  (never with blind holes).
+  the plate plane do not matter. A plate turned over
+  (mirror image) is the same part too, since rotating it makes it coincide (with
+  blind holes the side they are on counts).
 - New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
   *Reuse freed numbers* (then the smallest free number is taken first).
   If a part has changed since numbering, the NC export reports it.
+
+**Assemblies**: if *Assembly* objects or *Part* containers are selected, they get a
+position number too (property *Aet Assembly Position*), in a separate number range
+with its own prefix (default *B*: B1, B2 …).
+
+- Two assemblies are equal if their solids coincide after moving and rotating:
+  same parts, same count, same arrangement, same grade (optional). Mirror images
+  are different.
+- Bolt assemblies, fasteners and invisible objects get no number and are ignored
+  in the comparison. Holes count as far as they are part of the part geometry
+  (holes of bolt assemblies in PartDesign bodies).
+- Subassemblies (*Assembly* inside an assembly) get their own numbers.
+- The parts inside are numbered too (optional). Parts that are not flat plates
+  (e.g. profiles) get no part number but still count when comparing assemblies.
+- The three procedures apply to assemblies as well. The NC export only uses part
+  numbers.
 ## Support the project
 
 If this project is useful to you, you can support its development: 

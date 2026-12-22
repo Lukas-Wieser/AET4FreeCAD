@@ -1308,9 +1308,39 @@ def testNcExport():
     asym = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 15, 0)))
     pa = plate("N_P", asym)
     mir = plate("N_M", asym.mirror(App.Vector(0, 0, 0), App.Vector(0, 1, 0)))  # Spiegelung quer zur Breite
-    check("Nummerierung: Spiegelteil standardmäßig anderes Teil, mit Option gleich",
-          not N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR")
-          and N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR", {"mirror": True}))
+    check("Nummerierung: gewendetes Blech (Spiegelbild) ist dasselbe Teil",
+          N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR"))
+
+    def same(sa, sb):
+        return N.samePart(N.plateData(plate("T_a", sa)), "S235JR", N.plateData(plate("T_b", sb)), "S235JR")
+
+    def prism(pts, holes=()):
+        sh = Part.Face(Part.makePolygon([App.Vector(x, y, 0) for x, y in pts + pts[:1]])).extrude(App.Vector(0, 0, 8))
+        for x, y in holes:
+            sh = sh.cut(Part.makeCylinder(4, 8, App.Vector(x, y, 0)))
+        return sh
+
+    def turned(sh, angle):
+        c = sh.copy()
+        c.rotate(App.Vector(), App.Vector(0, 0, 1), angle)
+        return c
+
+    tri = prism([(0, 0), (120, 0), (0, 50)], [(20, 15)])
+    check("Nummerierung: Dreieckblech, im Teil gedreht modelliert, gleiche Nummer",
+          same(tri, turned(tri, 67)) and same(tri, turned(tri, 180))
+          and same(tri, tri.mirror(App.Vector(), App.Vector(0, 1, 0))))
+    check("Nummerierung: Dreieck mit anderer Bohrung ist anderes Teil",
+          not same(tri, prism([(0, 0), (120, 0), (0, 50)], [(30, 15)])))
+    disc = Part.makeCylinder(50, 8).cut(Part.makeCylinder(5, 8, App.Vector(30, 0, 0))).cut(
+        Part.makeCylinder(3, 8, App.Vector(0, 20, 0)))
+    check("Nummerierung: Kreisscheibe gedreht und gewendet gleich",
+          same(disc, turned(disc, 33)) and same(disc, disc.mirror(App.Vector(), App.Vector(1, 0, 0))))
+    top = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 4, App.Vector(30, 15, 4)))
+    flipped = top.copy()
+    flipped.rotate(App.Vector(60, 30, 4), App.Vector(1, 0, 0), 180)
+    other = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 4, App.Vector(30, 15, 0)))  # Sackloch auf der anderen Seite
+    check("Nummerierung: Sackloch - gewendet gleich, gespiegelte Seite verschieden",
+          same(top, flipped) and not same(top, other))
     ex = N.groupByPosition(N.groupSelection(sel))
     check("Nummerierung: Export fasst gleiche Nummer zusammen (Stückzahl 2)",
           len(ex) == 3 and sorted(q for _o, q in ex) == [1, 1, 2], str([(o.Name, q) for o, q in ex]))
@@ -1318,6 +1348,80 @@ def testNcExport():
     N.writeNc1(n1, path2, qty=2, pos=N.positionOf(n1))
     l2 = open(path2, encoding="ascii").read().splitlines()
     check("Nummerierung: Position steht in der NC-Datei", l2[5].strip() == N.positionOf(n1), l2[5])
+    App.closeDocument(doc.Name)
+
+
+def testNcAssembly():
+    """Baugruppen-Nummern: deckungsgleiche Baugruppen gleich, Garnituren zaehlen nicht."""
+    import NcAssembly as A
+    import NcExport as N
+
+    doc = App.newDocument("NcAsm")
+    base = Part.makeBox(200, 100, 10).cut(Part.makeCylinder(9, 10, App.Vector(40, 30, 0)))
+    rib = Part.makeBox(80, 8, 60)
+
+    def asm(name, ribAt, pl=App.Placement(), kind="App::Part", ribShape=None):
+        a = doc.addObject(kind, name)
+        for n, shape, at in (("P", base, App.Vector()), ("R", ribShape or rib, ribAt)):
+            f = doc.addObject("Part::Feature", name + n)
+            f.Shape = shape
+            f.Placement = App.Placement(at, App.Rotation())
+            a.addObject(f)
+        a.Placement = pl
+        return a
+
+    at = App.Vector(20, 60, 10)
+    a1 = asm("A1", at)
+    a2 = asm("A2", at, App.Placement(App.Vector(500, 70, -30), App.Rotation(App.Vector(1, 2, 3), 71)))  # gedreht im Raum
+    a3 = asm("A3", App.Vector(30, 60, 10))  # Rippe 10 mm versetzt
+    a4 = asm("A4", at, kind="Assembly::AssemblyObject")
+    doc.recompute()
+    check("Baugruppe erkannt", A.isAssembly(a1) and A.isAssembly(a4) and not A.isAssembly(a1.Group[0]))
+    res = A.numberAssemblies([a1, a2, a3, a4])
+    pos = {r["obj"].Name: r["pos"] for r in res}
+    check("Baugruppen: deckungsgleiche (auch gedreht, Assembly wie Part) gleiche Nummer, versetzte Rippe neue",
+          pos == {"A1": "B1", "A2": "B1", "A3": "B2", "A4": "B1"}, str(pos))
+    check("Baugruppen: Teile bekommen dabei keine Baugruppen-Nummer und umgekehrt",
+          N.positionOf(a1) is None and A.positionOf(a1.Group[0]) is None)
+    pres = N.numberParts(A.collect([a1, a2, a3, a4])[1])
+    check("Baugruppen: Teilenummern eigener Nummernkreis",
+          sorted({r["pos"] for r in pres}) == ["1", "2"] and len(pres) == 8, str([r["pos"] for r in pres]))
+    check("Baugruppen: zweiter Lauf unverändert",
+          all(r["status"] == "unchanged" for r in A.numberAssemblies([a1, a2, a3, a4])))
+    hidden = doc.addObject("Part::Feature", "Aus")
+    hidden.Shape = Part.makeBox(5, 5, 5)
+    a2.addObject(hidden)
+    hidden.Visibility = False
+    check("Baugruppen: unsichtbare Objekte zählen nicht",
+          A.sameAssembly(A.signature(a1), A.signature(a2)))
+    a5 = doc.addObject("App::Part", "A5")
+    sub = asm("Sub", at, kind="Assembly::AssemblyObject")
+    a5.addObject(sub)
+    doc.recompute()
+    r5 = {r["obj"].Name: r["pos"] for r in A.numberAssemblies([a5])}
+    check("Baugruppen: Unterbaugruppe bekommt eigene Nummer, gleicher Inhalt = gleiche Nummer",
+          r5 == {"Sub": "B1", "A5": "B1"}, str(r5))
+    mir = asm("M", at, ribShape=rib)
+    for o in mir.Group:
+        o.Shape = o.Shape.mirror(App.Vector(0, 0, 0), App.Vector(1, 0, 0))
+        o.Placement.Base.x = -o.Placement.Base.x
+    doc.recompute()
+    check("Baugruppen: Spiegelbild ist eine andere Baugruppe", not A.sameAssembly(A.signature(a1), A.signature(mir)))
+    link = doc.addObject("App::Link", "LinkA1")
+    link.LinkedObject = a1
+    doc.recompute()
+    r6 = A.numberAssemblies([link, a1])
+    check("Baugruppen: Link zählt als dieselbe Baugruppe", len(r6) == 1 and r6[0]["pos"] == "B1", str(r6))
+    # Baugruppe aus Links auf Teile (ueblicher Assembly-Aufbau) = Baugruppe aus Kopien
+    la = doc.addObject("Assembly::AssemblyObject", "LA")
+    for i, o in enumerate(a1.Group):
+        lk = doc.addObject("App::Link", "Lk{}".format(i))
+        lk.LinkedObject = o
+        lk.Placement = o.Placement
+        la.addObject(lk)
+    doc.recompute()
+    check("Baugruppen: aus Links aufgebaut = gleiche Nummer",
+          A.numberAssemblies([la])[0]["pos"] == "B1", str(A.positionOf(la)))
     App.closeDocument(doc.Name)
 
 
@@ -1349,7 +1453,7 @@ def testImportWithOpenDoc():
 
 
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testNcAssembly):
         try:
             t()
         except Exception:
