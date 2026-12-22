@@ -15,7 +15,9 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRect", "toolItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_PatternRadial", "toolItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcNumber", "toolItem": "Assembly_SolveAssembly"},
             {"insert": "AET_NcExport", "toolItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcNumber", "toolItem": "SheetMetal_AddCornerRelief"},
             {"insert": "AET_NcExport", "toolItem": "SheetMetal_AddCornerRelief"},
         ]
 
@@ -27,6 +29,7 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_Garnitur", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_NcNumber", "menuItem": "Std_Export"},
             {"insert": "AET_NcExport", "menuItem": "Std_Export"},
         ]
 

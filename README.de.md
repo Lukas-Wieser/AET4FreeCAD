@@ -17,6 +17,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
 | <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Ebene Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen |
+| <img src="icons/NcNumber.svg" width="32"> | **Nummerierung** | Positionsnummern für gleiche Bleche (Geometrievergleich), vom NC-Export verwendet |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
 Deren Dateien werden nicht verändert; Advanced Engineering Tools hängt sich beim Laden ein.
@@ -286,6 +287,36 @@ bei mehreren Teilen wird ein Ordner gewählt.
 - **Stückzahl**: mehrere Links auf dasselbe Teil ergeben eine Datei mit dieser
   Stückzahl.
 - Gebogene Teile, Stufen, Fasen und Senkungen werden abgelehnt (vorher abwickeln).
+
+### <img src="icons/NcNumber.svg" width="20"> Nummerierung
+
+Bleche auswählen und **Nummerierung** aufrufen (neben dem DSTV-NC-Export). Im
+Aufgabenfenster wählst du, wie nummeriert wird und was für „gleiches Teil“ zählt.
+Gleiche Teile bekommen dieselbe Positionsnummer (wie die Positionsnummern in Tekla
+Structures), verschiedene Teile verschiedene. Die Nummer steht als Eigenschaft
+*Aet Position* am Bauteil (bei Links am Original) und bleibt im Dokument erhalten.
+Der DSTV-NC-Export schreibt sie als Position in die Datei und fasst Teile mit
+derselben Nummer zu einer Datei mit Stückzahl zusammen.
+
+![Nummerierung](docs/images/nc-numbering.png)
+
+- **Mit vorhandenen Nummern vergleichen** (Vorgabe): unveränderte Teile behalten
+  ihre Nummer; ein neues Teil, das einem nummerierten gleicht, bekommt dessen
+  Nummer; ein geändertes Teil bekommt die Nummer eines gleichen Teils, sonst eine
+  neue.
+- **Alles neu nummerieren**: alle ausgewählten Teile werden neu vergeben (ab der
+  Startnummer). Vorhandene Nummern dieser Teile gehen verloren.
+- **Vorhandene Nummern belassen**: Teile mit Nummer bleiben unberührt, Teile ohne
+  Nummer bekommen neue Nummern (untereinander gleiche dieselbe), auch wenn sie
+  einem nummerierten Teil gleichen.
+- **Gleich, wenn übereinstimmen**: Abmessungen, Außen-/Innenkonturen, Bohrungen
+  und Sacklöcher, Werkstoff. Dazu die **Toleranz** (Vorgabe 0,05 mm), ein
+  **Vorsatz** (z. B. *P* ergibt P1, P2 …) und die **erste Nummer**. Die Lage im
+  Raum und die Drehung in der Blechebene spielen keine Rolle. Spiegelteile gelten
+  nur auf Wunsch als gleich (nie bei Sacklöchern).
+- Neue Nummern sind die höchste je vergebene plus 1 (im Dokument gemerkt). Frei gewordene Nummern, auch gelöschter Teile, werden ohne die Option *Frei gewordene Nummern wieder vergeben*
+  nicht wieder vergeben. Hat sich ein Teil seit der Nummerierung geändert, meldet
+  der NC-Export das.
 
 ## Grenzen
 

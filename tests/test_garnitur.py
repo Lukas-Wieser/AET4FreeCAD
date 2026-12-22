@@ -1244,6 +1244,80 @@ def testNcExport():
     check("NC: Datei mit ST/AK/BO/EN, Stückzahl 3, S355",
           lines[0] == "ST" and lines[7].strip() == "3" and lines[6].strip() == "S355" and "AK" in lines and "BO" in lines
           and lines[-1] == "EN", str(lines[:10]))
+
+    # Positionsnummern: gleiche Teile gleiche Nummer, gespeichert, stabil
+    def plate(name, shape, pl=None):
+        return feat(name, shape, pl)
+
+    base = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 30, 0)))
+    n1 = plate("N_A", base)
+    n2 = plate("N_B", base, App.Placement(App.Vector(300, 40, 5), App.Rotation(App.Vector(0, 0, 1), 180)))  # gedreht
+    n3 = plate("N_C", Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0))))  # andere Bohrung
+    n4 = plate("N_D", Part.makeBox(120, 60, 10).cut(Part.makeCylinder(6, 10, App.Vector(30, 30, 0))))  # andere Dicke
+    sel = [n1, n2, n3, n4]
+    res = N.numberParts(sel)
+    pos = {r["obj"].Name: r["pos"] for r in res}
+    check("Nummerierung: gleiche Teile (auch gedreht) gleiche Nummer, andere verschiedene",
+          pos["N_A"] == pos["N_B"] == "1" and len({pos["N_A"], pos["N_C"], pos["N_D"]}) == 3, str(pos))
+    check("Nummerierung: am Bauteil gespeichert", N.positionOf(n3) == pos["N_C"] and N.storedData(n3) is not None)
+    res = N.numberParts(sel)
+    check("Nummerierung: zweiter Lauf lässt alles unverändert",
+          all(r["status"] == "unchanged" for r in res) and {r["obj"].Name: r["pos"] for r in res} == pos,
+          str([(r["obj"].Name, r["pos"], r["status"]) for r in res]))
+    n5 = plate("N_E", base, App.Placement(App.Vector(0, 200, 0), App.Rotation()))
+    n6 = plate("N_F", Part.makeBox(77, 33, 8))
+    r5 = {r["obj"].Name: r for r in N.numberParts(sel + [n5, n6])}
+    check("Nummerierung: neues gleiches Teil bekommt vorhandene Nummer, neues anderes die nächste",
+          r5["N_E"]["pos"] == pos["N_A"] and r5["N_E"]["status"] == "assigned" and r5["N_F"]["pos"] == "4"
+          and r5["N_F"]["status"] == "added", str({k: (v["pos"], v["status"]) for k, v in r5.items()}))
+    n3.Shape = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0))).cut(Part.makeCylinder(4, 8, App.Vector(90, 30, 0)))
+    r6 = {r["obj"].Name: r for r in N.numberParts([n3])}
+    check("Nummerierung: geändertes Teil bekommt neue Nummer (alte wird nicht wieder vergeben)",
+          r6["N_C"]["status"] == "renumbered" and r6["N_C"]["pos"] == "5", str(r6["N_C"]))
+    n3.Shape = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0))).cut(Part.makeCylinder(4, 8, App.Vector(90, 30, 0))).cut(Part.makeCylinder(3, 8, App.Vector(60, 30, 0)))
+    r6b = N.numberParts([n3])[0]  # trägt die höchste Nummer (5) und ändert sich noch einmal
+    check("Nummerierung: höchste Nummer wird bei Änderung nicht erneut vergeben", r6b["pos"] == "6", str(r6b))
+    nx = plate("N_X", Part.makeBox(33, 44, 8))
+    px = N.numberParts([nx])[0]["pos"]
+    doc.removeObject(nx.Name)
+    ny = plate("N_Y", Part.makeBox(34, 45, 8))
+    check("Nummerierung: Nummer eines gelöschten Teils wird nicht erneut vergeben",
+          px == "7" and N.numberParts([ny])[0]["pos"] == "8", px)
+    n3.Shape = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0)))
+    r7 = N.numberParts([n3], {"mode": "keep"})
+    check("Nummerierung: Modus 'belassen' fasst vorhandene Nummern nicht an",
+          r7[0]["status"] == "unchanged" and r7[0]["pos"] == "6", str(r7[0]))
+    n7 = plate("N_G", base, App.Placement(App.Vector(0, 400, 0), App.Rotation()))
+    r8 = N.numberParts([n7], {"mode": "keep"})
+    check("Nummerierung: Modus 'belassen' vergibt neuen Teilen neue Nummern (auch bei gleichem alten Teil)",
+          r8[0]["pos"] == "9" and r8[0]["status"] == "added", str(r8[0]))
+    free = N.numberParts([plate("N_R", Part.makeBox(35, 46, 8))], {"reuse": True})[0]["pos"]
+    used = {N.positionOf(o) for o in doc.Objects if o.Name != "N_R"}
+    check("Nummerierung: Option 'freie Nummern wieder vergeben' nimmt die kleinste freie",
+          free == min((str(i) for i in range(1, 20) if str(i) not in used), key=int) and int(free) < 9, free)
+    r9 = N.numberParts(sel, {"mode": "renew", "prefix": "P", "start": 10})
+    p9 = {r["obj"].Name: r["pos"] for r in r9}
+    check("Nummerierung: Modus 'neu' mit Vorsatz und Startnummer",
+          p9 == {"N_A": "P10", "N_B": "P10", "N_C": "P11", "N_D": "P12"}, str(p9))
+    check("Nummerierung: Kriterien wählbar (nur Abmessungen: A, B, C gleich)",
+          N.samePart(N.plateData(n1), "S235JR", N.plateData(n3), "S235JR", {"contour": False, "holes": False})
+          and not N.samePart(N.plateData(n1), "S235JR", N.plateData(n3), "S235JR"))
+    check("Nummerierung: Werkstoff als Kriterium",
+          not N.samePart(N.plateData(n1), "S235JR", N.plateData(n2), "S355J2") and
+          N.samePart(N.plateData(n1), "S235JR", N.plateData(n2), "S355J2", {"grade": False}))
+    asym = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 15, 0)))
+    pa = plate("N_P", asym)
+    mir = plate("N_M", asym.mirror(App.Vector(0, 0, 0), App.Vector(0, 1, 0)))  # Spiegelung quer zur Breite
+    check("Nummerierung: Spiegelteil standardmäßig anderes Teil, mit Option gleich",
+          not N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR")
+          and N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR", {"mirror": True}))
+    ex = N.groupByPosition(N.groupSelection(sel))
+    check("Nummerierung: Export fasst gleiche Nummer zusammen (Stückzahl 2)",
+          len(ex) == 3 and sorted(q for _o, q in ex) == [1, 1, 2], str([(o.Name, q) for o, q in ex]))
+    path2 = os.path.join(tempfile.mkdtemp(), "x.nc1")
+    N.writeNc1(n1, path2, qty=2, pos=N.positionOf(n1))
+    l2 = open(path2, encoding="ascii").read().splitlines()
+    check("Nummerierung: Position steht in der NC-Datei", l2[5].strip() == N.positionOf(n1), l2[5])
     App.closeDocument(doc.Name)
 
 

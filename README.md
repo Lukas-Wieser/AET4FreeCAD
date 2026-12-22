@@ -17,6 +17,7 @@ cost calculation in the *Mass Properties* dialog.
 | <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
 | <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Flat plates as DSTV NC file (.nc1) for cutting and drilling machines |
+| <img src="icons/NcNumber.svg" width="32"> | **Numbering** | Position numbers for equal plates (geometry comparison), used by the NC export |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
 Its files are not changed; Advanced Engineering Tools hooks in when it is loaded.
@@ -279,6 +280,34 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
   7.85 kg/dm³, aluminium 2.70).
 - **Quantity**: several links to the same part become one file with that quantity.
 - Bent parts, steps, chamfers and countersinks are rejected (unfold first).
+
+### <img src="icons/NcNumber.svg" width="20"> Numbering
+
+Select plates and run **Numbering** (next to DSTV NC export). In the task panel you
+choose how to number and what counts as the same part. Equal parts get the same
+position number (like position numbers in Tekla Structures), different parts get
+different ones. The number is stored as the property *Aet Position* on the part
+(on the original for links) and stays in the document. The DSTV NC export writes
+it as the position in the file and merges parts with the same number into one file
+with a quantity.
+
+![Numbering](docs/images/en/nc-numbering.png)
+
+- **Compare with existing numbers** (default): unchanged parts keep their number;
+  a new part equal to a numbered one gets its number; a changed part gets the
+  number of an equal part, otherwise a new one.
+- **Renumber everything**: all selected parts are numbered again (from the first
+  number). Existing numbers of these parts are lost.
+- **Keep existing numbers**: parts with a number stay untouched, parts without one
+  get new numbers (equal ones share one), even if they equal a numbered part.
+- **Equal if these match**: dimensions, outer/inner contours, holes and blind
+  holes, grade. Plus the **tolerance** (default 0.05 mm), a **prefix** (e.g. *P*
+  gives P1, P2 …) and the **first number**. Position in space and rotation within
+  the plate plane do not matter. Mirrored parts count as equal only on request
+  (never with blind holes).
+- New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
+  *Reuse freed numbers* (then the smallest free number is taken first).
+  If a part has changed since numbering, the NC export reports it.
 ## Support the project
 
 If this project is useful to you, you can support its development: 

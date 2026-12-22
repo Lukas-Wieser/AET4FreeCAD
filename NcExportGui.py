@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: MIT
 """Befehl DSTV-NC-Export: ausgewaehlte ebene Bleche als .nc1 speichern."""
 
+import json
 import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtWidgets
+from PySide import QtGui, QtWidgets
 
 import NcExport as N
 from AetI18n import tr, trf
 from DofGui import icon
 
 CMD = "AET_NcExport"
+CMD_NUMBER = "AET_NcNumber"
 PARAMS = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 
 
@@ -79,9 +81,9 @@ def _targets(groups):
 
 
 def export(objs):
-    """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original) werden zu
-    einer Datei mit Stückzahl zusammengefasst."""
-    groups = N.groupSelection(objs)
+    """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
+    Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst."""
+    groups = N.groupByPosition(N.groupSelection(objs))
     if not groups:
         return
     targets = _targets(groups)
@@ -90,7 +92,7 @@ def export(objs):
     written, problems = [], []
     for obj, qty, path in targets:
         try:
-            data, g = N.writeNc1(obj, path, qty, log=_log)
+            data, g = N.writeNc1(obj, path, qty, log=_log, pos=N.positionOf(obj))
         except N.NcError as e:
             problems.append("{}: {}".format(obj.Label, e))
             continue
@@ -101,6 +103,10 @@ def export(objs):
         written.append(path)
         _log(trf("{} geschrieben ({}, {} Stk., {:.1f} x {:.1f} x {:.1f}, {} Innenkontur(en), {} Bohrung(en))",
                  path, g, qty, data["length"], data["width"], data["thickness"], len(data["ik"]), len(data["holes"])))
+        st = N.storedData(obj)
+        if st is not None and not N.samePart(data, g, st[1], st[2], st[3]):
+            problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert (Position {}). Bitte neu nummerieren.",
+                                obj.Label, st[0]))
         if data["blind"]:
             problems.append(trf("{}: {} Sackloch/Sacklöcher nicht ausgegeben (DSTV-Bohrungen gehen durch)",
                                 obj.Label, len(data["blind"])))
@@ -115,6 +121,175 @@ def export(objs):
         QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), text)
     else:
         QtWidgets.QMessageBox.information(mw, tr("DSTV-NC-Export"), text)
+
+
+def _savedOptions():
+    try:
+        return N.options(json.loads(App.ParamGet(PARAMS).GetString("NcNumberOptions", "") or "{}"))
+    except Exception:
+        return N.options()
+
+
+class TaskNcNumber:
+    """Aufgabenfenster der Nummerierung: Modus und Vergleichskriterien wählen."""
+
+    MODES = (
+        ("compare", tr("Mit vorhandenen Nummern vergleichen"),
+         tr("Unveränderte Teile behalten ihre Nummer, neue Teile gleich einem nummerierten Teil bekommen "
+            "dessen Nummer, geänderte Teile werden angepasst.")),
+        ("renew", tr("Alles neu nummerieren"),
+         tr("Alle ausgewählten Teile bekommen neue Nummern. Vorhandene Nummern dieser Teile gehen verloren.")),
+        ("keep", tr("Vorhandene Nummern belassen"),
+         tr("Teile mit Nummer bleiben, wie sie sind. Teile ohne Nummer bekommen neue Nummern (untereinander "
+            "gleiche dieselbe), auch wenn sie einem nummerierten Teil gleichen.")),
+    )
+
+    def __init__(self, objs):
+        self.objs = objs
+        o = _savedOptions()
+        self.form = QtWidgets.QWidget()
+        self.form.setWindowTitle(tr("Nummerierung"))
+        self.form.setWindowIcon(QtGui.QIcon(icon("NcNumber.svg")))
+        lay = QtWidgets.QVBoxLayout(self.form)
+        n = len(N.groupSelection(objs))
+        info = QtWidgets.QLabel(trf("{} Bauteil(e) ausgewählt. Gleiche Teile bekommen dieselbe Positionsnummer, "
+                                    "die am Bauteil gespeichert wird; der NC-Export verwendet sie.", n))
+        info.setWordWrap(True)
+        lay.addWidget(info)
+
+        box = QtWidgets.QGroupBox(tr("Vorgehen"))
+        bl = QtWidgets.QVBoxLayout(box)
+        self.modes = {}
+        for key, text, tip in self.MODES:
+            r = QtWidgets.QRadioButton(text)
+            r.setToolTip(tip)
+            r.setChecked(o["mode"] == key)
+            bl.addWidget(r)
+            self.modes[key] = r
+        self.modeInfo = QtWidgets.QLabel()
+        self.modeInfo.setWordWrap(True)
+        bl.addWidget(self.modeInfo)
+        lay.addWidget(box)
+        for r in self.modes.values():
+            r.toggled.connect(self._modeText)
+        self._modeText()
+
+        box = QtWidgets.QGroupBox(tr("Gleich, wenn übereinstimmen"))
+        bl = QtWidgets.QVBoxLayout(box)
+        self.checks = {}
+        for key, text in (("size", tr("Abmessungen (Länge, Breite, Dicke)")), ("contour", tr("Außen- und Innenkonturen")),
+                          ("holes", tr("Bohrungen und Sacklöcher")), ("grade", tr("Werkstoff")),
+                          ("mirror", tr("Spiegelteile als gleich ansehen (nur ohne Sacklöcher)"))):
+            c = QtWidgets.QCheckBox(text)
+            c.setChecked(bool(o[key]))
+            bl.addWidget(c)
+            self.checks[key] = c
+        g = QtWidgets.QGridLayout()
+        self.tol = QtWidgets.QDoubleSpinBox()
+        self.tol.setRange(0.001, 5.0)
+        self.tol.setDecimals(3)
+        self.tol.setSingleStep(0.01)
+        self.tol.setSuffix(" mm")
+        self.tol.setValue(o["tol"])
+        g.addWidget(QtWidgets.QLabel(tr("Toleranz:")), 0, 0)
+        g.addWidget(self.tol, 0, 1)
+        bl.addLayout(g)
+        lay.addWidget(box)
+
+        box = QtWidgets.QGroupBox(tr("Nummern"))
+        g = QtWidgets.QGridLayout(box)
+        self.prefix = QtWidgets.QLineEdit(o["prefix"])
+        self.prefix.setMaxLength(8)
+        self.start = QtWidgets.QSpinBox()
+        self.start.setRange(1, 99999)
+        self.start.setValue(int(o["start"]))
+        g.addWidget(QtWidgets.QLabel(tr("Vorsatz (z. B. P):")), 0, 0)
+        g.addWidget(self.prefix, 0, 1)
+        g.addWidget(QtWidgets.QLabel(tr("Erste Nummer:")), 1, 0)
+        g.addWidget(self.start, 1, 1)
+        self.reuse = QtWidgets.QCheckBox(tr("Frei gewordene Nummern wieder vergeben"))
+        self.reuse.setToolTip(tr("Neue Nummern füllen zuerst Lücken (gelöschte oder geänderte Teile). "
+                                 "Alte NC-Dateien und Zeichnungen können dann dieselbe Nummer für ein anderes Teil zeigen."))
+        self.reuse.setChecked(bool(o["reuse"]))
+        g.addWidget(self.reuse, 2, 0, 1, 2)
+        lay.addWidget(box)
+        lay.addStretch(1)
+        self._modeText()
+        self.doc = App.ActiveDocument
+
+    def _mode(self):
+        return next((k for k, r in self.modes.items() if r.isChecked()), "compare")
+
+    def _modeText(self, *_a):
+        k = self._mode()
+        tip = next(t for key, _x, t in self.MODES if key == k)
+        warn = k == "renew"
+        if hasattr(self, "reuse"):
+            self.reuse.setEnabled(not warn)  # "alles neu" beginnt ohnehin bei der ersten Nummer
+        self.modeInfo.setText("<span style='color:{}'>{}</span>".format("#e33" if warn else "gray", tip))
+
+    def options(self):
+        o = {k: c.isChecked() for k, c in self.checks.items()}
+        o.update(mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
+                 start=self.start.value(), reuse=self.reuse.isChecked())
+        return N.options(o)
+
+    def getStandardButtons(self):
+        return QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
+
+    def accept(self):
+        o = self.options()
+        App.ParamGet(PARAMS).SetString("NcNumberOptions", json.dumps(o))
+        Gui.Control.closeDialog()
+        doc = self.doc
+        doc.openTransaction(tr("Nummerierung"))
+        try:
+            res = N.numberParts(self.objs, o, log=_log)
+            doc.commitTransaction()
+        except Exception as e:
+            doc.abortTransaction()
+            App.Console.PrintError("DSTV: {}\n".format(e))
+            QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"), str(e))
+            return True
+        count = {}
+        for r in res:
+            count[r["status"]] = count.get(r["status"], 0) + 1
+        positions = {r["pos"] for r in res if r["pos"]}
+        text = trf("{} Position(en) für {} Bauteil(e): {} unverändert, {} einer vorhandenen gleich, {} neu, "
+                   "{} geändert (neue Nummer).", len(positions), len(res), count.get("unchanged", 0),
+                   count.get("assigned", 0), count.get("added", 0), count.get("renumbered", 0))
+        errors = ["{}: {}".format(r["obj"].Label, r["error"]) for r in res if r["status"] == "error"]
+        if errors:
+            text += "\n\n" + "\n".join(errors)
+        for r in res:
+            _log("{} → {}".format(r["obj"].Label, r["pos"] or "-"))
+        QtWidgets.QMessageBox.information(Gui.getMainWindow(), tr("Nummerierung"), text)
+        return True
+
+    def reject(self):
+        Gui.Control.closeDialog()
+        return True
+
+
+class CommandNcNumber:
+    def GetResources(self):
+        return {
+            "Pixmap": icon("NcNumber.svg"),
+            "MenuText": tr("Nummerierung"),
+            "ToolTip": tr("Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; "
+                          "der DSTV-NC-Export verwendet die Nummern."),
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None and bool(Gui.Selection.getSelection()) and not Gui.Control.activeDialog()
+
+    def Activated(self):
+        objs = _selection()
+        if not objs:
+            QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"),
+                                          tr("Bitte ein oder mehrere Bleche auswählen."))
+            return
+        Gui.Control.showDialog(TaskNcNumber(objs))
 
 
 class CommandNcExport:
@@ -141,3 +316,5 @@ class CommandNcExport:
 def register():
     if CMD not in Gui.listCommands():
         Gui.addCommand(CMD, CommandNcExport())
+    if CMD_NUMBER not in Gui.listCommands():
+        Gui.addCommand(CMD_NUMBER, CommandNcNumber())
