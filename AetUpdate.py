@@ -74,9 +74,13 @@ def check():
         return False
     m = _mtime()
     if m is not None and m != s["mtime"]:
-        s["mtime"] = m
         v = readVersion()
-        if v and v != s["start"] and v not in s["asked"]:
+        if v is None:
+            # Datei wird gerade geschrieben (oder ist noch leer): beim naechsten Mal erneut lesen,
+            # das Aenderungsdatum also nicht als gesehen merken
+            return False
+        s["mtime"] = m
+        if v != s["start"] and v not in s["asked"]:
             s["pending"] = v
             s["wait"] = 1  # eine Pruefung warten: Aktualisierung kann noch laufen
             return False
