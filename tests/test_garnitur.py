@@ -1243,6 +1243,12 @@ def testImportWithOpenDoc():
     (Lazy Loading). installObserver() lief frueher vor der Definition von isHelper."""
     import importlib.util
 
+    # DofCore patcht beim Import JointObject.Joint.onDocumentRestored (Markierung _aetHook, ein
+    # zweiter Import wuerde den Haken nicht ersetzen). Die Testkopie darf den echten Haken
+    # nicht verdraengen: Zustand merken und danach wiederherstellen.
+    import JointObject
+
+    savedRestore = JointObject.Joint.onDocumentRestored
     doc = App.newDocument("ImportTest")
     doc.addObject("App::FeaturePython", "Obj")
     spec = importlib.util.spec_from_file_location("DofCore_regress", os.path.join(HERE, "DofCore.py"))
@@ -1255,6 +1261,7 @@ def testImportWithOpenDoc():
     check("DofCore-Import bei offenem Dokument", not err, err)
     if mod._helperObserver is not None:
         App.removeDocumentObserver(mod._helperObserver)
+    JointObject.Joint.onDocumentRestored = savedRestore
     App.closeDocument(doc.Name)
 
 

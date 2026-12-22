@@ -1,0 +1,30 @@
+# Prueft jedes veroeffentlichte Release: Tag und Version in package.xml muessen
+# uebereinstimmen. Ein von Hand in der GitHub-Oberflaeche angelegtes Release umgeht
+# release.yml (Test, Versionssprung); der Addon Manager bietet das Update dann nicht an,
+# weil er die Version aus package.xml liest. Bei Abweichung schlaegt dieser Lauf fehl.
+name: release-check
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Version in package.xml = Tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ver=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' package.xml | head -1)
+          echo "Tag: $TAG, package.xml: $ver"
+          if [ "v$ver" != "$TAG" ]; then
+            echo "::error::Release $TAG hat package.xml-Version $ver. Releases nur ueber Actions > release > Run workflow anlegen; dieses Release loeschen oder durch ein korrektes ersetzen."
+            exit 1
+          fi
