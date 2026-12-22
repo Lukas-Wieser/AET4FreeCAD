@@ -21,6 +21,7 @@ import re
 import FreeCAD as App
 import Part
 
+import NcShape
 from AetI18n import tr, trf
 
 DEFAULT_GRADE = "S235JR"
@@ -618,6 +619,8 @@ def samePart(d1, g1, d2, g2, opts=None):
     Gleich ist, was sich durch Drehen (auch Wenden) zur Deckung bringen laesst."""
     o = options(opts)
     tol = o["tol"]
+    if "points" in d1 or "points" in d2:  # gekantete Teile, Profile: ganzer Koerper
+        return "points" in d1 and "points" in d2 and NcShape.congruent(d1, d2, tol, o["grade"])
     if o["grade"] and g1 != g2:
         return False
     dims = lambda d: sorted((d["length"], d["width"]))  # noqa: E731
@@ -661,8 +664,21 @@ def target(obj):
         return obj
 
 
+def unfoldedPart(obj):
+    """Gekantetes Teil hinter einer SheetMetal-Abwicklung, sonst obj selbst."""
+    base = getattr(target(obj), "baseObject", None)
+    if isinstance(base, (list, tuple)) and base and base[0] is not None:
+        f = base[0]
+        if f.TypeId.startswith("SheetMetal") or f.isDerivedFrom("PartDesign::Feature"):
+            body = f.getParentGeoFeatureGroup()
+            return body if body is not None and body.TypeId == "PartDesign::Body" else f
+        return f
+    return obj
+
+
 def _holder(obj):
-    for o in (obj, target(obj)):
+    part = unfoldedPart(obj)
+    for o in (part, target(part)):
         if POS_PROP in getattr(o, "PropertiesList", []):
             return o
     return None
@@ -682,6 +698,8 @@ def storedData(obj):
     try:
         j = json.loads(getattr(h, POS_DATA_PROP, "") or "")
         d = j["data"]
+        if "points" in d:
+            return getattr(h, POS_PROP), d, j["grade"], options(j.get("options"))
         d["ak"] = [tuple(p) for p in d["ak"]]
         d["ik"] = [[tuple(p) for p in c] for c in d["ik"]]
         d["holes"] = [tuple(p) for p in d["holes"]]
@@ -694,13 +712,15 @@ def storedData(obj):
 
 def _store(obj, pos, data, g, opts):
     """Nummer und Geometriestand am Bauteil (bzw. Original) speichern."""
-    h = _holder(obj) or target(obj)
+    h = _holder(obj) or target(unfoldedPart(obj))
     for name, doc in ((POS_PROP, tr("Positionsnummer (von der Nummerierung vergeben)")),
                       (POS_DATA_PROP, tr("Geometriestand bei der Vergabe (JSON)"))):
         if name not in h.PropertiesList:
             h.addProperty("App::PropertyString", name, POS_GROUP, doc)
     h.setPropertyStatus(POS_DATA_PROP, ["Hidden", "ReadOnly"])
-    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind", "blind_bottom")}
+    keys = ("points",) if "points" in data else (
+        "length", "width", "thickness", "ak", "ik", "holes", "blind", "blind_bottom")
+    keep = {k: data[k] for k in keys}
     setattr(h, POS_PROP, pos)
     setattr(h, POS_DATA_PROP, json.dumps({"data": keep, "grade": g, "options": opts}, separators=(",", ":")))
 
@@ -740,7 +760,17 @@ class _Parts:
         return target(obj)
 
     def data(self, obj):
-        return plateData(obj), grade(obj, self.say)
+        g = grade(obj, self.say)
+        try:
+            return plateData(obj), g
+        except NcError:  # gekantet, Profil usw.: ganzen Koerper vergleichen
+            shape = getattr(obj, "Shape", None)
+            sig = None
+            if shape is not None and not shape.isNull():
+                sig = NcShape.signature([(s, g) for s in shape.Solids])
+            if sig is None:
+                raise
+            return sig, g
 
     def stored(self, obj):
         st = storedData(obj)
@@ -761,7 +791,9 @@ class _Parts:
 
 def numberParts(objs, opts=None, log=None):
     """Positionsnummern an Teile vergeben und im Dokument speichern.
-    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil); siehe number()."""
+    objs: ausgewaehlte Teile (Links auf dasselbe Original zaehlen als ein Teil; eine
+    Abwicklung zaehlt als ihr gekantetes Teil); siehe number()."""
+    objs = [unfoldedPart(x) for x in objs]
     say = log or (lambda _m: None)
     return number(_Parts(say), objs, options(opts), say)
 

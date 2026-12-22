@@ -238,7 +238,9 @@ und der DSTV-NC-Export verwendet sie.
   Toleranz). Gedrehte oder gewendete Bleche sind dasselbe Teil.
 - **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …).
   Garnituren und Schrauben werden nicht nummeriert.
-- Nur ebene Bleche bekommen eine Teilenummer.
+- **Gekantete Teile und Profile** werden über den ganzen Körper verglichen;
+  gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine
+  Abwicklung hat die Nummer ihres Teils. Der NC-Export gibt nur ebene Bleche aus.
 - Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
 
 ## Grenzen

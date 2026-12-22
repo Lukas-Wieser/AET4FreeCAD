@@ -322,7 +322,6 @@
  "Bohrungen und Sacklöcher": "Holes and blind holes",
  "Erste Nummer:": "First number:",
  "Gleich, wenn übereinstimmen": "Equal if these match",
- "Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; der DSTV-NC-Export verwendet die Nummern.": "Give identical flat plates (by geometry comparison) the same position number; the DSTV NC export uses the numbers.",
  "Mit vorhandenen Nummern vergleichen": "Compare with existing numbers",
  "Nummerierung": "Numbering",
  "Positionsnummer (von der Nummerierung vergeben)": "Position number (assigned by Numbering)",
@@ -345,9 +344,10 @@
  "Garnituren und Schrauben bekommen keine Nummer und zählen beim Vergleich nicht.": "Bolt assemblies and screws get no number and are ignored in the comparison.",
  "Teile: {}": "Parts: {}",
  "Baugruppen: {}": "Assemblies: {}",
- "{} Teil(e) in den Baugruppen sind keine ebenen Bleche und haben keine Teilenummer.": "{} part(s) inside the assemblies are not flat plates and have no part number.",
  "{} Position(en) für {} Objekt(e): {} unverändert, {} einer vorhandenen gleich, {} neu, {} geändert (neue Nummer).": "{} position(s) for {} object(s): {} unchanged, {} equal to an existing one, {} new, {} changed (new number).",
- "Bitte Bleche oder Baugruppen auswählen.": "Please select plates or assemblies.",
  "'{}' enthält keine Volumenkörper.": "'{}' contains no solids.",
- "Positionsnummer der Baugruppe (von der Nummerierung vergeben)": "Assembly position number (assigned by Numbering)"
+ "Positionsnummer der Baugruppe (von der Nummerierung vergeben)": "Assembly position number (assigned by Numbering)",
+ "Gleiche Teile und Baugruppen (nach Geometrievergleich) mit derselben Positionsnummer versehen; der DSTV-NC-Export verwendet die Nummern.": "Give identical parts and assemblies (by geometry comparison) the same position number; the DSTV NC export uses the numbers.",
+ "Bitte Teile oder Baugruppen auswählen.": "Please select parts or assemblies.",
+ "Gekantete Teile und Profile werden immer über den ganzen Körper verglichen (dazu Werkstoff und Toleranz).": "Bent parts and profiles are always compared by their whole solid (plus grade and tolerance)."
 }

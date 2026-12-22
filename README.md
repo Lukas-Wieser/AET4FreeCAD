@@ -231,7 +231,9 @@ NC export.
   tolerance). A rotated or turned-over plate is the same part.
 - **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …). Bolt
   assemblies and fasteners are not numbered.
-- Only flat plates get a part number.
+- **Bent parts and profiles** are compared by their whole solid; equal after
+  rotating = same number, left/right parts stay different. An unfold has the
+  number of its part. The NC export only writes flat plates.
 - Freed numbers are reused only if you tick that option.
 
 ## Support the project

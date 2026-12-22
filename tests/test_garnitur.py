@@ -1366,6 +1366,35 @@ def testNcExport():
     N.writeNc1(n1, path2, qty=2, pos=N.positionOf(n1))
     l2 = open(path2, encoding="ascii").read().splitlines()
     check("Nummerierung: Position steht in der NC-Datei", l2[5].strip() == N.positionOf(n1), l2[5])
+    # gekantete Teile und Profile: Vergleich ueber den ganzen Koerper
+    def angle(name, hole, pl=None, mirror=False):
+        sh = Part.makeBox(100, 40, 5).fuse(Part.makeBox(5, 40, 60)).removeSplitter()
+        sh = sh.cut(Part.makeCylinder(4, 5, App.Vector(*hole)))
+        if mirror:
+            sh = sh.mirror(App.Vector(), App.Vector(0, 1, 0))
+        return feat(name, sh, pl)
+
+    turnedPl = App.Placement(App.Vector(300, 50, 20), App.Rotation(App.Vector(1, 2, 3), 77))
+    w1 = angle("W1", (60, 10, 0))
+    w2 = angle("W2", (60, 10, 0), turnedPl)
+    w3 = angle("W3", (60, 10, 0), mirror=True)  # Links/Rechts-Teil
+    w4 = angle("W4", (70, 10, 0))
+    tube = Part.makeCylinder(30, 500).cut(Part.makeCylinder(26, 500))
+    t1, t2 = feat("Rohr1", tube), feat("Rohr2", tube, turnedPl)
+    t3 = feat("Rohr3", Part.makeCylinder(30, 400).cut(Part.makeCylinder(26, 400)))
+    doc.recompute()
+    pw = {r["obj"].Name: r["pos"] for r in N.numberParts([w1, w2, w3, w4, t1, t2, t3], {"mode": "renew"})}
+    check("Nummerierung: gekantete Teile und Profile - gedreht gleich, gespiegelt/anders verschieden",
+          pw["W1"] == pw["W2"] and pw["Rohr1"] == pw["Rohr2"] and len(set(pw.values())) == 5, str(pw))
+    check("Nummerierung: gekantete Teile zweiter Lauf unverändert",
+          all(r["status"] == "unchanged" for r in N.numberParts([w1, w2, w3, w4, t1, t2, t3])))
+    unf = doc.addObject("Part::FeaturePython", "W1_Unfold")
+    unf.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
+    unf.Shape = Part.makeBox(160, 40, 5)
+    unf.baseObject = (w1, ["Face1"])
+    check("Nummerierung: Abwicklung hat die Nummer ihres gekanteten Teils",
+          N.positionOf(unf) == pw["W1"] and N.numberParts([unf])[0]["pos"] == pw["W1"]
+          and "AetPosition" not in unf.PropertiesList)
     App.closeDocument(doc.Name)
 
 
