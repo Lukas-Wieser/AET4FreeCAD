@@ -1,4 +1,4 @@
-# Advanced Engineering Tools
+# <img src="icons/AET.svg" width="40"> Advanced Engineering Tools
 
 [English](README.md) · **Deutsch**
 
