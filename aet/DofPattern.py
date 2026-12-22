@@ -715,7 +715,7 @@ def syncPattern(pat):
     pat.Status = trf("{} Kopie(n)", len(copies))
     syncGroupLabel(_plainGroup(src))
     if hasattr(pat, "SourceKey"):
-        pat.SourceKey = mirrorKey(pat)
+        pat.SourceKey = sourceKey(pat)
     _notifyCopiesChanged(src)
     # Garnituren auf dem Original mitkopieren und ihre Bohrungen anpassen
     # (auch die Garnituren hinter Folge-Garnituren, wenn src selbst eine Kopie ist)
@@ -830,12 +830,14 @@ def copyMap(pat, copy):
     return f
 
 
-def mirrorKey(pat):
-    """Lage des Originals und der Spiegelebene, gerundet (nur Spiegeln, sonst "").
+def sourceKey(pat):
+    """Lage des Originals und Bezug des Musters (Ebene, Achse, Richtungen), gerundet.
 
-    Eine Spiegelung kann dem Original nicht starr folgen: bewegt es sich (z. B.
-    durch eine geaenderte Bindung), muss neu gespiegelt werden."""
-    if getattr(pat, "PatternType", "") != "Spiegeln" or pat.Source is None:
+    Die Bindungen halten eine Kopie starr zum Original. Bewegt es sich (z. B.
+    durch eine geaenderte Bindung), muss neu gespiegelt bzw. neu angeordnet
+    werden: Ebene, Achse und Richtungen gehoeren zur Baugruppe."""
+    ptype = getattr(pat, "PatternType", "")
+    if ptype not in PATTERN_TYPES or pat.Source is None:
         return ""
 
     def f(v, n=3):
@@ -849,17 +851,38 @@ def mirrorKey(pat):
     if q[3] < 0:  # q und -q sind dieselbe Drehung
         q = tuple(-c for c in q)
     vals = [f(c) for c in ps.Base] + [f(c, 6) for c in q]
-    vals += [f(c) for c in pat.PlaneBase] + [f(c, 6) for c in pat.PlaneNormal]
+    if ptype == "Spiegeln":
+        vals += [f(c) for c in pat.PlaneBase] + [f(c, 6) for c in pat.PlaneNormal]
+    elif ptype == "Radial":
+        vals += [f(c) for c in pat.AxisBase] + [f(c, 6) for c in pat.AxisDir]
+    else:
+        vals += [f(c, 6) for c in pat.Dir1] + [f(c, 6) for c in pat.Dir2]
     return ",".join(vals)
 
 
-def staleMirrors(doc):
-    """Spiegelungen, deren Original sich seit dem letzten Spiegeln bewegt hat."""
+def _copiesOff(pat):
+    """Liegt eine Kopie der Anordnung nicht mehr dort, wo sie hingehoert?"""
+    ps = UtilsAssembly.getGlobalPlacement(wholeRef(pat.Source))
+    copies = [c for c in pat.Copies if c is not None]
+    for c, rel in zip(copies, instanceTransforms(pat)):
+        have, want = c.Placement, ps * rel
+        if (have.Base - want.Base).Length > 0.01:
+            return True
+        for v in (App.Vector(1, 0, 0), App.Vector(0, 1, 0)):
+            if (have.Rotation.multVec(v) - want.Rotation.multVec(v)).Length > 1e-4:
+                return True
+    return False
+
+
+def stalePatterns(doc):
+    """Muster, deren Original sich seit dem letzten Aktualisieren bewegt hat:
+    Spiegelungen immer, Anordnungen nur, wenn ihre Kopien nicht mehr passen
+    (z. B. reicht beim Verschieben einer Rechteck-Anordnung die Bindung)."""
     res = []
     for o in doc.Objects:
         try:
-            if isPatternObj(o) and getattr(o, "PatternType", "") == "Spiegeln" and hasattr(o, "SourceKey"):
-                if o.Copies and mirrorKey(o) != o.SourceKey:
+            if isPatternObj(o) and hasattr(o, "SourceKey") and o.Copies and sourceKey(o) != o.SourceKey:
+                if o.PatternType == "Spiegeln" or _copiesOff(o):
                     res.append(o)
         except Exception:
             continue
@@ -994,7 +1017,7 @@ class DofPattern:
         add("App::PropertyLinkListHidden", "Copies", tr("Muster"), tr("Kopien"))
         add("App::PropertyLinkListHidden", "Joints", tr("Muster"), tr("Bindungen der Kopien"))
         add("App::PropertyString", "Status", tr("Muster"), tr("Zustand"))
-        if add("App::PropertyString", "SourceKey", tr("Muster"), tr("Lage des Originals beim letzten Spiegeln")):
+        if add("App::PropertyString", "SourceKey", tr("Muster"), tr("Lage des Originals beim letzten Aktualisieren")):
             obj.setEditorMode("SourceKey", 2)
         if add("App::PropertyString", "Batch", tr("Muster"), tr("Gemeinsam angelegte Muster (mehrere Bauteile)")):
             obj.setEditorMode("Batch", 2)

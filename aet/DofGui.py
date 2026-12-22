@@ -1044,18 +1044,18 @@ def _mirrorBodyRun(doc):
     return False
 
 
-def _mirrorCheck(doc):
+def _patternCheck(doc):
     import DofPattern
 
-    return bool(DofPattern.staleMirrors(doc))
+    return bool(DofPattern.stalePatterns(doc))
 
 
-def _mirrorRun(doc):
-    """Spiegelungen, deren Original sich bewegt hat, neu spiegeln. Die feste Bindung
-    allein wuerde die Kopie nur verschieben, nicht spiegeln."""
+def _patternRun(doc):
+    """Muster, deren Original sich bewegt hat, neu spiegeln bzw. anordnen. Die feste
+    Bindung allein wuerde die Kopie nur mit dem Original mitfuehren."""
     import DofPattern
 
-    pats = DofPattern.staleMirrors(doc)
+    pats = DofPattern.stalePatterns(doc)
     if not pats:
         return False
     try:
@@ -1195,7 +1195,7 @@ def registerFollowUps():
     AetRecompute.register(AetRecompute.Task("Bezüge", _refsCheck, _refsRun, waitForDialog=True))
     AetRecompute.register(AetRecompute.Task("DoF-Hilfsbindungen", _repairCheck, _repairRun))
     AetRecompute.register(AetRecompute.Task("Spiegelkörper", _mirrorBodyCheck, _mirrorBodyRun, waitForDialog=True))
-    AetRecompute.register(AetRecompute.Task("Spiegeln", _mirrorCheck, _mirrorRun, waitForDialog=True))
+    AetRecompute.register(AetRecompute.Task("Muster", _patternCheck, _patternRun, waitForDialog=True))
     AetRecompute.install()
     global _deleteObserver
     if _deleteObserver is None:

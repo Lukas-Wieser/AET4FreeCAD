@@ -358,16 +358,67 @@ def testRefsMirror():
     check("Löschen: Blech sichtbar", bot.Tip.Visibility and near(bot.Shape.Volume, vol_b, 0.01))
 
     # Original bewegt sich (z. B. geaenderte Bindung): Spiegelung erkennt das und folgt gespiegelt
-    check("Spiegelung aktuell", not DofPattern.staleMirrors(doc))
+    check("Spiegelung aktuell", not DofPattern.stalePatterns(doc))
     winkel.Placement.Base.x += 10
     doc.recompute()
-    check("Original bewegt: Spiegelung veraltet", DofPattern.staleMirrors(doc) == [pat])
-    for p in DofPattern.staleMirrors(doc):
+    check("Original bewegt: Spiegelung veraltet", DofPattern.stalePatterns(doc) == [pat])
+    for p in DofPattern.stalePatterns(doc):
         DofPattern.syncPattern(p)
     doc.recompute()
     wb, cb = winkel.Shape.BoundBox, Part.getShape(copy).BoundBox
     check("Spiegelung folgt gespiegelt", near(cb.XMin, -140 - wb.XMax, 0.01) and near(cb.XMax, -140 - wb.XMin, 0.01)
-          and not DofPattern.staleMirrors(doc), "Kopie x={:.1f}..{:.1f}, Original x={:.1f}..{:.1f}".format(cb.XMin, cb.XMax, wb.XMin, wb.XMax))
+          and not DofPattern.stalePatterns(doc), "Kopie x={:.1f}..{:.1f}, Original x={:.1f}..{:.1f}".format(cb.XMin, cb.XMax, wb.XMin, wb.XMax))
+    App.closeDocument(doc.Name)
+
+
+def testPatternFollows():
+    """Original bewegt/gedreht: Anordnungen passen ihre Kopien an."""
+    import UtilsAssembly
+    import JointObject
+    import DofPattern
+
+    doc = App.newDocument("Nachziehen")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    teil = plateBody(doc, "Teil", 0, 10, parent=asm)
+    g = jg.newObject("App::FeaturePython", "GroundedJoint")
+    JointObject.GroundedJoint(g, teil)
+    doc.recompute()
+    pats = {}
+    for typ in ("Radial", "Rechteck"):
+        p = DofPattern.createPattern(asm, teil, typ)
+        if typ == "Radial":
+            p.AxisBase, p.AxisDir, p.RadialCount = App.Vector(0, -200, 0), App.Vector(0, 0, 1), 2
+        else:
+            p.Count1, p.Spacing1, p.Dir1, p.Count2 = 2, 150, App.Vector(1, 0, 0), 1
+        DofPattern.syncPattern(p)
+        pats[typ] = p
+    doc.recompute()
+
+    def fits(p):
+        ps = UtilsAssembly.getGlobalPlacement(DofPattern.wholeRef(teil))
+        want = ps * DofPattern.instanceTransforms(p)[0]
+        have = p.Copies[0].Placement
+        return have.Base.distanceToPoint(want.Base) < 0.01 and all(
+            have.Rotation.multVec(v).distanceToPoint(want.Rotation.multVec(v)) < 1e-4
+            for v in (App.Vector(1, 0, 0), App.Vector(0, 1, 0)))
+
+    check("Anordnungen aktuell", not DofPattern.stalePatterns(doc))
+    teil.Placement.Base.x += 25
+    doc.recompute()
+    check("Verschoben: nur Radial veraltet", DofPattern.stalePatterns(doc) == [pats["Radial"]])
+    teil.Placement.Rotation = App.Rotation(App.Vector(0, 1, 0), 30)
+    doc.recompute()
+    check("Gedreht: beide Anordnungen veraltet", len(DofPattern.stalePatterns(doc)) == 2)
+    for p in DofPattern.stalePatterns(doc):
+        DofPattern.syncPattern(p)
+    doc.recompute()
+    for typ, p in pats.items():
+        check("{}-Anordnung folgt dem Original".format(typ), fits(p), str(p.Copies[0].Placement))
+    check("Anordnungen danach aktuell", not DofPattern.stalePatterns(doc))
+    for p in pats.values():
+        p.SourceKey = ""  # Datei aus aelterer Version
+    check("Alte Datei, Kopien passen: nichts zu tun", not DofPattern.stalePatterns(doc))
     App.closeDocument(doc.Name)
 
 
@@ -1471,7 +1522,7 @@ def testImportWithOpenDoc():
 
 
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testNcAssembly):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testNcAssembly):
         try:
             t()
         except Exception:
