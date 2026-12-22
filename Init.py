@@ -20,12 +20,21 @@ except Exception as _e:
 # DofCore/DofPattern importieren Assembly-Module (JointObject, UtilsAssembly), die
 # beim Import pruefen, ob die GUI laeuft. Mit GUI deshalb erst in AetLazy laden,
 # sonst fehlt diesen Modulen dauerhaft "Gui".
-import os as _os
+# Hinweis: FreeCAD fuehrt Init.py per exec() aus; "__file__" ist dort nicht definiert.
+# Der Pfad-Vergleich steckt deshalb in AetLazy (ein normal importiertes Modul).
+try:
+    import AetLazy as _Lazy
+
+    _linked = _Lazy.isLinked()
+except Exception as _e:
+    import FreeCAD as _App0
+
+    _App0.Console.PrintWarning("Advanced Engineering Tools: Verknuepfung nicht pruefbar: {}\n".format(_e))
+    _linked = False
 
 import FreeCAD as _App
 
-_here = _os.path.dirname(_os.path.abspath(__file__))
-if _os.path.normcase(_os.path.realpath(_here)) != _os.path.normcase(_here):
+if _linked:
     _mods = ["FstGarnitur", "FstHole"]
     if _App.ConfigGet("RunMode") != "Gui":
         _mods = ["DofCore", "DofPattern"] + _mods
