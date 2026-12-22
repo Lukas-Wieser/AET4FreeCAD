@@ -1238,8 +1238,28 @@ def testNcExport():
     App.closeDocument(doc.Name)
 
 
+def testImportWithOpenDoc():
+    """Regression: DofCore importieren, waehrend schon ein Dokument mit Objekten offen ist
+    (Lazy Loading). installObserver() lief frueher vor der Definition von isHelper."""
+    import importlib.util
+
+    doc = App.newDocument("ImportTest")
+    doc.addObject("App::FeaturePython", "Obj")
+    spec = importlib.util.spec_from_file_location("DofCore_regress", os.path.join(HERE, "DofCore.py"))
+    mod = importlib.util.module_from_spec(spec)
+    err = ""
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        err = repr(e)
+    check("DofCore-Import bei offenem Dokument", not err, err)
+    if mod._helperObserver is not None:
+        App.removeDocumentObserver(mod._helperObserver)
+    App.closeDocument(doc.Name)
+
+
 def run():
-    for t in (testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport):
         try:
             t()
         except Exception:

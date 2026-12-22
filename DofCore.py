@@ -534,8 +534,6 @@ def installObserver():
             adoptHelpers(doc)
 
 
-installObserver()
-
 
 # ---------------------------------------------------------------------------
 # DoF-Bindung
@@ -679,3 +677,8 @@ def deleteDofJoint(dj):
     for h in helpers:
         doc.removeObject(h.Name)
     doc.removeObject(dj.Name)
+
+
+# Ganz am Ende: adoptHelpers() nutzt Funktionen, die weiter oben noch nicht
+# definiert waeren (NameError beim Import mit bereits geoeffnetem Dokument).
+installObserver()
