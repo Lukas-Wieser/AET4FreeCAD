@@ -105,7 +105,7 @@ def export(objs):
         _log(trf("{} geschrieben ({}, {} Stk., {:.1f} x {:.1f} x {:.1f}, {} Innenkontur(en), {} Bohrung(en))",
                  path, g, qty, data["length"], data["width"], data["thickness"], len(data["ik"]), len(data["holes"])))
         st = N.storedData(obj)
-        if st is not None and not N.samePart(data, g, st[1], st[2], st[3]):
+        if st is not None and "points" not in st[1] and not N.samePart(data, g, st[1], st[2], st[3]):
             problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert (Position {}). Bitte neu nummerieren.",
                                 obj.Label, st[0]))
         if data["blind"]:
@@ -132,10 +132,11 @@ def _savedOptions():
 
 
 def _split(objs):
-    """(Baugruppen, Bleche) aus der Auswahl."""
+    """(Baugruppen, Teile) aus der Auswahl; ohne Garnituren und Schrauben."""
     asms = [o for o in objs if A.isAssembly(o)]
-    plates = [o for o in objs if o not in asms and getattr(o, "Shape", None) is not None and not o.Shape.isNull()]
-    return asms, plates
+    parts = [o for o in objs if o not in asms and not A.isExcluded(o)
+             and getattr(o, "Shape", None) is not None and o.Shape.Solids]
+    return asms, parts
 
 
 def _summary(res):
@@ -201,6 +202,10 @@ class TaskNcNumber:
             c.setChecked(bool(o[key]))
             bl.addWidget(c)
             self.checks[key] = c
+        note = QtWidgets.QLabel(tr("Gekantete Teile und Profile werden immer über den ganzen Körper verglichen "
+                                   "(dazu Werkstoff und Toleranz)."))
+        note.setWordWrap(True)
+        bl.addWidget(note)
         g = QtWidgets.QGridLayout()
         self.tol = QtWidgets.QDoubleSpinBox()
         self.tol.setRange(0.001, 5.0)
@@ -276,15 +281,10 @@ class TaskNcNumber:
         doc = self.doc
         doc.openTransaction(tr("Nummerierung"))
         try:
-            asmRes, res, skipped = [], [], 0
+            asmRes, res = [], []
             inner = A.collect(self.asms)[1] if self.asms and o["asm_parts"] else []
             if self.objs or inner:
                 res = N.numberParts(self.objs + inner, o, log=_log)
-                # Profile usw. in Baugruppen sind keine Bleche: nicht einzeln als Fehler melden
-                chosen = {(N.target(x).Document.Name, N.target(x).Name) for x in self.objs}
-                keep = [r for r in res if r["status"] != "error"
-                        or (N.target(r["obj"]).Document.Name, N.target(r["obj"]).Name) in chosen]
-                skipped, res = len(res) - len(keep), keep
             if self.asms:
                 asmRes = A.numberAssemblies(self.asms, o, log=_log)
             doc.commitTransaction()
@@ -298,8 +298,6 @@ class TaskNcNumber:
             lines.append(trf("Teile: {}", _summary(res)))
         if asmRes:
             lines.append(trf("Baugruppen: {}", _summary(asmRes)))
-        if skipped:
-            lines.append(trf("{} Teil(e) in den Baugruppen sind keine ebenen Bleche und haben keine Teilenummer.", skipped))
         errors = ["{}: {}".format(r["obj"].Label, r["error"]) for r in res + asmRes if r["status"] == "error"]
         if errors:
             lines.append("\n" + "\n".join(errors))
@@ -318,8 +316,8 @@ class CommandNcNumber:
         return {
             "Pixmap": icon("NcNumber.svg"),
             "MenuText": tr("Nummerierung"),
-            "ToolTip": tr("Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; "
-                          "der DSTV-NC-Export verwendet die Nummern."),
+            "ToolTip": tr("Gleiche Teile und Baugruppen (nach Geometrievergleich) mit derselben Positionsnummer "
+                          "versehen; der DSTV-NC-Export verwendet die Nummern."),
         }
 
     def IsActive(self):
@@ -329,7 +327,7 @@ class CommandNcNumber:
         objs = Gui.Selection.getSelection()
         if not any(_split(objs)):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"),
-                                          tr("Bitte Bleche oder Baugruppen auswählen."))
+                                          tr("Bitte Teile oder Baugruppen auswählen."))
             return
         Gui.Control.showDialog(TaskNcNumber(objs))
 

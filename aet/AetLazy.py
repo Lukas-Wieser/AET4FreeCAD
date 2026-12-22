@@ -288,8 +288,8 @@ def registerNcExport():
             LazyCommand(
                 "NcNumber.svg",
                 tr("Nummerierung"),
-                tr("Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; "
-                   "der DSTV-NC-Export verwendet die Nummern."),
+                tr("Gleiche Teile und Baugruppen (nach Geometrievergleich) mit derselben Positionsnummer "
+                   "versehen; der DSTV-NC-Export verwendet die Nummern."),
                 _ncNumber,
                 active="selection",
             ),
