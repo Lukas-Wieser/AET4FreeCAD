@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# AET4FreeCAD: haengt die Befehle in die Werkzeugleisten, das Menue und den
+# Advanced Engineering Tools: haengt die Befehle in die Werkzeugleisten, das Menue und den
 # Aufgaben-Dialog des Assembly-Arbeitsbereichs.
 #
 # Hinweis: FreeCAD fuehrt diese Datei mit getrennten globalen/lokalen
@@ -16,14 +16,14 @@ try:
 
     AetLazy.install()
 except Exception as _e:
-    FreeCAD.Console.PrintError("AET4FreeCAD: {}\n".format(_e))
+    FreeCAD.Console.PrintError("Advanced Engineering Tools: {}\n".format(_e))
 
 try:
     import DofSetup
 
     DofSetup.registerManipulator()
 except Exception as _e:
-    FreeCAD.Console.PrintError("AET4FreeCAD (Werkzeugleiste): {}\n".format(_e))
+    FreeCAD.Console.PrintError("Advanced Engineering Tools (Werkzeugleiste): {}\n".format(_e))
 
 # Nach einer Aktualisierung des Add-ons (Addon Manager, git pull) einen Neustart anbieten.
 try:
@@ -31,4 +31,4 @@ try:
 
     AetUpdate.install()
 except Exception as _e:
-    FreeCAD.Console.PrintWarning("AET4FreeCAD (Aktualisierung): {}\n".format(_e))
+    FreeCAD.Console.PrintWarning("Advanced Engineering Tools (Aktualisierung): {}\n".format(_e))

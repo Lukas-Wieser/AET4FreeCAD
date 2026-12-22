@@ -69,7 +69,7 @@ def _load(code):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD: {} nicht lesbar: {}\n".format(path, e))
+        App.Console.PrintWarning("Advanced Engineering Tools: {} nicht lesbar: {}\n".format(path, e))
         return {}
 
 

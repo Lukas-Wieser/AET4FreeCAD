@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PACKAGE = os.path.join(ROOT, "package.xml")
 STATE = os.path.join(ROOT, ".github", "fasteners-tested.txt")
 STATE_HEAD = (
-    "# Zuletzt mit AET4FreeCAD gepruefte Fasteners-Version (wird vom Workflow\n"
+    "# Zuletzt mit Advanced Engineering Tools gepruefte Fasteners-Version (wird vom Workflow\n"
     "# fasteners-watch.yml gepflegt, nicht von Hand aendern)\n"
 )
 

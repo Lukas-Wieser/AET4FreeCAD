@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Hinweis auf Neustart nach einer Aktualisierung von AET4FreeCAD.
+"""Hinweis auf Neustart nach einer Aktualisierung von Advanced Engineering Tools.
 
 FreeCAD laedt die Module des Add-ons nur beim Start. Nach einer Aktualisierung
 (Addon Manager, git pull, neues Zip) laeuft bis zum Neustart die alte Version.
@@ -9,7 +9,7 @@ gefragt, ob FreeCAD neu gestartet werden soll.
 
 Der Addon Manager fragt beim Schliessen selbst nach einem Neustart. Solange sein
 Fenster offen ist, wird deshalb gewartet; hat er seine Neustart-Frage gezeigt,
-fragt AET4FreeCAD nicht noch einmal.
+fragt Advanced Engineering Tools nicht noch einmal.
 """
 
 import os
@@ -107,12 +107,12 @@ def _ask(version):
     from AetI18n import tr, trf
 
     box = QtWidgets.QMessageBox(Gui.getMainWindow())
-    box.setObjectName("AET4FreeCAD_RestartRequired")
-    box.setWindowTitle("AET4FreeCAD")
+    box.setObjectName("Advanced Engineering Tools_RestartRequired")
+    box.setWindowTitle("Advanced Engineering Tools")
     box.setIcon(QtWidgets.QMessageBox.Icon.Information)
     box.setText(
         trf(
-            "AET4FreeCAD wurde auf Version {new} aktualisiert (laufend: {old}). "
+            "Advanced Engineering Tools wurde auf Version {new} aktualisiert (laufend: {old}). "
             "Die neue Version ist erst nach einem Neustart von FreeCAD aktiv.",
             new=version,
             old=_state["start"] or "?",
@@ -167,7 +167,7 @@ def install():
         try:
             check()
         except Exception as e:
-            App.Console.PrintLog("AET4FreeCAD (Aktualisierung): {}\n".format(e))
+            App.Console.PrintLog("Advanced Engineering Tools (Aktualisierung): {}\n".format(e))
 
     t.timeout.connect(tick)
     t.start()

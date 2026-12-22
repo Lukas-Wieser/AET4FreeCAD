@@ -19,7 +19,7 @@ FreeCAD-Joint-Klasse), deren Koordinatensysteme (JCS) sie selbst berechnet:
 So entstehen keine doppelt gesperrten Freiheitsgrade, auch nicht bei
 Ursprungsebenen und Ursprungspunkten.
 
-Dateien ohne AET4FreeCAD: Die Hilfsbindungen werden unter dem Namen der
+Dateien ohne Advanced Engineering Tools: Die Hilfsbindungen werden unter dem Namen der
 FreeCAD-Bindungsklasse (JointObject.Joint) gespeichert, mit Detach1/Detach2
 (Koordinatensysteme werden nicht nachgerechnet). Ohne AET laedt FreeCAD sie
 als eigene Bindungen und loest die Baugruppe wie mit AET. Mit AET werden sie
@@ -307,7 +307,7 @@ def autoLabel(obj, base, new=False, legacy=None):
     if obj.Label != label:
         obj.Label = label
     if not own:
-        obj.addProperty("App::PropertyString", AUTO_LABEL, "AET4FreeCAD", "intern")
+        obj.addProperty("App::PropertyString", AUTO_LABEL, "Advanced Engineering Tools", "intern")
         obj.setEditorMode(AUTO_LABEL, 2)
     setattr(obj, AUTO_LABEL, obj.Label)
 
@@ -505,7 +505,7 @@ def _hookJointRestore():
         try:
             adoptHelper(joint)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD (Hilfsbindungen): {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools (Hilfsbindungen): {}\n".format(e))
 
     onDocumentRestored._aetHook = True
     JointObject.Joint.onDocumentRestored = onDocumentRestored
@@ -519,7 +519,7 @@ class _HelperObserver:
         try:
             detachHelpers(doc)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD (Hilfsbindungen): {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools (Hilfsbindungen): {}\n".format(e))
 
 
 _helperObserver = None

@@ -494,7 +494,7 @@ class CostBox(QtWidgets.QWidget):
                 return
             result = evaluate(collect_parts(selection_entries()))
         except Exception as e:  # nie den Dialog stoeren
-            App.Console.PrintWarning("AET4FreeCAD (Cost): {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools (Cost): {}\n".format(e))
             self.clear()
             return
 
@@ -618,7 +618,7 @@ class _Watcher(QtCore.QObject):
             if Gui.Control.activeDialog():
                 _inject()
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD (Cost): {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools (Cost): {}\n".format(e))
 
 
 def install():

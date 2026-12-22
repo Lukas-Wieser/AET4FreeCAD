@@ -165,7 +165,7 @@ class MirrorShape:
 
                 result = FstHole.cutMirror(obj, result)
             except Exception as e:
-                App.Console.PrintWarning("AET4FreeCAD (Spiegeln): Bohrung: {}\n".format(e))
+                App.Console.PrintWarning("Advanced Engineering Tools (Spiegeln): Bohrung: {}\n".format(e))
         result.Placement = App.Placement()
         obj.Placement = App.Placement()
         body = mirrorResult(obj)
@@ -325,7 +325,7 @@ def ensureMirrorBody(m):
         return body
     doc = m.Document
     body = doc.addObject("Part::Feature", "DofMirrorBody")
-    body.addProperty("App::PropertyLink", MIRROR_OF, "AET4FreeCAD", tr("Spiegel-Objekt, das diese Form berechnet"))
+    body.addProperty("App::PropertyLink", MIRROR_OF, "Advanced Engineering Tools", tr("Spiegel-Objekt, das diese Form berechnet"))
     body.setEditorMode(MIRROR_OF, 1)
     setattr(body, MIRROR_OF, m)
     body.Label = m.Label
@@ -575,7 +575,7 @@ def copyContainer(pat, assembly):
     except ImportError:
         pass
     g = assembly.newObject("App::DocumentObjectGroup", "Bauteilgruppe")
-    g.addProperty("App::PropertyString", PART_GROUP, "AET4FreeCAD", "intern")
+    g.addProperty("App::PropertyString", PART_GROUP, "Advanced Engineering Tools", "intern")
     g.setEditorMode(PART_GROUP, 2)
     setattr(g, PART_GROUP, DofCore.baseName(src.Label))
     _move(src, assembly, g)
@@ -594,7 +594,7 @@ def syncGroupLabel(g):
     if g.Label != label:
         g.Label = label
     if not own:
-        g.addProperty("App::PropertyString", DofCore.AUTO_LABEL, "AET4FreeCAD", "intern")
+        g.addProperty("App::PropertyString", DofCore.AUTO_LABEL, "Advanced Engineering Tools", "intern")
         g.setEditorMode(DofCore.AUTO_LABEL, 2)
     setattr(g, DofCore.AUTO_LABEL, g.Label)
 
@@ -730,7 +730,7 @@ def syncPattern(pat):
 
             FstGarnitur.rebuild(g)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD: Garnitur {}: {}\n".format(g.Label, e))
+            App.Console.PrintWarning("Advanced Engineering Tools: Garnitur {}: {}\n".format(g.Label, e))
 
 
 def _notifyCopiesChanged(src):
@@ -740,7 +740,7 @@ def _notifyCopiesChanged(src):
 
         FstHole.touchForSource(src)
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD: Bohrungen der Kopien: {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools: Bohrungen der Kopien: {}\n".format(e))
 
 
 # ---------------------------------------------------------------------------
@@ -1037,10 +1037,10 @@ def _groupLater(docname):
         try:
             n += groupPattern(pat)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD: {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools: {}\n".format(e))
     if n:
         App.Console.PrintMessage(
-            trf("AET4FreeCAD: {} Bauteil(e) mit ihren Kopien gruppiert.\n", n))
+            trf("Advanced Engineering Tools: {} Bauteil(e) mit ihren Kopien gruppiert.\n", n))
 
 
 def _migrateLater(docname, name):
@@ -1050,10 +1050,10 @@ def _migrateLater(docname, name):
         if pat is not None and migrateMirror(pat):
             doc.recompute()
             App.Console.PrintMessage(
-                trf("AET4FreeCAD: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n", pat.Label)
+                trf("Advanced Engineering Tools: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n", pat.Label)
             )
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD: Spiegelung umstellen: {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools: Spiegelung umstellen: {}\n".format(e))
 
 
 def isPattern(obj):

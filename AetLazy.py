@@ -58,20 +58,20 @@ def ensure():
     try:
         DofSetup.registerTaskDialog()
     except Exception as e:
-        App.Console.PrintError("AET4FreeCAD (Aufgaben-Dialog): {}\n".format(e))
+        App.Console.PrintError("Advanced Engineering Tools (Aufgaben-Dialog): {}\n".format(e))
     # View-Provider-Module laden (sonst blockiert FreeCAD den Import beim Oeffnen
     # eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
     for m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
         try:
             __import__(m)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD: {} nicht geladen: {}\n".format(m, e))
+            App.Console.PrintWarning("Advanced Engineering Tools: {} nicht geladen: {}\n".format(m, e))
     try:
         import FstGarniturGui
 
         FstGarniturGui.registerCleanup()
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD (Garnitur aufräumen): {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools (Garnitur aufräumen): {}\n".format(e))
 
 
 def eager():
@@ -93,7 +93,7 @@ def installCost():
 
         MassCost.install()
     except Exception as e:
-        App.Console.PrintError("AET4FreeCAD (Kosten): {}\n".format(e))
+        App.Console.PrintError("Advanced Engineering Tools (Kosten): {}\n".format(e))
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +236,7 @@ def registerCommands():
         if FstHook.fastenersAvailable():
             registerGarnitur()
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD (Garnitur): {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools (Garnitur): {}\n".format(e))
 
 
 def registerNcExport():
@@ -253,7 +253,7 @@ def registerNcExport():
             ),
         )
     except Exception as e:
-        App.Console.PrintWarning("AET4FreeCAD (DSTV-NC-Export): {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools (DSTV-NC-Export): {}\n".format(e))
 
 
 def registerGarnitur():
@@ -294,7 +294,7 @@ class _DocTrigger:
                     ensure()
                     return
         except Exception as e:
-            App.Console.PrintLog("AET4FreeCAD (Ausloeser): {}\n".format(e))
+            App.Console.PrintLog("Advanced Engineering Tools (Ausloeser): {}\n".format(e))
 
 
 def _onWorkbench(name):
@@ -310,7 +310,7 @@ def _costTick():
             _costTimer.stop()
             installCost()
     except Exception as e:
-        App.Console.PrintLog("AET4FreeCAD (Cost): {}\n".format(e))
+        App.Console.PrintLog("Advanced Engineering Tools (Cost): {}\n".format(e))
 
 
 _costTimer = None

@@ -1,5 +1,5 @@
 # Prueft taeglich, ob sich die Fasteners Workbench geaendert hat, und testet
-# AET4FreeCAD (Nieten, Garnituren, ...) headless gegen deren aktuellen Stand.
+# Advanced Engineering Tools (Nieten, Garnituren, ...) headless gegen deren aktuellen Stand.
 #
 # - Test bestanden, neue Fasteners-Version (package.xml): Patch-Version von AET
 #   erhoehen, auf main committen, Tag + Release anlegen. Der Addon Manager
@@ -162,5 +162,5 @@ jobs:
           done
           git tag "v$new"
           git push origin "v$new"
-          gh release create "v$new" --title "AET4FreeCAD $new" \
+          gh release create "v$new" --title "Advanced Engineering Tools $new" \
             --notes "Mit Fasteners Workbench $VERSION ($FASTENERS_REPO/commit/$COMMIT) geprüft: $SUMMARY."

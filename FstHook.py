@@ -37,7 +37,7 @@ def _registrars():
 
 
 def _error(what):
-    msg = "AET4FreeCAD ({}): {}\n".format(what, traceback.format_exc())
+    msg = "Advanced Engineering Tools ({}): {}\n".format(what, traceback.format_exc())
     try:
         import FreeCAD
 

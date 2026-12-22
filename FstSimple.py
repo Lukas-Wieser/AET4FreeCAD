@@ -146,7 +146,7 @@ def dims(ftype, diam, length=None):
         if not obj.Shape.isNull():
             shape = obj.Shape.copy()
     except Exception as e:
-        App.Console.PrintLog("AET4FreeCAD (vereinfacht) {} {}: {}\n".format(ftype, diam, e))
+        App.Console.PrintLog("Advanced Engineering Tools (vereinfacht) {} {}: {}\n".format(ftype, diam, e))
     finally:
         try:
             doc.removeObject(obj.Name)

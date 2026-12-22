@@ -1039,7 +1039,7 @@ def _mirrorBodyRun(doc):
 
     n = DofPattern.convertMirrors(doc)
     if n:
-        App.Console.PrintMessage(trf("AET4FreeCAD: {} Spiegelung(en) auf Spiegelkörper umgestellt.\n", n))
+        App.Console.PrintMessage(trf("Advanced Engineering Tools: {} Spiegelung(en) auf Spiegelkörper umgestellt.\n", n))
         return True
     return False
 

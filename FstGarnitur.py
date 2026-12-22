@@ -1219,10 +1219,10 @@ def _groupLater(docname):
         try:
             n += groupConnectors(asm)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD: {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools: {}\n".format(e))
     if n:
         App.Console.PrintMessage(
-            trf("AET4FreeCAD: {} Garnitur(en) in die Gruppe 'Verbindungsmittel' verschoben.\n", n))
+            trf("Advanced Engineering Tools: {} Garnitur(en) in die Gruppe 'Verbindungsmittel' verschoben.\n", n))
 
 
 # ---------------------------------------------------------------------------
@@ -1328,7 +1328,7 @@ class _MaterialObserver:
                 self.busy = False  # die Garnituren reichen selbst weiter
                 applyGroupMaterial(obj)
         except Exception as e:
-            App.Console.PrintWarning("AET4FreeCAD (Material): {}\n".format(e))
+            App.Console.PrintWarning("Advanced Engineering Tools (Material): {}\n".format(e))
         finally:
             self.busy = False
 

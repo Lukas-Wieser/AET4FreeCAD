@@ -142,7 +142,7 @@ class _Observer:
                 try:
                     need = bool(t.run(doc)) or need
                 except Exception as e:
-                    App.Console.PrintWarning("AET4FreeCAD ({}): {}\n".format(t.name, e))
+                    App.Console.PrintWarning("Advanced Engineering Tools ({}): {}\n".format(t.name, e))
         finally:
             self.flushing = False
         if need and name in App.listDocuments():

@@ -1,8 +1,8 @@
-# AET4FreeCAD
+# Advanced Engineering Tools
 
 **English** · [Deutsch](README.de.md)
 
-**Advanced Engineering Tools for FreeCAD**: tools for the Assembly workbench of
+**Advanced Engineering Tools**: tools for the Assembly workbench of
 **FreeCAD 26.3**, bolt assemblies and rivets for the Fasteners Workbench, and a
 cost calculation in the *Mass Properties* dialog.
 
@@ -19,7 +19,7 @@ cost calculation in the *Mass Properties* dialog.
 | <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Flat plates as DSTV NC file (.nc1) for cutting and drilling machines |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
-Its files are not changed; AET4FreeCAD hooks in when it is loaded.
+Its files are not changed; Advanced Engineering Tools hooks in when it is loaded.
 
 **Language**: the user interface is available in German and English. It follows
 the FreeCAD language (*Edit › Preferences › General › Language*, then restart
@@ -34,15 +34,15 @@ arrive through the Addon Manager.
 
 1. Open *Edit › Preferences › Addon Manager*.
 2. Under **Custom repositories** click **+** and enter:
-   - URL: `https://github.com/Lukas-Wieser/AET4FreeCAD`
+   - URL: `https://github.com/Lukas-Wieser/Advanced-Engineering-Tools`
    - Branch: `main`
-3. Open *Tools › Addon Manager*, search for **AET4FreeCAD** and install it.
+3. Open *Tools › Addon Manager*, search for **Advanced Engineering Tools** and install it.
 4. Restart FreeCAD.
 
 **Fasteners Workbench**: install it via the Addon Manager as well; bolt
-assemblies and rivets need it. AET4FreeCAD hooks into internal structures of the
+assemblies and rivets need it. Advanced Engineering Tools hooks into internal structures of the
 Fasteners Workbench, so **after every Fasteners update** check that bolt
-assemblies and rivets still work. If not, update AET4FreeCAD or reinstall it
+assemblies and rivets still work. If not, update Advanced Engineering Tools or reinstall it
 (Addon Manager) and restart FreeCAD.
 
 <details>
@@ -299,11 +299,11 @@ If this project is useful to you, you can support its development:
   geometry is shared).
 - Bolt assemblies and rivets hook into internal structures of the Fasteners
   Workbench. A future Fasteners version may break this.
-- Documents with bolt assemblies or rivets also need AET4FreeCAD when opened.
-- Without AET4FreeCAD, copies, mirrored parts and DoF Joints still load and
+- Documents with bolt assemblies or rivets also need Advanced Engineering Tools when opened.
+- Without Advanced Engineering Tools, copies, mirrored parts and DoF Joints still load and
   display correctly: the hidden joints are saved as standard FreeCAD joints and
   each mirrored shape as a plain, hidden solid. They can only be edited with
-  AET4FreeCAD. Older files are converted when opened with version 0.6.0 or later.
+  Advanced Engineering Tools. Older files are converted when opened with version 0.6.0 or later.
 
 ## License
 
