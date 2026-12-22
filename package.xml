@@ -8,7 +8,7 @@
   <license file="LICENSE">MIT</license>
   <url type="repository" branch="main">https://github.com/Lukas-Wieser/Advanced-Engineering-Tools</url>
   <url type="readme">https://github.com/Lukas-Wieser/Advanced-Engineering-Tools/blob/main/README.md</url>
-  <icon>icons/DofJoint.svg</icon>
+  <icon>icons/AET.svg</icon>
   <freecadmin>26.3.0</freecadmin>
   <depend type="addon" optional="true">Fasteners</depend>
   <content>
