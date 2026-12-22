@@ -1,0 +1,130 @@
+# Manuelles Release: Actions > release > Run workflow.
+# Testet main (i18n + tests/test_garnitur.py gegen die zuletzt geprueften Fasteners),
+# erhoeht die Version in package.xml, committet auf main, legt Tag + GitHub-Release an.
+# Startet ausschliesslich manuell (kein Trigger bei Push/PR/Merge). Teilt sich die
+# Concurrency-Gruppe mit fasteners-watch, damit beide nicht gleichzeitig auf main schreiben.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Versionssprung"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      notes:
+        description: "Release-Notes (leer = automatisch aus den Commits seit dem letzten Release)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Nur testen und Version berechnen, nichts veroeffentlichen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fasteners-watch
+  cancel-in-progress: false
+
+env:
+  FASTENERS_REPO: https://github.com/shaise/FreeCAD_FastenersWB
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: i18n-Pruefung
+        run: python tests/check_i18n.py
+
+      - name: Fasteners (zuletzt gepruefter Stand) holen
+        id: fst
+        run: |
+          python .github/scripts/fasteners_release.py state >> "$GITHUB_OUTPUT"
+          commit=$(python .github/scripts/fasteners_release.py state | sed -n 's/^tested_commit=//p')
+          mkdir "$RUNNER_TEMP/fasteners"
+          git -C "$RUNNER_TEMP/fasteners" init -q
+          git -C "$RUNNER_TEMP/fasteners" fetch -q --depth 1 "$FASTENERS_REPO" "$commit"
+          git -C "$RUNNER_TEMP/fasteners" checkout -q FETCH_HEAD
+
+      - name: FreeCAD installieren
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: freecad
+          create-args: freecad=${{ steps.fst.outputs.freecad }}
+          channels: conda-forge
+          cache-environment: true
+          init-shell: bash
+
+      - name: Test (tests/test_garnitur.py)
+        id: test
+        env:
+          AET_LANG: de
+          QT_QPA_PLATFORM: offscreen
+          FC: ${{ steps.fst.outputs.freecad }}
+        run: |
+          mod="$HOME/.local/share/FreeCAD/v${FC//./-}/Mod"
+          mkdir -p "$mod"
+          ln -sfn "$GITHUB_WORKSPACE" "$mod/AET4FreeCAD"
+          ln -sfn "$RUNNER_TEMP/fasteners" "$mod/fasteners"
+          set +e
+          timeout 1200 freecadcmd tests/test_garnitur.py > "$RUNNER_TEMP/test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/test.log"
+          summary=$(grep -E "^[0-9]+ von [0-9]+ Prüfungen bestanden" "$RUNNER_TEMP/test.log" || true)
+          fails=$(grep -c "^FEHLER" "$RUNNER_TEMP/test.log" || true)
+          echo "summary=${summary:-keine Zusammenfassung (Abbruch, rc=$rc)}" >> "$GITHUB_OUTPUT"
+          if [ -z "$summary" ] || [ "$fails" != 0 ]; then
+            echo "::error::Test fehlgeschlagen: ${summary:-Abbruch} ($fails FEHLER)"
+            exit 1
+          fi
+
+      - name: Version erhoehen
+        id: ver
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          new=$(python .github/scripts/fasteners_release.py bump-level "$BUMP")
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "Neue Version: $new (vorher: ${prev:-keine})"
+          if git rev-parse "v$new" >/dev/null 2>&1; then echo "::error::Tag v$new existiert bereits"; exit 1; fi
+
+      - name: Veroeffentlichen
+        if: ${{ !inputs.dry_run }}
+        env:
+          NEW: ${{ steps.ver.outputs.new }}
+          PREV: ${{ steps.ver.outputs.prev }}
+          NOTES: ${{ inputs.notes }}
+          SUMMARY: ${{ steps.test.outputs.summary }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.xml
+          git commit -m "$NEW: Release" -m "Manuell ausgelöst: $SUMMARY"
+          for i in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase origin main
+          done
+          git tag "v$NEW"
+          git push origin "v$NEW"
+          if [ -n "$NOTES" ]; then
+            gh release create "v$NEW" --title "Advanced Engineering Tools $NEW" --notes "$NOTES"
+          else
+            gh release create "v$NEW" --title "Advanced Engineering Tools $NEW" --generate-notes ${PREV:+--notes-start-tag "$PREV"}
+          fi
