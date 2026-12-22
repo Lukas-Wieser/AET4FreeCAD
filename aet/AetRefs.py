@@ -31,6 +31,11 @@ TOL = 1e-3  # mm, Abstand fuer "liegt auf"
 ANG = 1e-4  # 1 - |cos|, fuer "parallel"
 PROPS = ("Reference1", "Reference2")
 SIG_PROP = "AetRefSignature"  # versteckte Eigenschaft an der Bindung
+# Stringliste, nicht String: der Bindungsdialog von FreeCAD schreibt beim OK
+# jede Stringeigenschaft ungeschuetzt als obj.X = "wert" in Python-Code. Das
+# JSON mit seinen Anfuehrungszeichen gaebe einen SyntaxError, und die Bindung
+# liesse sich nicht mehr neu setzen. Listen laesst der Dialog aus.
+SIG_TYPE = "App::PropertyStringList"
 
 
 # ---------------------------------------------------------------------------
@@ -215,19 +220,41 @@ def _placementSig(obj, prop, index, elt):
 def _stored(o):
     """Gespeicherte Signaturen der Bindung: {Eigenschaft: [Teilnamen, Signaturen]}."""
     try:
-        return json.loads(getattr(o, SIG_PROP, "") or "{}")
+        value = getattr(o, SIG_PROP, "")
+        if not isinstance(value, str):
+            value = "".join(value)
+        return json.loads(value or "{}")
     except Exception:
         return {}
 
 
+def _addSigProp(o):
+    o.addProperty(SIG_TYPE, SIG_PROP, "Base", "Advanced Engineering Tools: Geometrie der Bezuege (Reparatur)")
+    # weder anzeigen noch neu berechnen: reine Merkhilfe
+    o.setPropertyStatus(SIG_PROP, ["Hidden", "Output", "NoRecompute"])
+
+
+def migrate(doc):
+    """Signaturen aus Dateien bis 0.8.0 (Stringeigenschaft) umstellen, auch an
+    Bindungen mit verlorenem Bezug. Ergebnis: Anzahl umgestellter Bindungen."""
+    n = 0
+    for o in doc.Objects:
+        if not hasattr(o, SIG_PROP) or o.getTypeIdOfProperty(SIG_PROP) == SIG_TYPE:
+            continue
+        text = getattr(o, SIG_PROP)
+        o.removeProperty(SIG_PROP)
+        _addSigProp(o)
+        setattr(o, SIG_PROP, [text])
+        n += 1
+    return n
+
+
 def _store(o, data):
-    text = json.dumps(data, sort_keys=True)
-    if getattr(o, SIG_PROP, None) == text:
+    text = [json.dumps(data, sort_keys=True)]
+    if hasattr(o, SIG_PROP) and list(getattr(o, SIG_PROP)) == text:
         return False
     if not hasattr(o, SIG_PROP):
-        o.addProperty("App::PropertyString", SIG_PROP, "Base", "Advanced Engineering Tools: Geometrie der Bezuege (Reparatur)")
-        # weder anzeigen noch neu berechnen: reine Merkhilfe
-        o.setPropertyStatus(SIG_PROP, ["Hidden", "Output", "NoRecompute"])
+        _addSigProp(o)
     setattr(o, SIG_PROP, text)
     return True
 
@@ -242,6 +269,7 @@ def _round(sig):
 def record(doc):
     """Geometrie aller gueltigen Bindungsbezuege merken (in der Bindung, damit
     sie auch nach dem Neuoeffnen da ist). Ergebnis: Anzahl geaenderter Bindungen."""
+    migrate(doc)
     n = 0
     shapes = {}  # Form je Bauteil nur einmal holen
     for o in doc.Objects:
