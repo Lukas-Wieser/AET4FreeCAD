@@ -13,6 +13,7 @@ je Bogen). Andere Kurven werden als Polygon geschrieben.
 Ohne GUI nutzbar (Tests, Skripte): plateData(obj) und nc1Text(...).
 """
 
+import json
 import math
 import os
 import re
@@ -425,13 +426,15 @@ def _num(v):
     return ("{:.1f}".format(v)).rstrip("0").rstrip(".")
 
 
-def nc1Text(obj, stem=None, qty=1, log=None):
-    """Inhalt der .nc1-Datei fuer obj (str). stem: Dateiname ohne Endung."""
-    data = plateData(obj)
-    order, pos = identifiers(obj)
+def nc1Text(obj, stem=None, qty=1, log=None, data=None, pos=None):
+    """Inhalt der .nc1-Datei fuer obj (str). stem: Dateiname ohne Endung.
+    data: schon berechnete plateData(obj); pos: Positionsnummer (sonst Name des Bauteils)."""
+    data = data or plateData(obj)
+    order, label = identifiers(obj)
+    pos = cleanText(pos, MAX_IDENT_LEN, False) if pos else label
     g = grade(obj, log)
     infos = [obj.Label] if cleanText(obj.Label, MAX_IDENT_LEN, False) != pos else []
-    lines = header(stem or pos, data, g, density(obj, g), qty, order, order, "1", pos, infos)
+    lines = header(stem or label, data, g, density(obj, g), qty, order, order, "1", pos, infos)
     lines += _contour("AK", data["ak"])
     for pts in data["ik"]:
         lines += _contour("IK", pts)
@@ -443,9 +446,9 @@ def nc1Text(obj, stem=None, qty=1, log=None):
     return eol.join(lines) + eol, data, g
 
 
-def writeNc1(obj, path, qty=1, log=None):
+def writeNc1(obj, path, qty=1, log=None, data=None, pos=None):
     """Schreibt die Datei; Ergebnis: (data, Werkstoff)."""
-    text, data, g = nc1Text(obj, os.path.splitext(os.path.basename(path))[0], qty, log)
+    text, data, g = nc1Text(obj, os.path.splitext(os.path.basename(path))[0], qty, log, data, pos)
     with open(path, "w", encoding="ascii", errors="replace", newline="") as f:
         f.write(text)
     return data, g
@@ -469,3 +472,264 @@ def groupSelection(objs):
             order.append(key)
         groups[key][1] += 1
     return [tuple(groups[k]) for k in order]
+
+
+# ---------------------------------------------------------------------------
+# Positionsnummern: gleiche Teile (gleiche Geometrie) = gleiche Nummer
+# ---------------------------------------------------------------------------
+# Die Nummer steht als Eigenschaft "AetPosition" am Bauteil (bei Links am Original),
+# dazu in "AetPositionData" der Stand der Geometrie bei der Vergabe (JSON). So bleibt
+# eine Nummer erhalten, solange das Teil unveraendert ist; neue Teile bekommen die Nummer
+# eines gleichen, schon nummerierten Teils; sonst die naechste freie (hoechste + 1,
+# frei gewordene Nummern werden nicht wieder vergeben).
+
+POS_PROP = "AetPosition"
+POS_DATA_PROP = "AetPositionData"
+POS_GROUP = "AET"
+
+DEFAULT_OPTIONS = {
+    "size": True,  # Abmessungen (Laenge, Breite, Dicke)
+    "contour": True,  # Aussen- und Innenkonturen
+    "holes": True,  # Bohrungen und Sacklöcher
+    "grade": True,  # Werkstoff
+    "mirror": False,  # Spiegelteile als gleich ansehen (nur ohne Sacklöcher)
+    "tol": 0.05,  # mm
+    "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
+    "start": 1,  # erste Nummer
+    # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;
+    # "keep": Nummern vorhandener Teile nie aendern, nur neue Teile nummerieren
+    "mode": "compare",
+}
+
+
+def options(opts=None):
+    out = dict(DEFAULT_OPTIONS)
+    out.update(opts or {})
+    return out
+
+
+def _moves(L, W, tol, mirror):
+    """Abbildungen der Ansicht, unter denen zwei Bleche noch als gleich gelten:
+    Drehung in der Blechebene (180 Grad, bei quadratischen Blechen auch 90 Grad),
+    mit mirror zusaetzlich Spiegelungen. Je (Funktion, gespiegelt)."""
+    rots = [lambda x, y: (x, y), lambda x, y: (L - x, W - y)]
+    if abs(L - W) <= tol:
+        rots += [lambda x, y: (y, L - x), lambda x, y: (W - y, x)]
+    moves = [(f, False) for f in rots]
+    if mirror:
+        moves += [((lambda x, y, f=f: f(L - x, y)), True) for f in rots]
+    return moves
+
+
+def _contourKey(pts, flip, f):
+    """Konturpunkte [(x, y, r)] unter f, ohne den doppelten Schlusspunkt. flip (Spiegelung)
+    kehrt Umlaufsinn und Radien um."""
+    out = []
+    for x, y, r in pts[:-1]:
+        x, y = f(x, y)
+        out.append((x, y, -r if flip else r))
+    return _reverse(out) if flip else out
+
+
+def _sameContour(a, b, tol):
+    n = len(a)
+    if n != len(b):
+        return False
+    for s in range(n):
+        if all(all(abs(u - v) <= tol for u, v in zip(a[(i + s) % n], b[i])) for i in range(n)):
+            return True
+    return False
+
+
+def _sameSet(a, b, same):
+    """Gleiche Elemente in beliebiger Reihenfolge (je Element einmal)."""
+    if len(a) != len(b):
+        return False
+    rest = list(b)
+    for x in a:
+        for i, y in enumerate(rest):
+            if same(x, y):
+                del rest[i]
+                break
+        else:
+            return False
+    return True
+
+
+def samePart(d1, g1, d2, g2, opts=None):
+    """Gleiches Blech? Verglichen wird, was in opts gewaehlt ist (size, contour, holes, grade);
+    Lage im Raum und Drehung in der Blechebene spielen keine Rolle."""
+    o = options(opts)
+    tol = o["tol"]
+    if o["grade"] and g1 != g2:
+        return False
+    if o["size"] and (abs(d1["thickness"] - d2["thickness"]) > tol or abs(d1["length"] - d2["length"]) > tol
+                      or abs(d1["width"] - d2["width"]) > tol):
+        return False
+    if not (o["contour"] or o["holes"]):
+        return True
+    if abs(d1["length"] - d2["length"]) > tol or abs(d1["width"] - d2["width"]) > tol:
+        return False  # Konturen lassen sich nur bei gleichem Rechteck vergleichen
+    if (o["contour"] and len(d1["ik"]) != len(d2["ik"])) or (
+            o["holes"] and (len(d1["holes"]) != len(d2["holes"]) or len(d1["blind"]) != len(d2["blind"]))):
+        return False
+    ident = lambda x, y: (x, y)  # noqa: E731
+    mirror = o["mirror"] and not d1["blind"] and not d2["blind"]
+    close = lambda a, b: all(abs(u - v) <= tol for u, v in zip(a, b))  # noqa: E731
+    for f, flip in _moves(d1["length"], d1["width"], tol, mirror):
+        if o["contour"]:
+            if not _sameContour(_contourKey(d1["ak"], flip, f), _contourKey(d2["ak"], False, ident), tol):
+                continue
+            ik1 = [_contourKey(c, flip, f) for c in d1["ik"]]
+            ik2 = [_contourKey(c, False, ident) for c in d2["ik"]]
+            if not _sameSet(ik1, ik2, lambda a, b: _sameContour(a, b, tol)):
+                continue
+        if o["holes"]:
+            if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["holes"]], d2["holes"], close):
+                continue
+            if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["blind"]], d2["blind"], close):
+                continue
+        return True
+    return False
+
+
+def target(obj):
+    """Objekt, an dem die Positionsnummer steht: das Original hinter einem Link."""
+    try:
+        t = obj.getLinkedObject(True)
+        return t if t is not None else obj
+    except Exception:
+        return obj
+
+
+def _holder(obj):
+    for o in (obj, target(obj)):
+        if POS_PROP in getattr(o, "PropertiesList", []):
+            return o
+    return None
+
+
+def positionOf(obj):
+    """Gespeicherte Positionsnummer (str) oder None."""
+    h = _holder(obj)
+    return (getattr(h, POS_PROP, "") or None) if h is not None else None
+
+
+def storedData(obj):
+    """(Nummer, data, Werkstoff, Optionen) aus dem Dokument oder None."""
+    h = _holder(obj)
+    if h is None or not getattr(h, POS_PROP, ""):
+        return None
+    try:
+        j = json.loads(getattr(h, POS_DATA_PROP, "") or "")
+        d = j["data"]
+        d["ak"] = [tuple(p) for p in d["ak"]]
+        d["ik"] = [[tuple(p) for p in c] for c in d["ik"]]
+        d["holes"] = [tuple(p) for p in d["holes"]]
+        d["blind"] = [tuple(p) for p in d["blind"]]
+        return getattr(h, POS_PROP), d, j["grade"], options(j.get("options"))
+    except Exception:
+        return None
+
+
+def _store(obj, pos, data, g, opts):
+    """Nummer und Geometriestand am Bauteil (bzw. Original) speichern."""
+    h = _holder(obj) or target(obj)
+    for name, doc in ((POS_PROP, "Positionsnummer (von der Nummerierung vergeben)"),
+                      (POS_DATA_PROP, "Geometriestand bei der Vergabe (JSON)")):
+        if name not in h.PropertiesList:
+            h.addProperty("App::PropertyString", name, POS_GROUP, doc)
+    h.setPropertyStatus(POS_DATA_PROP, ["Hidden", "ReadOnly"])
+    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind")}
+    setattr(h, POS_PROP, pos)
+    setattr(h, POS_DATA_PROP, json.dumps({"data": keep, "grade": g, "options": opts}, separators=(",", ":")))
+
+
+def _numberOf(pos):
+    m = re.search(r"(\d+)$", pos or "")
+    return int(m.group(1)) if m else 0
+
+
+def numberParts(objs, opts=None, log=None):
+    """Positionsnummern vergeben und im Dokument speichern.
+    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil).
+    Modus (opts["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
+    "keep" laesst Teile mit Nummer unberuehrt und nummeriert nur Teile ohne Nummer, ohne sie
+    mit alten Teilen zu vergleichen; "compare" (Vorgabe):
+    - Unveraendertes Teil mit Nummer: Nummer bleibt.
+    - Geaendertes Teil: Nummer des gleichen, schon nummerierten Teils, sonst eine neue.
+    - Neues Teil: Nummer eines gleichen, schon nummerierten Teils, sonst eine neue
+      (hoechste vorhandene + 1, mindestens Startnummer).
+    Verglichen wird gegen alle nummerierten Teile der Dokumente der Auswahl.
+    Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein nummeriertes Teil), added (neu), renumbered (geaendert, neue Nummer), error."""
+    o = options(opts)
+    say = log or (lambda _m: None)
+    # Auswahl nach Originalen zusammenfassen
+    reps, seen = [], set()
+    for ob in objs:
+        t = target(ob)
+        key = (t.Document.Name, t.Name)
+        if key not in seen:
+            seen.add(key)
+            reps.append(ob)
+    docs = {ob.Document.Name: ob.Document for ob in reps}
+    docs.update({target(ob).Document.Name: target(ob).Document for ob in reps})
+
+    result, todo = [], []
+    for ob in reps:
+        try:
+            data, g = plateData(ob), grade(ob, say)
+        except NcError as e:
+            result.append({"obj": ob, "pos": None, "status": "error", "error": str(e)})
+            continue
+        st = None if o["mode"] == "renew" else storedData(ob)
+        if o["mode"] == "keep" and positionOf(ob):
+            result.append({"obj": ob, "pos": positionOf(ob), "status": "unchanged", "error": None})
+        elif st is not None and samePart(data, g, st[1], st[2], st[3]):
+            result.append({"obj": ob, "pos": st[0], "status": "unchanged", "error": None})
+        else:
+            todo.append((ob, data, g, "changed" if st is not None else "new"))
+
+    # Vergleichsbestand: alle nummerierten Teile, die nicht gerade neu bewertet werden
+    pool, highest = [], o["start"] - 1
+    changedKeys = {(target(ob).Document.Name, target(ob).Name) for ob, _d, _g, _s in todo}
+    for doc in ([] if o["mode"] == "renew" else docs.values()):
+        for x in doc.Objects:
+            if POS_PROP not in getattr(x, "PropertiesList", []) or not getattr(x, POS_PROP, ""):
+                continue
+            highest = max(highest, _numberOf(getattr(x, POS_PROP)))
+            if o["mode"] == "keep" or (doc.Name, x.Name) in changedKeys:
+                continue  # keep: neue Teile werden nicht mit alten verglichen
+            st = storedData(x)
+            if st is not None:
+                pool.append((st[0], st[1], st[2]))
+    for ob, data, g, was in todo:
+        for pos, d2, g2 in pool:
+            if samePart(data, g, d2, g2, o):
+                status = "assigned"  # gleich wie ein schon nummeriertes Teil
+                break
+        else:
+            highest += 1
+            pos = "{}{}".format(o["prefix"], highest)
+            pool.append((pos, data, g))
+            status = "added" if was == "new" else "renumbered"
+        _store(ob, pos, data, g, {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
+        say(trf("'{}': Position {}", ob.Label, pos))
+        result.append({"obj": ob, "pos": pos, "status": status, "error": None})
+    return result
+
+
+def groupByPosition(groups):
+    """groupSelection-Ergebnis [(obj, Anzahl)]: Teile mit derselben gespeicherten Nummer
+    zu einem Eintrag (Stueckzahl summiert). Teile ohne Nummer bleiben einzeln."""
+    out, byPos = [], {}
+    for obj, qty in groups:
+        pos = positionOf(obj)
+        if pos is None:
+            out.append([obj, qty])
+        elif pos in byPos:
+            byPos[pos][1] += qty
+        else:
+            byPos[pos] = [obj, qty]
+            out.append(byPos[pos])
+    return [tuple(g) for g in out]

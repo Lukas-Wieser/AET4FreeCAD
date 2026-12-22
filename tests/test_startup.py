@@ -45,7 +45,7 @@ try:
 
     Gui.showMainWindow()  # fuehrt FreeCADGuiInit.py und damit alle InitGui.py aus
 
-    expected = ["AET_NcExport", "DofJoint_Create", "DofJoint_ShowDof", "DofJoint_PatternRect",
+    expected = ["AET_NcExport", "AET_NcNumber", "DofJoint_Create", "DofJoint_ShowDof", "DofJoint_PatternRect",
                 "DofJoint_PatternRadial", "DofJoint_Mirror"]
     if os.environ.get("AET_EXPECT_FASTENERS") == "1":
         expected.append("AET_Garnitur")

@@ -191,6 +191,12 @@ def _nc():
     return NcExportGui.CommandNcExport()
 
 
+def _ncNumber():
+    import NcExportGui
+
+    return NcExportGui.CommandNcNumber()
+
+
 def _garnitur():
     import FstGarniturGui
 
@@ -273,6 +279,17 @@ def registerNcExport():
                 tr("Ausgewählte ebene Bleche als DSTV-NC-Datei (.nc1) speichern: Außen- und "
                    "Innenkonturen, Bohrungen, Werkstoff und Stückzahl."),
                 _nc,
+                active="selection",
+            ),
+        )
+        _add(
+            "AET_NcNumber",
+            LazyCommand(
+                "NcNumber.svg",
+                tr("Nummerierung"),
+                tr("Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; "
+                   "der DSTV-NC-Export verwendet die Nummern."),
+                _ncNumber,
                 active="selection",
             ),
         )
