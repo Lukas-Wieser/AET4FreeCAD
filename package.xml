@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
-  <name>AET4FreeCAD</name>
-  <description>Advanced Engineering Tools for FreeCAD: DoF joints with individually lockable degrees of freedom, degree-of-freedom display, rectangular and polar patterns and mirroring of parts; bolt assemblies with automatic length and holes, plus rivets (DIN 660, ISO 15977, ISO 15978) for the Fasteners workbench; cost section in the Mass Properties dialog; DSTV NC export (.nc1) for flat plates. Interface in English and German.</description>
+  <name>Advanced Engineering Tools</name>
+  <description>Advanced Engineering Tools: DoF joints with individually lockable degrees of freedom, degree-of-freedom display, rectangular and polar patterns and mirroring of parts; bolt assemblies with automatic length and holes, plus rivets (DIN 660, ISO 15977, ISO 15978) for the Fasteners workbench; cost section in the Mass Properties dialog; DSTV NC export (.nc1) for flat plates. Interface in English and German.</description>
   <version>0.6.7</version>
   <date>2026-12-21</date>
   <maintainer email="90776017+Lukas-Wieser@users.noreply.github.com">Lukas Wieser</maintainer>
   <license file="LICENSE">MIT</license>
-  <url type="repository" branch="main">https://github.com/Lukas-Wieser/AET4FreeCAD</url>
-  <url type="readme">https://github.com/Lukas-Wieser/AET4FreeCAD/blob/main/README.md</url>
+  <url type="repository" branch="main">https://github.com/Lukas-Wieser/Advanced-Engineering-Tools</url>
+  <url type="readme">https://github.com/Lukas-Wieser/Advanced-Engineering-Tools/blob/main/README.md</url>
   <icon>icons/DofJoint.svg</icon>
   <freecadmin>26.3.0</freecadmin>
   <depend type="addon" optional="true">Fasteners</depend>
   <content>
     <other>
-      <name>AET4FreeCAD</name>
+      <name>Advanced Engineering Tools</name>
       <subdirectory>./</subdirectory>
     </other>
   </content>

@@ -225,7 +225,7 @@ def _store(o, data):
     if getattr(o, SIG_PROP, None) == text:
         return False
     if not hasattr(o, SIG_PROP):
-        o.addProperty("App::PropertyString", SIG_PROP, "Base", "AET4FreeCAD: Geometrie der Bezuege (Reparatur)")
+        o.addProperty("App::PropertyString", SIG_PROP, "Base", "Advanced Engineering Tools: Geometrie der Bezuege (Reparatur)")
         # weder anzeigen noch neu berechnen: reine Merkhilfe
         o.setPropertyStatus(SIG_PROP, ["Hidden", "Output", "NoRecompute"])
     setattr(o, SIG_PROP, text)

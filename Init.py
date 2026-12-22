@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# AET4FreeCAD: laeuft auch ohne GUI. Haengt Nieten und Garnituren in die
+# Advanced Engineering Tools: laeuft auch ohne GUI. Haengt Nieten und Garnituren in die
 # Fasteners Workbench ein, damit Dokumente mit diesen Objekten auch beim
 # Oeffnen ohne aktivierte Workbench funktionieren.
 
@@ -10,7 +10,7 @@ try:
 except Exception as _e:
     import FreeCAD
 
-    FreeCAD.Console.PrintError("AET4FreeCAD (Fasteners): {}\n".format(_e))
+    FreeCAD.Console.PrintError("Advanced Engineering Tools (Fasteners): {}\n".format(_e))
 
 # Module mit Objekt-Proxies nur laden, wenn das Add-on per Verknuepfung
 # (Junction/Symlink) eingebunden ist. FreeCAD laesst beim Oeffnen eines Dokuments
@@ -33,4 +33,4 @@ if _os.path.normcase(_os.path.realpath(_here)) != _os.path.normcase(_here):
         try:
             __import__(_m)
         except Exception as _e:
-            _App.Console.PrintWarning("AET4FreeCAD: {} nicht geladen: {}\n".format(_m, _e))
+            _App.Console.PrintWarning("Advanced Engineering Tools: {} nicht geladen: {}\n".format(_m, _e))

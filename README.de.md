@@ -1,8 +1,8 @@
-# AET4FreeCAD
+# Advanced Engineering Tools
 
 [English](README.md) · **Deutsch**
 
-**Advanced Engineering Tools for FreeCAD**: Werkzeuge für den
+**Advanced Engineering Tools**: Werkzeuge für den
 Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
 die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
 
@@ -19,7 +19,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Ebene Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
-Deren Dateien werden nicht verändert; AET4FreeCAD hängt sich beim Laden ein.
+Deren Dateien werden nicht verändert; Advanced Engineering Tools hängt sich beim Laden ein.
 
 **Sprache**: Die Oberfläche gibt es auf Deutsch und Englisch. Sie folgt der
 Sprache von FreeCAD (*Bearbeiten › Einstellungen › Allgemein › Sprache*,
@@ -34,16 +34,16 @@ Repository. So kommen Updates automatisch über den Addon-Manager.
 
 1. *Bearbeiten › Einstellungen › Addon-Manager* öffnen.
 2. Unter **Benutzerdefinierte Repositorien** auf **+** klicken und eintragen:
-   - URL: `https://github.com/Lukas-Wieser/AET4FreeCAD`
+   - URL: `https://github.com/Lukas-Wieser/Advanced-Engineering-Tools`
    - Branch: `main`
-3. *Werkzeuge › Addon-Manager* öffnen, **AET4FreeCAD** suchen und
+3. *Werkzeuge › Addon-Manager* öffnen, **Advanced Engineering Tools** suchen und
    installieren.
 4. FreeCAD neu starten.
 
 **Fasteners Workbench**: ebenfalls über den Addon-Manager installieren; Garnitur
-und Nieten brauchen sie. AET4FreeCAD greift in interne Strukturen der Fasteners
+und Nieten brauchen sie. Advanced Engineering Tools greift in interne Strukturen der Fasteners
 Workbench ein, daher **nach jedem Fasteners-Update** prüfen, ob Garnitur und
-Nieten noch funktionieren. Falls nicht, AET4FreeCAD aktualisieren bzw. neu
+Nieten noch funktionieren. Falls nicht, Advanced Engineering Tools aktualisieren bzw. neu
 installieren (Addon-Manager) und FreeCAD neu starten.
 
 <details>
@@ -302,11 +302,11 @@ bei mehreren Teilen wird ein Ordner gewählt.
   (die Body-Geometrie ist gemeinsam).
 - Garnitur und Nieten hängen sich in interne Strukturen der Fasteners
   Workbench ein. Eine künftige Fasteners-Version kann das brechen.
-- Dokumente mit Garnituren oder Nieten brauchen AET4FreeCAD auch beim Öffnen.
-- Kopien, gespiegelte Bauteile und DoF-Bindungen werden auch ohne AET4FreeCAD
+- Dokumente mit Garnituren oder Nieten brauchen Advanced Engineering Tools auch beim Öffnen.
+- Kopien, gespiegelte Bauteile und DoF-Bindungen werden auch ohne Advanced Engineering Tools
   vollständig geladen und richtig angezeigt: die versteckten Bindungen werden als
   Standard-Bindungen von FreeCAD gespeichert, jede gespiegelte Form als einfacher,
-  ausgeblendeter Körper. Bearbeiten lassen sie sich nur mit AET4FreeCAD. Ältere
+  ausgeblendeter Körper. Bearbeiten lassen sie sich nur mit Advanced Engineering Tools. Ältere
   Dateien werden beim Öffnen ab Version 0.6.0 umgestellt.
 
 ## Lizenz
