@@ -305,7 +305,8 @@ with a quantity.
   gives P1, P2 …) and the **first number**. Position in space and rotation within
   the plate plane do not matter. Mirrored parts count as equal only on request
   (never with blind holes).
-- New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused.
+- New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
+  *Reuse freed numbers* (then the smallest free number is taken first).
   If a part has changed since numbering, the NC export reports it.
 ## Support the project
 

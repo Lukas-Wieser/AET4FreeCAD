@@ -1291,6 +1291,10 @@ def testNcExport():
     r8 = N.numberParts([n7], {"mode": "keep"})
     check("Nummerierung: Modus 'belassen' vergibt neuen Teilen neue Nummern (auch bei gleichem alten Teil)",
           r8[0]["pos"] == "9" and r8[0]["status"] == "added", str(r8[0]))
+    free = N.numberParts([plate("N_R", Part.makeBox(35, 46, 8))], {"reuse": True})[0]["pos"]
+    used = {N.positionOf(o) for o in doc.Objects if o.Name != "N_R"}
+    check("Nummerierung: Option 'freie Nummern wieder vergeben' nimmt die kleinste freie",
+          free == min((str(i) for i in range(1, 20) if str(i) not in used), key=int) and int(free) < 9, free)
     r9 = N.numberParts(sel, {"mode": "renew", "prefix": "P", "start": 10})
     p9 = {r["obj"].Name: r["pos"] for r in r9}
     check("Nummerierung: Modus 'neu' mit Vorsatz und Startnummer",

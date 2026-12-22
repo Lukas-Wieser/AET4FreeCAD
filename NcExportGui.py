@@ -207,8 +207,14 @@ class TaskNcNumber:
         g.addWidget(self.prefix, 0, 1)
         g.addWidget(QtWidgets.QLabel(tr("Erste Nummer:")), 1, 0)
         g.addWidget(self.start, 1, 1)
+        self.reuse = QtWidgets.QCheckBox(tr("Frei gewordene Nummern wieder vergeben"))
+        self.reuse.setToolTip(tr("Neue Nummern füllen zuerst Lücken (gelöschte oder geänderte Teile). "
+                                 "Alte NC-Dateien und Zeichnungen können dann dieselbe Nummer für ein anderes Teil zeigen."))
+        self.reuse.setChecked(bool(o["reuse"]))
+        g.addWidget(self.reuse, 2, 0, 1, 2)
         lay.addWidget(box)
         lay.addStretch(1)
+        self._modeText()
         self.doc = App.ActiveDocument
 
     def _mode(self):
@@ -218,12 +224,14 @@ class TaskNcNumber:
         k = self._mode()
         tip = next(t for key, _x, t in self.MODES if key == k)
         warn = k == "renew"
+        if hasattr(self, "reuse"):
+            self.reuse.setEnabled(not warn)  # "alles neu" beginnt ohnehin bei der ersten Nummer
         self.modeInfo.setText("<span style='color:{}'>{}</span>".format("#e33" if warn else "gray", tip))
 
     def options(self):
         o = {k: c.isChecked() for k, c in self.checks.items()}
         o.update(mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
-                 start=self.start.value())
+                 start=self.start.value(), reuse=self.reuse.isChecked())
         return N.options(o)
 
     def getStandardButtons(self):

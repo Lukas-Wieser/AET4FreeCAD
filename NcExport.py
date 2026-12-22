@@ -496,6 +496,7 @@ DEFAULT_OPTIONS = {
     "tol": 0.05,  # mm
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
     "start": 1,  # erste Nummer
+    "reuse": False,  # True: frei gewordene Nummern wieder vergeben (kleinste freie ab start)
     # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;
     # "keep": Nummern vorhandener Teile nie aendern, nur neue Teile nummerieren
     "mode": "compare",
@@ -677,6 +678,7 @@ def numberParts(objs, opts=None, log=None):
     - Geaendertes Teil: Nummer des gleichen, schon nummerierten Teils, sonst eine neue.
     - Neues Teil: Nummer eines gleichen, schon nummerierten Teils, sonst eine neue
       (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
+    Mit opts["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
     Verglichen wird gegen alle nummerierten Teile der Dokumente der Auswahl.
     Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein nummeriertes Teil), added (neu), renumbered (geaendert, neue Nummer), error."""
     o = options(opts)
@@ -713,12 +715,16 @@ def numberParts(objs, opts=None, log=None):
         for doc in docs.values():
             highest = max(highest, _maxEver(doc))
     changedKeys = {(target(ob).Document.Name, target(ob).Name) for ob, _d, _g, _s in todo}
+    used = set()  # belegte Nummern (fuer reuse)
     for doc in ([] if o["mode"] == "renew" else docs.values()):
         for x in doc.Objects:
             if POS_PROP not in getattr(x, "PropertiesList", []) or not getattr(x, POS_PROP, ""):
                 continue
             highest = max(highest, _numberOf(getattr(x, POS_PROP)))
-            if o["mode"] == "keep" or (doc.Name, x.Name) in changedKeys:
+            changed = (doc.Name, x.Name) in changedKeys
+            if not changed:
+                used.add(_numberOf(getattr(x, POS_PROP)))  # alte Nummer geaenderter Teile ist frei
+            if o["mode"] == "keep" or changed:
                 continue  # keep: neue Teile werden nicht mit alten verglichen
             st = storedData(x)
             if st is not None:
@@ -729,8 +735,15 @@ def numberParts(objs, opts=None, log=None):
                 status = "assigned"  # gleich wie ein schon nummeriertes Teil
                 break
         else:
-            highest += 1
-            pos = "{}{}".format(o["prefix"], highest)
+            if o["reuse"]:
+                number = o["start"]
+                while number in used:
+                    number += 1
+            else:
+                number = highest + 1
+            used.add(number)
+            highest = max(highest, number)
+            pos = "{}{}".format(o["prefix"], number)
             pool.append((pos, data, g))
             status = "added" if was == "new" else "renumbered"
         _store(ob, pos, data, g, {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
