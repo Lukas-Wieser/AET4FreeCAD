@@ -314,7 +314,7 @@ derselben Nummer zu einer Datei mit Stückzahl zusammen.
   **Vorsatz** (z. B. *P* ergibt P1, P2 …) und die **erste Nummer**. Die Lage im
   Raum und die Drehung in der Blechebene spielen keine Rolle. Spiegelteile gelten
   nur auf Wunsch als gleich (nie bei Sacklöchern).
-- Neue Nummern sind die höchste vorhandene plus 1. Frei gewordene Nummern werden
+- Neue Nummern sind die höchste je vergebene plus 1 (im Dokument gemerkt). Frei gewordene Nummern, auch gelöschter Teile, werden
   nicht wieder vergeben. Hat sich ein Teil seit der Nummerierung geändert, meldet
   der NC-Export das.
 

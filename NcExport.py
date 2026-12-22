@@ -650,6 +650,23 @@ def _numberOf(pos):
     return int(m.group(1)) if m else 0
 
 
+META_MAX = "AetPositionMax"
+
+
+def _maxEver(doc):
+    try:
+        return int(doc.Meta.get(META_MAX, "0"))
+    except Exception:
+        return 0
+
+
+def _setMaxEver(doc, n):
+    if n > 0 and _maxEver(doc) != n:
+        meta = dict(doc.Meta)
+        meta[META_MAX] = str(n)
+        doc.Meta = meta
+
+
 def numberParts(objs, opts=None, log=None):
     """Positionsnummern vergeben und im Dokument speichern.
     objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil).
@@ -659,7 +676,7 @@ def numberParts(objs, opts=None, log=None):
     - Unveraendertes Teil mit Nummer: Nummer bleibt.
     - Geaendertes Teil: Nummer des gleichen, schon nummerierten Teils, sonst eine neue.
     - Neues Teil: Nummer eines gleichen, schon nummerierten Teils, sonst eine neue
-      (hoechste vorhandene + 1, mindestens Startnummer).
+      (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
     Verglichen wird gegen alle nummerierten Teile der Dokumente der Auswahl.
     Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein nummeriertes Teil), added (neu), renumbered (geaendert, neue Nummer), error."""
     o = options(opts)
@@ -692,6 +709,9 @@ def numberParts(objs, opts=None, log=None):
 
     # Vergleichsbestand: alle nummerierten Teile, die nicht gerade neu bewertet werden
     pool, highest = [], o["start"] - 1
+    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten Teilen)
+        for doc in docs.values():
+            highest = max(highest, _maxEver(doc))
     changedKeys = {(target(ob).Document.Name, target(ob).Name) for ob, _d, _g, _s in todo}
     for doc in ([] if o["mode"] == "renew" else docs.values()):
         for x in doc.Objects:
@@ -716,6 +736,8 @@ def numberParts(objs, opts=None, log=None):
         _store(ob, pos, data, g, {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
         say(trf("'{}': Position {}", ob.Label, pos))
         result.append({"obj": ob, "pos": pos, "status": status, "error": None})
+    for doc in docs.values():
+        _setMaxEver(doc, highest)
     return result
 
 

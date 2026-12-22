@@ -1274,14 +1274,23 @@ def testNcExport():
     r6 = {r["obj"].Name: r for r in N.numberParts([n3])}
     check("Nummerierung: geändertes Teil bekommt neue Nummer (alte wird nicht wieder vergeben)",
           r6["N_C"]["status"] == "renumbered" and r6["N_C"]["pos"] == "5", str(r6["N_C"]))
+    n3.Shape = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0))).cut(Part.makeCylinder(4, 8, App.Vector(90, 30, 0))).cut(Part.makeCylinder(3, 8, App.Vector(60, 30, 0)))
+    r6b = N.numberParts([n3])[0]  # trägt die höchste Nummer (5) und ändert sich noch einmal
+    check("Nummerierung: höchste Nummer wird bei Änderung nicht erneut vergeben", r6b["pos"] == "6", str(r6b))
+    nx = plate("N_X", Part.makeBox(33, 44, 8))
+    px = N.numberParts([nx])[0]["pos"]
+    doc.removeObject(nx.Name)
+    ny = plate("N_Y", Part.makeBox(34, 45, 8))
+    check("Nummerierung: Nummer eines gelöschten Teils wird nicht erneut vergeben",
+          px == "7" and N.numberParts([ny])[0]["pos"] == "8", px)
     n3.Shape = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 20, 0)))
     r7 = N.numberParts([n3], {"mode": "keep"})
     check("Nummerierung: Modus 'belassen' fasst vorhandene Nummern nicht an",
-          r7[0]["status"] == "unchanged" and r7[0]["pos"] == "5", str(r7[0]))
+          r7[0]["status"] == "unchanged" and r7[0]["pos"] == "6", str(r7[0]))
     n7 = plate("N_G", base, App.Placement(App.Vector(0, 400, 0), App.Rotation()))
     r8 = N.numberParts([n7], {"mode": "keep"})
     check("Nummerierung: Modus 'belassen' vergibt neuen Teilen neue Nummern (auch bei gleichem alten Teil)",
-          r8[0]["pos"] == "6" and r8[0]["status"] == "added", str(r8[0]))
+          r8[0]["pos"] == "9" and r8[0]["status"] == "added", str(r8[0]))
     r9 = N.numberParts(sel, {"mode": "renew", "prefix": "P", "start": 10})
     p9 = {r["obj"].Name: r["pos"] for r in r9}
     check("Nummerierung: Modus 'neu' mit Vorsatz und Startnummer",
