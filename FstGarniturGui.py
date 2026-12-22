@@ -9,7 +9,7 @@ from pivy import coin
 
 import DofGlyphs
 import FstGarnitur as G
-from AetI18n import tr, trf
+from AetI18n import tr
 from DofGui import icon, padSpin
 
 CMD = "AET_Garnitur"
@@ -240,7 +240,6 @@ class Placer:
         f = G.baseFrame(self.data)
         x = f.Rotation.multVec(App.Vector(1, 0, 0))
         y = f.Rotation.multVec(App.Vector(0, 1, 0))
-        nrm = f.Rotation.multVec(App.Vector(0, 0, 1))
         size = CROSS_PX * px
         color = MARK if live else DIM
         dec = _decimals(step) if step else 1

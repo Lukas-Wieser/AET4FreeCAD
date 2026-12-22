@@ -718,7 +718,7 @@ def testBatch():
     """Skript-Schnittstelle: viele Garnituren, eine Neuberechnung am Ende."""
     doc = App.newDocument("Stapel")
     top = plateBody(doc, "Oben", 0, 10, size=(600, 60))
-    bot = plateBody(doc, "Unten", -15, 15, size=(600, 60))
+    plateBody(doc, "Unten", -15, 15, size=(600, 60))
     doc.recompute()
     vol_top = top.Shape.Volume
     G.beginBatch(doc)
