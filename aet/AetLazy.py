@@ -20,8 +20,9 @@ import FreeCAD as App
 
 from AetI18n import tr
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ICONS = os.path.join(HERE, "icons")
+HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
+ROOT = os.path.dirname(HERE)  # Add-on-Ordner
+ICONS = os.path.join(ROOT, "icons")
 
 # Module mit Objekt-Proxies: ein Dokument mit solchen Objekten loest ensure() aus
 PROXY_MODULES = ("DofCore", "DofPattern", "FstGarnitur", "FstHole")
@@ -53,8 +54,8 @@ def isLinked():
     mit seinem realpath erkennt die Verknuepfung daher nicht. Stattdessen werden die
     Eintraege der Mod-Ordner geprueft."""
     try:
-        real = os.path.normcase(os.path.realpath(HERE))
-        if real != os.path.normcase(os.path.abspath(HERE)):
+        real = os.path.normcase(os.path.realpath(ROOT))
+        if real != os.path.normcase(os.path.abspath(ROOT)):
             return True
         for d in _modDirs():
             for name in os.listdir(d):

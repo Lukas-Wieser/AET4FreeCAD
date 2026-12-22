@@ -21,10 +21,10 @@ EXTRA = ["fein", "mittel", "grob"]
 
 def keys():
     found = {}
-    for fn in sorted(os.listdir(ROOT)):
+    for fn in sorted(os.listdir(os.path.join(ROOT, "aet"))):
         if not fn.endswith(".py") or fn == "AetI18n.py":
             continue
-        tree = ast.parse(open(os.path.join(ROOT, fn), encoding="utf-8").read())
+        tree = ast.parse(open(os.path.join(ROOT, "aet", fn), encoding="utf-8").read())
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Call)

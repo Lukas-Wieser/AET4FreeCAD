@@ -17,8 +17,9 @@ import re
 
 import FreeCAD as App
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PACKAGE = os.path.join(HERE, "package.xml")
+HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
+ROOT = os.path.dirname(HERE)  # Add-on-Ordner
+PACKAGE = os.path.join(ROOT, "package.xml")
 POLL_MS = 3000
 # Nach dem Schliessen des Addon Managers so viele Pruefungen abwarten, bis seine
 # eigene Neustart-Frage sicher erschienen waere
