@@ -283,48 +283,21 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 
 ### <img src="icons/NcNumber.svg" width="20"> Numbering
 
-Select plates and run **Numbering** (next to DSTV NC export). In the task panel you
-choose how to number and what counts as the same part. Equal parts get the same
-position number (like position numbers in Tekla Structures), different parts get
-different ones. The number is stored as the property *Aet Position* on the part
-(on the original for links) and stays in the document. The DSTV NC export writes
-it as the position in the file and merges parts with the same number into one file
-with a quantity.
+Select plates or assemblies and run **Numbering**. Equal parts get the same
+position number (as in Tekla). It is stored in the document and used by the DSTV
+NC export.
 
 ![Numbering](docs/images/en/nc-numbering.png)
 
-- **Compare with existing numbers** (default): unchanged parts keep their number;
-  a new part equal to a numbered one gets its number; a changed part gets the
-  number of an equal part, otherwise a new one.
-- **Renumber everything**: all selected parts are numbered again (from the first
-  number). Existing numbers of these parts are lost.
-- **Keep existing numbers**: parts with a number stay untouched, parts without one
-  get new numbers (equal ones share one), even if they equal a numbered part.
-- **Equal if these match**: dimensions, outer/inner contours, holes and blind
-  holes, grade. Plus the **tolerance** (default 0.05 mm), a **prefix** (e.g. *P*
-  gives P1, P2 …) and the **first number**. Position in space and rotation within
-  the plate plane do not matter. A plate turned over
-  (mirror image) is the same part too, since rotating it makes it coincide (with
-  blind holes the side they are on counts).
-- New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
-  *Reuse freed numbers* (then the smallest free number is taken first).
-  If a part has changed since numbering, the NC export reports it.
+- **Procedure:** compare with existing numbers (default), renumber everything, or
+  keep existing numbers.
+- **Equal parts:** dimensions, contours, holes and grade (selectable, with a
+  tolerance). A rotated or turned-over plate is the same part.
+- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …). Bolt
+  assemblies and fasteners are not numbered.
+- Only flat plates get a part number.
+- Freed numbers are reused only if you tick that option.
 
-**Assemblies**: if *Assembly* objects or *Part* containers are selected, they get a
-position number too (property *Aet Assembly Position*), in a separate number range
-with its own prefix (default *B*: B1, B2 …).
-
-- Two assemblies are equal if their solids coincide after moving and rotating:
-  same parts, same count, same arrangement, same grade (optional). Mirror images
-  are different.
-- Bolt assemblies, fasteners and invisible objects get no number and are ignored
-  in the comparison. Holes count as far as they are part of the part geometry
-  (holes of bolt assemblies in PartDesign bodies).
-- Subassemblies (*Assembly* inside an assembly) get their own numbers.
-- The parts inside are numbered too (optional). Parts that are not flat plates
-  (e.g. profiles) get no part number but still count when comparing assemblies.
-- The three procedures apply to assemblies as well. The NC export only uses part
-  numbers.
 ## Support the project
 
 If this project is useful to you, you can support its development: 

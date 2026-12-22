@@ -290,51 +290,20 @@ bei mehreren Teilen wird ein Ordner gewählt.
 
 ### <img src="icons/NcNumber.svg" width="20"> Nummerierung
 
-Bleche auswählen und **Nummerierung** aufrufen (neben dem DSTV-NC-Export). Im
-Aufgabenfenster wählst du, wie nummeriert wird und was für „gleiches Teil“ zählt.
-Gleiche Teile bekommen dieselbe Positionsnummer (wie die Positionsnummern in Tekla
-Structures), verschiedene Teile verschiedene. Die Nummer steht als Eigenschaft
-*Aet Position* am Bauteil (bei Links am Original) und bleibt im Dokument erhalten.
-Der DSTV-NC-Export schreibt sie als Position in die Datei und fasst Teile mit
-derselben Nummer zu einer Datei mit Stückzahl zusammen.
+Bleche oder Baugruppen auswählen und **Nummerierung** aufrufen. Gleiche Teile
+bekommen dieselbe Positionsnummer (wie in Tekla). Sie wird im Dokument gespeichert,
+und der DSTV-NC-Export verwendet sie.
 
 ![Nummerierung](docs/images/nc-numbering.png)
 
-- **Mit vorhandenen Nummern vergleichen** (Vorgabe): unveränderte Teile behalten
-  ihre Nummer; ein neues Teil, das einem nummerierten gleicht, bekommt dessen
-  Nummer; ein geändertes Teil bekommt die Nummer eines gleichen Teils, sonst eine
-  neue.
-- **Alles neu nummerieren**: alle ausgewählten Teile werden neu vergeben (ab der
-  Startnummer). Vorhandene Nummern dieser Teile gehen verloren.
-- **Vorhandene Nummern belassen**: Teile mit Nummer bleiben unberührt, Teile ohne
-  Nummer bekommen neue Nummern (untereinander gleiche dieselbe), auch wenn sie
-  einem nummerierten Teil gleichen.
-- **Gleich, wenn übereinstimmen**: Abmessungen, Außen-/Innenkonturen, Bohrungen
-  und Sacklöcher, Werkstoff. Dazu die **Toleranz** (Vorgabe 0,05 mm), ein
-  **Vorsatz** (z. B. *P* ergibt P1, P2 …) und die **erste Nummer**. Die Lage im
-  Raum und die Drehung in der Blechebene spielen keine Rolle. Auch gewendete Bleche
-  (Spiegelbild) sind dasselbe Teil, weil sie sich durch Drehen zur Deckung
-  bringen lassen (bei Sacklöchern zählt, auf welcher Seite sie liegen).
-- Neue Nummern sind die höchste je vergebene plus 1 (im Dokument gemerkt). Frei gewordene Nummern, auch gelöschter Teile, werden ohne die Option *Frei gewordene Nummern wieder vergeben*
-  nicht wieder vergeben. Hat sich ein Teil seit der Nummerierung geändert, meldet
-  der NC-Export das.
-
-**Baugruppen**: Sind *Assembly*-Objekte oder *Part*-Container ausgewählt, bekommen
-auch sie eine Positionsnummer (Eigenschaft *Aet Assembly Position*), in einem
-eigenen Nummernkreis mit eigenem Vorsatz (Vorgabe *B*: B1, B2 …).
-
-- Gleich sind zwei Baugruppen, wenn ihre Körper nach Verschieben und Drehen
-  deckungsgleich liegen: gleiche Teile, gleiche Anzahl, gleiche Lage zueinander,
-  gleicher Werkstoff (abwählbar). Spiegelbilder sind verschieden.
-- Garnituren, Schrauben (Fasteners) und unsichtbare Objekte bekommen keine Nummer
-  und zählen beim Vergleich nicht. Bohrungen zählen, soweit sie in der Geometrie
-  der Teile stecken (Garnitur-Bohrungen bei PartDesign-Bodies).
-- Unterbaugruppen (*Assembly* in Assembly) bekommen eigene Nummern.
-- Die Teile darin werden mit nummeriert (abwählbar). Teile, die keine ebenen
-  Bleche sind (z. B. Profile), bekommen keine Teilenummer, zählen aber beim
-  Vergleich der Baugruppen.
-- Die drei Vorgehen gelten auch für Baugruppen. Der NC-Export verwendet nur die
-  Teilenummern.
+- **Vorgehen:** mit vorhandenen Nummern vergleichen (Vorgabe), alles neu
+  nummerieren oder vorhandene Nummern belassen.
+- **Gleiche Teile:** Abmessungen, Konturen, Bohrungen und Werkstoff (wählbar, mit
+  Toleranz). Gedrehte oder gewendete Bleche sind dasselbe Teil.
+- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …).
+  Garnituren und Schrauben werden nicht nummeriert.
+- Nur ebene Bleche bekommen eine Teilenummer.
+- Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
 
 ## Grenzen
 
