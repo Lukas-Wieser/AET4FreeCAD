@@ -134,98 +134,34 @@ und Punkte, die Spiegelung eine halbtransparente Spiegelebene.
 
 ![Garnitur platzieren](docs/images/garnitur.png)
 
-Eine Schraubengarnitur (Schraube, Scheiben, Mutter, auch Kontermutter) wird
-auf einer Fläche gesetzt. Die Schraubenlänge wird automatisch ermittelt, und die
-Bohrungen werden in die geklemmten Teile geschnitten.
+Setzt Schraube, Scheiben und Mutter(n) auf eine Fläche. Die Schraubenlänge wird
+automatisch ermittelt, die Bohrungen werden in die geklemmten Teile geschnitten.
 
-1. Eine **ebene Fläche** wählen. Optional dazu eine **Ecke** (Startpunkt, sonst
-   die Flächenmitte) und eine **Kante** (x-Richtung, sonst die längste Kante).
-2. **Garnitur einfügen** klicken. Der Dialog öffnet sich, alle Änderungen
-   werden sofort angezeigt:
-   - **Position**: Versatz X/Y vom Startpunkt und Drehung.
-   - **Lochbild**: *Abstände X* und *Abstände Y* zwischen den
-     Schrauben, getrennt durch Leerzeichen; `n*a` heißt n-mal der Abstand a.
-     `50 2*70` ergibt zum Beispiel vier Schrauben in einer Reihe, leer heißt eine
-     Schraube in dieser Richtung. *Mittig zum Bezugspunkt* zentriert das Lochbild
-     auf die Position. Jede Schraube bekommt ihre eigene Länge (bei
-     unterschiedlicher Klemmlänge steht z. B. `M12x40/45` im Namen) und ihre
-     eigene Bohrung.
-   - **Schraube**: Typ, Durchmesser und Mindest-Überstand über die letzte Mutter.
-     Die Typen sind wie in der Fasteners-Werkzeugleiste gruppiert
-     (Sechskant, Innensechskant, …).
-   - **Prüfabstand**: Bis zu dieser Tiefe wird nach Teilen gesucht. Geklemmt wird
-     bis zur letzten Austrittsfläche innerhalb des Abstands. Teile, die darüber
-     hinausreichen, zählen nicht.
-   - **Richtung umkehren**: Kopf auf der Gegenseite, Mutter an der gewählten Fläche.
-   - **Unter dem Kopf / Mutterseite**: Scheiben und Muttern in beliebiger
-     Reihenfolge, jeweils von der Fläche aus gezählt.
-   - **Bohrung**: Durchgangsloch nach ISO 273 (fein, mittel, grob) als Standard.
-     In der Tabelle darunter lässt sich das Lochspiel **je geklemmtem Teil**
-     abweichend wählen: eine andere ISO-273-Reihe oder ein Spiel in mm
-     (Bohrung = Nenndurchmesser + Spiel).
-3. **OK**. *Abbrechen* nimmt alles zurück.
+1. Eine **ebene Fläche** wählen, optional eine **Ecke** (Startpunkt) und eine
+   **Kante** (x-Richtung).
+2. **Garnitur einfügen** klicken und Position, Lochbild (`50 2*70` = vier
+   Schrauben in einer Reihe), Schraube, Scheiben/Muttern und Lochspiel einstellen.
+   Der **Prüfabstand** begrenzt, welche Teile geklemmt werden.
+3. **OK**, oder *Abbrechen* nimmt alles zurück.
 
-**Länge**: kürzeste Normlänge ≥ Scheiben + Klemmlänge + Scheiben/Muttern + Überstand.
-Gibt es keine, wird die längste genommen und im Status gewarnt.
-
-**Bohrungen**: In PartDesign-Bodies entsteht ein Feature *Bohrung (Garnitur …)*
-an der Spitze des Bodies. Es folgt der Garnitur und schneidet auch die Bohrungen
-aller Kopien. **Gespiegelte Teile** (aus *Spiegeln*) bekommen die Bohrung
-direkt in ihren gespiegelten Körper; das Original bleibt unverändert.
-**BIM-Bauteile** (Arch/BIM-Profile, Platten und andere Bauteile mit
-*Subtractions*) bekommen einen ausgeblendeten Körper *Bohrungen (Bauteil)* in
-ihren Subtractions, mit den Bohrungen aller Garnituren, die sie klemmen. Andere
-Teile (Part-Objekte, Links in andere Dateien) werden nicht verändert; die
-Garnitur bekommt dann einen ausgeblendeten *Bohrungskörper*. Beim Löschen der
-Garnitur (im Baum oder in der 3D-Ansicht) verschwinden die Bohrungen in allen
-Teilen wieder, ebenso ihre Bindung und ihre Kopien.
-
-Ändert eine Bohrung Flächennamen, werden die betroffenen Bindungen automatisch
-umgehängt.
-
-**Im Baum** ist die Garnitur ein Bauteil (*Garnitur 1×M12x45 001*) mit
-*Garnitur-Daten*, Schraube, Scheiben und Muttern. Ein **Doppelklick auf
-Garnitur-Daten** öffnet den Dialog wieder. Im Kontextmenü gibt es
-*Länge neu ermitteln* (nach Änderungen an den Blechen) und *Bezug neu einlesen*.
-
-In einer Baugruppe liegen alle Garnituren und ihre Kopien in der Gruppe
-**Verbindungsmittel**. Kopien werden fortlaufend benannt (*Lasche 002*,
-*Garnitur 1×M12x45 002* ...). Benennt man ein Objekt selbst um, bleibt der Name.
-
-**Material**: Ein Material an der Garnitur (Befehl *Material* oder Eigenschaft
-*Shape Material*) geht an Schraube, Scheiben und Muttern. Ein Material an der
-Gruppe **Verbindungsmittel** geht an alle Garnituren darin; einzelne Garnituren
-lassen sich danach noch abweichend setzen.
-
-**Vereinfachte Darstellung** (Häkchen im Dialog, Eigenschaft *Simplified* an der
-Garnitur oder an der Gruppe **Verbindungsmittel** für alle): einfache Körper statt
-Fasteners-Teilen. Sechskantköpfe und Muttern werden Sechskant-Prismen, runde Köpfe
-Zylinder, Senkköpfe Kegel, Scheiben Zwölfecke, jeweils mit runder Bohrung; ohne
-Fasen und Gewinde. Höhen und Bohrungen stammen aus den Fasteners-Teilen:
-Schraubenlängen und Lagen bleiben gleich, die Masse in der Kostenberechnung bleibt
-etwa gleich (bei den üblichen Typen auf wenige Prozent).
-
-**In Baugruppen** wird die Garnitur ein Bauteil der Baugruppe und mit einer
-DoF-Bindung fest an das Bauteil der Fläche gebunden. Bewegt sich das Blech, folgt
-die Garnitur. Eingeblendet zeigt diese Bindung die Schraubenachse mit Ringen an der
-Ober- und Unterseite der geklemmten Teile. Zum **Vervielfältigen** die Garnitur mit der *Rechteck-* oder
-*Radial-Anordnung* anordnen; die Bohrungen der Kopien entstehen automatisch.
-
-**Garnituren auf angeordneten oder gespiegelten Teilen**: Bekommt ein Teil, das
-mit *Anordnen* oder *Spiegeln* vervielfältigt wurde, nachträglich eine Garnitur,
-dann erhält jede Kopie automatisch eine passende Garnitur (*… (Kopie-Name)* im
-Baum), bei Spiegelungen an der gespiegelten Stelle. Die Bohrungen der Kopien
-werden mit denen des Originals zusammengefasst: Jede Bohrung entsteht nur einmal,
-auch wenn sich Original und Kopie dasselbe Gegenstück teilen. Ändert man die
-Original-Garnitur oder das Muster, ziehen die Kopien nach. Das gilt auch, wenn
-man eine Spiegelung noch einmal spiegelt oder anordnet: Die Garnituren der Kopie
-kommen mit. Abschalten lässt sich das je Muster mit der Eigenschaft
-*Include Garnituren* bzw. im Dialog mit *Garnituren mitkopieren*.
+- **Bearbeiten:** Doppelklick auf *Garnitur-Daten*. Nach Änderungen an den Blechen
+  *Länge neu ermitteln* im Kontextmenü aufrufen.
+- **Längenwarnung:** Reicht keine Normlänge, wird die längste genommen und im
+  Status gewarnt.
+- **Bohrungen:** PartDesign-Bodies, gespiegelte Teile und BIM-Bauteile bekommen
+  echte Bohrungen. Andere Teile (Part-Objekte, Links in andere Dateien) werden
+  **nicht verändert**; sie erhalten nur einen ausgeblendeten *Bohrungskörper*.
+  Beim Löschen der Garnitur verschwinden ihre Bohrungen und Kopien.
+- **Baugruppen:** Die Garnitur ist fest an das Blech gebunden und folgt ihm. Zum
+  Vervielfältigen die Anordnungen verwenden. Angeordnete oder gespiegelte Teile
+  bekommen passende Garnituren automatisch (abschaltbar mit *Garnituren
+  mitkopieren*).
+- **Material** lässt sich je Garnitur oder an der Gruppe **Verbindungsmittel**
+  setzen. *Vereinfachte Darstellung* zeigt einfache Körper statt Fasteners-Teilen.
+- Schrauben, Muttern und Scheiben sind normale Fasteners-Objekte und stehen in der
+  Fasteners-Stückliste.
 
 ![Garnituren werden mit angeordnet und gespiegelt](docs/images/garnitur-anordnen.png)
-
-Schrauben, Muttern und Scheiben sind normale Fasteners-Objekte, die
-Fasteners-Stückliste zählt sie also mit.
 
 ## <img src="icons/DIN660.svg" width="24"> Nieten
 
