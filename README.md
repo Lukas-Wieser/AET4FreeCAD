@@ -317,7 +317,8 @@ with its own prefix (default *B*: B1, B2 …).
   same parts, same count, same arrangement, same grade (optional). Mirror images
   are different.
 - Bolt assemblies, fasteners and invisible objects get no number and are ignored
-  in the comparison. The holes in the parts do count.
+  in the comparison. Holes count as far as they are part of the part geometry
+  (holes of bolt assemblies in PartDesign bodies).
 - Subassemblies (*Assembly* inside an assembly) get their own numbers.
 - The parts inside are numbered too (optional). Parts that are not flat plates
   (e.g. profiles) get no part number but still count when comparing assemblies.

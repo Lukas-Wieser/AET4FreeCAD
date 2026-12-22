@@ -326,7 +326,8 @@ eigenen Nummernkreis mit eigenem Vorsatz (Vorgabe *B*: B1, B2 …).
   deckungsgleich liegen: gleiche Teile, gleiche Anzahl, gleiche Lage zueinander,
   gleicher Werkstoff (abwählbar). Spiegelbilder sind verschieden.
 - Garnituren, Schrauben (Fasteners) und unsichtbare Objekte bekommen keine Nummer
-  und zählen beim Vergleich nicht. Die Bohrungen in den Teilen zählen.
+  und zählen beim Vergleich nicht. Bohrungen zählen, soweit sie in der Geometrie
+  der Teile stecken (Garnitur-Bohrungen bei PartDesign-Bodies).
 - Unterbaugruppen (*Assembly* in Assembly) bekommen eigene Nummern.
 - Die Teile darin werden mit nummeriert (abwählbar). Teile, die keine ebenen
   Bleche sind (z. B. Profile), bekommen keine Teilenummer, zählen aber beim
