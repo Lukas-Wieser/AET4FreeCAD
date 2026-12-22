@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-**Advanced Engineering Tools**: tools for the Assembly workbench of
+**Advanced Engineering Tools**: some additional usefull tools for the Assembly workbench of
 **FreeCAD 26.3**, bolt assemblies and rivets for the Fasteners Workbench, and a
 cost calculation in the *Mass Properties* dialog.
 
