@@ -9,7 +9,6 @@ Richtungen, Achse und Spiegelebene werden in Baugruppen-Koordinaten gespeichert
 und bei jeder Aktualisierung in das Koordinatensystem des Originals umgerechnet.
 """
 
-import math
 
 import FreeCAD as App
 import Part

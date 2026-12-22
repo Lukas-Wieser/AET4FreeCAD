@@ -34,12 +34,36 @@ def icon(name):
     return os.path.join(ICONS, name)
 
 
+def _modDirs():
+    dirs = []
+    for getter in (lambda: App.getUserAppDataDir(), lambda: App.getResourceDir(), lambda: App.getHomePath()):
+        try:
+            d = os.path.join(getter(), "Mod")
+            if os.path.isdir(d) and d not in dirs:
+                dirs.append(d)
+        except Exception:
+            pass
+    return dirs
+
+
 def isLinked():
-    """True, wenn das Add-on ueber eine Verknuepfung eingebunden ist."""
+    """True, wenn das Add-on ueber eine Verknuepfung (Junction/Symlink) eingebunden ist.
+
+    FreeCAD nimmt den aufgeloesten Pfad in sys.path auf; ein Vergleich von __file__
+    mit seinem realpath erkennt die Verknuepfung daher nicht. Stattdessen werden die
+    Eintraege der Mod-Ordner geprueft."""
     try:
-        return os.path.normcase(os.path.realpath(HERE)) != os.path.normcase(os.path.abspath(HERE))
+        real = os.path.normcase(os.path.realpath(HERE))
+        if real != os.path.normcase(os.path.abspath(HERE)):
+            return True
+        for d in _modDirs():
+            for name in os.listdir(d):
+                p = os.path.join(d, name)
+                if os.path.normcase(os.path.realpath(p)) == real and os.path.normcase(os.path.abspath(p)) != real:
+                    return True
     except Exception:
-        return False
+        pass
+    return False
 
 
 # ---------------------------------------------------------------------------

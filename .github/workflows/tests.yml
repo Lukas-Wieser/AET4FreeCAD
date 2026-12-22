@@ -7,3 +7,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python tests/check_i18n.py
+
+  # Startet FreeCAD wie ein Nutzer: Init.py/InitGui.py werden von FreeCAD selbst
+  # ausgefuehrt (ohne __file__), in beiden Layouts (Kopie und Verknuepfung).
+  # Danach laufen die Funktionstests gegen die zuletzt geprueften Fasteners.
+  freecad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fasteners (zuletzt gepruefter Stand) holen
+        id: fst
+        run: |
+          python .github/scripts/fasteners_release.py state >> "$GITHUB_OUTPUT"
+          commit=$(python .github/scripts/fasteners_release.py state | sed -n 's/^tested_commit=//p')
+          mkdir "$RUNNER_TEMP/fasteners"
+          git -C "$RUNNER_TEMP/fasteners" init -q
+          git -C "$RUNNER_TEMP/fasteners" fetch -q --depth 1 https://github.com/shaise/FreeCAD_FastenersWB "$commit"
+          git -C "$RUNNER_TEMP/fasteners" checkout -q FETCH_HEAD
+
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: freecad
+          create-args: freecad=${{ steps.fst.outputs.freecad }}
+          channels: conda-forge
+          cache-environment: true
+          init-shell: bash
+
+      - name: Start (Kopie, Verknuepfung) und Funktionstests
+        run: .github/scripts/freecad_tests.sh "${{ steps.fst.outputs.freecad }}" "$RUNNER_TEMP/fasteners"

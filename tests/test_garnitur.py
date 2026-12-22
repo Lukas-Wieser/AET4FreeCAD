@@ -718,7 +718,7 @@ def testBatch():
     """Skript-Schnittstelle: viele Garnituren, eine Neuberechnung am Ende."""
     doc = App.newDocument("Stapel")
     top = plateBody(doc, "Oben", 0, 10, size=(600, 60))
-    bot = plateBody(doc, "Unten", -15, 15, size=(600, 60))
+    plateBody(doc, "Unten", -15, 15, size=(600, 60))
     doc.recompute()
     vol_top = top.Shape.Volume
     G.beginBatch(doc)
@@ -1229,6 +1229,15 @@ def testNcExport():
     groups = N.groupSelection(links + [p2])
     check("NC: gleiche Teile zusammengefasst", [(o.Name, n) for o, n in groups][0][1] == 3 and len(groups) == 2,
           str([(o.Name, n) for o, n in groups]))
+    # gleicher Name in zwei Dokumenten = zwei verschiedene Teile
+    docB = App.newDocument("NcZweitdatei")
+    boxB = docB.addObject("Part::Box", p1.Name)
+    boxB.Length, boxB.Width, boxB.Height = 300, 50, 10
+    docB.recompute()
+    mixed = N.groupSelection([p1, boxB, p1])
+    check("NC: gleicher Name in zwei Dokumenten nicht zusammengefasst",
+          len(mixed) == 2 and [n for _, n in mixed] == [2, 1], str([(o.Document.Name, o.Name, n) for o, n in mixed]))
+    App.closeDocument(docB.Name)
     path = os.path.join(tempfile.mkdtemp(), "Lasche.nc1")
     N.writeNc1(links[0], path, qty=3)
     lines = open(path, encoding="ascii").read().splitlines()
@@ -1243,6 +1252,12 @@ def testImportWithOpenDoc():
     (Lazy Loading). installObserver() lief frueher vor der Definition von isHelper."""
     import importlib.util
 
+    # DofCore patcht beim Import JointObject.Joint.onDocumentRestored (Markierung _aetHook, ein
+    # zweiter Import wuerde den Haken nicht ersetzen). Die Testkopie darf den echten Haken
+    # nicht verdraengen: Zustand merken und danach wiederherstellen.
+    import JointObject
+
+    savedRestore = JointObject.Joint.onDocumentRestored
     doc = App.newDocument("ImportTest")
     doc.addObject("App::FeaturePython", "Obj")
     spec = importlib.util.spec_from_file_location("DofCore_regress", os.path.join(HERE, "DofCore.py"))
@@ -1255,6 +1270,7 @@ def testImportWithOpenDoc():
     check("DofCore-Import bei offenem Dokument", not err, err)
     if mod._helperObserver is not None:
         App.removeDocumentObserver(mod._helperObserver)
+    JointObject.Joint.onDocumentRestored = savedRestore
     App.closeDocument(doc.Name)
 
 

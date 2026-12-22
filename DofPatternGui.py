@@ -126,7 +126,6 @@ def patternNode(pat, c, size):
     """Anordnen: Richtungen/Achse und die Lagen der Kopien (Mittelpunkte).
 
     c: Mitte des Originals (System der Baugruppe), size: Groesse der Symbole."""
-    import math
 
     import DofGlyphs
 

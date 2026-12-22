@@ -2087,7 +2087,6 @@ def _syncHoldJoint(part, data):
     if comp is None or asm is None:
         return
     import DofCore
-    import UtilsAssembly
 
     doc = part.Document
     dj = doc.getObject(data.HoldJoint) if data.HoldJoint else None

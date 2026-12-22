@@ -12,7 +12,6 @@ Rang der Matrix = gesperrte Freiheitsgrade, Nullraum = freie Bewegungen.
 Eine neue Sperre ist doppelt (redundant), wenn sie den Rang nicht erhoeht.
 """
 
-import math
 
 import FreeCAD as App
 import Part
