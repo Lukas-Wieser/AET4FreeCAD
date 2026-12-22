@@ -891,6 +891,24 @@ def testRefRepair():
     check("Signatur gemerkt, Bindung nicht berührt", hasattr(j, AetRefs.SIG_PROP) and "Touched" not in j.State,
           str(j.State))
     check("Erneutes Merken ändert nichts", AetRefs.record(doc) == 0)
+    # OK im Bindungsdialog: FreeCAD erzeugt daraus Python-Code
+    import UtilsAssembly
+
+    def dialogCode():
+        try:
+            compile(UtilsAssembly.generatePropertySettings(j), "<Bindung>", "exec")
+            return True
+        except SyntaxError:
+            return False
+
+    check("Bindungsdialog: Eigenschaften ergeben gültigen Python-Code", dialogCode())
+    # Datei von 0.8.0 oder älter: Signatur als Stringeigenschaft
+    old = "".join(j.AetRefSignature)
+    j.removeProperty(AetRefs.SIG_PROP)
+    j.addProperty("App::PropertyString", AetRefs.SIG_PROP, "Base", "")
+    j.AetRefSignature = old
+    check("Alte Signatur wird umgestellt", AetRefs.migrate(doc) == 1 and list(j.AetRefSignature) == [old]
+          and dialogCode() and AetRefs.record(doc) == 0)
     # gemerkte Geometrie uebersteht Speichern und Oeffnen
     path = os.path.join(tempfile.gettempdir(), "aet_refrepair.FCStd")
     doc.saveAs(path)
