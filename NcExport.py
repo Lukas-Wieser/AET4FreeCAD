@@ -496,6 +496,8 @@ DEFAULT_OPTIONS = {
     "tol": 0.05,  # mm
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
     "start": 1,  # erste Nummer
+    "asm_prefix": "B",  # Vorsatz der Baugruppen-Nummern (eigener Nummernkreis)
+    "asm_parts": True,  # Teile in den Baugruppen mit nummerieren
     "reuse": False,  # True: frei gewordene Nummern wieder vergeben (kleinste freie ab start)
     # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;
     # "keep": Nummern vorhandener Teile nie aendern, nur neue Teile nummerieren
@@ -654,103 +656,140 @@ def _numberOf(pos):
 META_MAX = "AetPositionMax"
 
 
-def _maxEver(doc):
+def _maxEver(doc, key=META_MAX):
     try:
-        return int(doc.Meta.get(META_MAX, "0"))
+        return int(doc.Meta.get(key, "0"))
     except Exception:
         return 0
 
 
-def _setMaxEver(doc, n):
-    if n > 0 and _maxEver(doc) != n:
+def _setMaxEver(doc, n, key=META_MAX):
+    if n > 0 and _maxEver(doc, key) != n:
         meta = dict(doc.Meta)
-        meta[META_MAX] = str(n)
+        meta[key] = str(n)
         doc.Meta = meta
 
 
+class _Parts:
+    """Was die Nummerierung ueber Teile wissen muss (Baugruppen: NcAssembly)."""
+
+    prop = POS_PROP
+    meta = META_MAX
+
+    def __init__(self, say):
+        self.say = say
+
+    def target(self, obj):
+        return target(obj)
+
+    def data(self, obj):
+        return plateData(obj), grade(obj, self.say)
+
+    def stored(self, obj):
+        st = storedData(obj)
+        return None if st is None else (st[0], (st[1], st[2]), st[3])
+
+    def position(self, obj):
+        return positionOf(obj)
+
+    def same(self, a, b, opts):
+        return samePart(a[0], a[1], b[0], b[1], opts)
+
+    def prefix(self, o):
+        return o["prefix"]
+
+    def store(self, obj, pos, data, o):
+        _store(obj, pos, data[0], data[1], {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
+
+
 def numberParts(objs, opts=None, log=None):
-    """Positionsnummern vergeben und im Dokument speichern.
-    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil).
-    Modus (opts["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
-    "keep" laesst Teile mit Nummer unberuehrt und nummeriert nur Teile ohne Nummer, ohne sie
-    mit alten Teilen zu vergleichen; "compare" (Vorgabe):
-    - Unveraendertes Teil mit Nummer: Nummer bleibt.
-    - Geaendertes Teil: Nummer des gleichen, schon nummerierten Teils, sonst eine neue.
-    - Neues Teil: Nummer eines gleichen, schon nummerierten Teils, sonst eine neue
-      (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
-    Mit opts["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
-    Verglichen wird gegen alle nummerierten Teile der Dokumente der Auswahl.
-    Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein nummeriertes Teil), added (neu), renumbered (geaendert, neue Nummer), error."""
-    o = options(opts)
+    """Positionsnummern an Teile vergeben und im Dokument speichern.
+    objs: ausgewaehlte Bleche (Links auf dasselbe Original zaehlen als ein Teil); siehe number()."""
     say = log or (lambda _m: None)
+    return number(_Parts(say), objs, options(opts), say)
+
+
+def number(kind, objs, o, say):
+    """Gemeinsamer Ablauf fuer Teile und Baugruppen.
+    Modus (o["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
+    "keep" laesst Objekte mit Nummer unberuehrt und nummeriert nur die ohne Nummer, ohne sie
+    mit alten zu vergleichen; "compare" (Vorgabe):
+    - Unveraendert mit Nummer: Nummer bleibt.
+    - Geaendert: Nummer eines gleichen, schon nummerierten, sonst eine neue.
+    - Neu: Nummer eines gleichen, schon nummerierten, sonst eine neue
+      (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
+    Mit o["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
+    Verglichen wird gegen alle nummerierten Objekte der Dokumente der Auswahl.
+    Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein
+    nummeriertes), added (neu), renumbered (geaendert, neue Nummer), error."""
     # Auswahl nach Originalen zusammenfassen
     reps, seen = [], set()
     for ob in objs:
-        t = target(ob)
+        t = kind.target(ob)
         key = (t.Document.Name, t.Name)
         if key not in seen:
             seen.add(key)
             reps.append(ob)
     docs = {ob.Document.Name: ob.Document for ob in reps}
-    docs.update({target(ob).Document.Name: target(ob).Document for ob in reps})
+    docs.update({kind.target(ob).Document.Name: kind.target(ob).Document for ob in reps})
 
     result, todo = [], []
     for ob in reps:
         try:
-            data, g = plateData(ob), grade(ob, say)
+            data = kind.data(ob)
         except NcError as e:
             result.append({"obj": ob, "pos": None, "status": "error", "error": str(e)})
             continue
-        st = None if o["mode"] == "renew" else storedData(ob)
-        if o["mode"] == "keep" and positionOf(ob):
-            result.append({"obj": ob, "pos": positionOf(ob), "status": "unchanged", "error": None})
-        elif st is not None and samePart(data, g, st[1], st[2], st[3]):
+        st = None if o["mode"] == "renew" else kind.stored(ob)
+        if o["mode"] == "keep" and kind.position(ob):
+            result.append({"obj": ob, "pos": kind.position(ob), "status": "unchanged", "error": None})
+        elif st is not None and kind.same(data, st[1], st[2]):
             result.append({"obj": ob, "pos": st[0], "status": "unchanged", "error": None})
         else:
-            todo.append((ob, data, g, "changed" if st is not None else "new"))
+            todo.append((ob, data, "changed" if st is not None else "new"))
 
-    # Vergleichsbestand: alle nummerierten Teile, die nicht gerade neu bewertet werden
+    # Vergleichsbestand: alle nummerierten Objekte, die nicht gerade neu bewertet werden
     pool, highest = [], o["start"] - 1
-    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten Teilen)
+    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten)
         for doc in docs.values():
-            highest = max(highest, _maxEver(doc))
-    changedKeys = {(target(ob).Document.Name, target(ob).Name) for ob, _d, _g, _s in todo}
+            highest = max(highest, _maxEver(doc, kind.meta))
+    changedKeys = {(kind.target(ob).Document.Name, kind.target(ob).Name) for ob, _d, _s in todo}
     used = set()  # belegte Nummern (fuer reuse)
     for doc in ([] if o["mode"] == "renew" else docs.values()):
         for x in doc.Objects:
-            if POS_PROP not in getattr(x, "PropertiesList", []) or not getattr(x, POS_PROP, ""):
+            if kind.prop not in getattr(x, "PropertiesList", []) or not getattr(x, kind.prop, ""):
                 continue
-            highest = max(highest, _numberOf(getattr(x, POS_PROP)))
+            highest = max(highest, _numberOf(getattr(x, kind.prop)))
             changed = (doc.Name, x.Name) in changedKeys
             if not changed:
-                used.add(_numberOf(getattr(x, POS_PROP)))  # alte Nummer geaenderter Teile ist frei
+                used.add(_numberOf(getattr(x, kind.prop)))  # alte Nummer geaenderter ist frei
             if o["mode"] == "keep" or changed:
-                continue  # keep: neue Teile werden nicht mit alten verglichen
-            st = storedData(x)
+                continue  # keep: neue werden nicht mit alten verglichen
+            st = kind.stored(x)
             if st is not None:
-                pool.append((st[0], st[1], st[2]))
-    for ob, data, g, was in todo:
-        for pos, d2, g2 in pool:
-            if samePart(data, g, d2, g2, o):
-                status = "assigned"  # gleich wie ein schon nummeriertes Teil
+                pool.append((st[0], st[1]))
+    for ob, data, was in todo:
+        for pos, other in pool:
+            if kind.same(data, other, o):
+                status = "assigned"
                 break
         else:
             if o["reuse"]:
-                number = o["start"]
-                while number in used:
-                    number += 1
+                n = o["start"]
+                while n in used:
+                    n += 1
             else:
-                number = highest + 1
-            used.add(number)
-            highest = max(highest, number)
-            pos = "{}{}".format(o["prefix"], number)
-            pool.append((pos, data, g))
+                n = highest + 1
+            used.add(n)
+            highest = max(highest, n)
+            pos = "{}{}".format(kind.prefix(o), n)
+            pool.append((pos, data))
             status = "added" if was == "new" else "renumbered"
-        _store(ob, pos, data, g, {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
+        kind.store(ob, pos, data, o)
         say(trf("'{}': Position {}", ob.Label, pos))
         result.append({"obj": ob, "pos": pos, "status": status, "error": None})
     for doc in docs.values():
-        _setMaxEver(doc, highest)
+        _setMaxEver(doc, highest, kind.meta)
     return result
 
 

@@ -308,6 +308,21 @@ with a quantity.
 - New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
   *Reuse freed numbers* (then the smallest free number is taken first).
   If a part has changed since numbering, the NC export reports it.
+
+**Assemblies**: if *Assembly* objects or *Part* containers are selected, they get a
+position number too (property *Aet Assembly Position*), in a separate number range
+with its own prefix (default *B*: B1, B2 …).
+
+- Two assemblies are equal if their solids coincide after moving and rotating:
+  same parts, same count, same arrangement, same grade (optional). Mirror images
+  are different.
+- Bolt assemblies, fasteners and invisible objects get no number and are ignored
+  in the comparison. The holes in the parts do count.
+- Subassemblies (*Assembly* inside an assembly) get their own numbers.
+- The parts inside are numbered too (optional). Parts that are not flat plates
+  (e.g. profiles) get no part number but still count when comparing assemblies.
+- The three procedures apply to assemblies as well. The NC export only uses part
+  numbers.
 ## Support the project
 
 If this project is useful to you, you can support its development: 

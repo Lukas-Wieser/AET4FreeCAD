@@ -318,6 +318,22 @@ derselben Nummer zu einer Datei mit Stückzahl zusammen.
   nicht wieder vergeben. Hat sich ein Teil seit der Nummerierung geändert, meldet
   der NC-Export das.
 
+**Baugruppen**: Sind *Assembly*-Objekte oder *Part*-Container ausgewählt, bekommen
+auch sie eine Positionsnummer (Eigenschaft *Aet Assembly Position*), in einem
+eigenen Nummernkreis mit eigenem Vorsatz (Vorgabe *B*: B1, B2 …).
+
+- Gleich sind zwei Baugruppen, wenn ihre Körper nach Verschieben und Drehen
+  deckungsgleich liegen: gleiche Teile, gleiche Anzahl, gleiche Lage zueinander,
+  gleicher Werkstoff (abwählbar). Spiegelbilder sind verschieden.
+- Garnituren, Schrauben (Fasteners) und unsichtbare Objekte bekommen keine Nummer
+  und zählen beim Vergleich nicht. Die Bohrungen in den Teilen zählen.
+- Unterbaugruppen (*Assembly* in Assembly) bekommen eigene Nummern.
+- Die Teile darin werden mit nummeriert (abwählbar). Teile, die keine ebenen
+  Bleche sind (z. B. Profile), bekommen keine Teilenummer, zählen aber beim
+  Vergleich der Baugruppen.
+- Die drei Vorgehen gelten auch für Baugruppen. Der NC-Export verwendet nur die
+  Teilenummern.
+
 ## Grenzen
 
 - Die Prüfung auf doppelte Sperren berücksichtigt nur Bindungen **direkt

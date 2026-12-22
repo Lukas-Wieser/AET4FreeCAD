@@ -1321,6 +1321,80 @@ def testNcExport():
     App.closeDocument(doc.Name)
 
 
+def testNcAssembly():
+    """Baugruppen-Nummern: deckungsgleiche Baugruppen gleich, Garnituren zaehlen nicht."""
+    import NcAssembly as A
+    import NcExport as N
+
+    doc = App.newDocument("NcAsm")
+    base = Part.makeBox(200, 100, 10).cut(Part.makeCylinder(9, 10, App.Vector(40, 30, 0)))
+    rib = Part.makeBox(80, 8, 60)
+
+    def asm(name, ribAt, pl=App.Placement(), kind="App::Part", ribShape=None):
+        a = doc.addObject(kind, name)
+        for n, shape, at in (("P", base, App.Vector()), ("R", ribShape or rib, ribAt)):
+            f = doc.addObject("Part::Feature", name + n)
+            f.Shape = shape
+            f.Placement = App.Placement(at, App.Rotation())
+            a.addObject(f)
+        a.Placement = pl
+        return a
+
+    at = App.Vector(20, 60, 10)
+    a1 = asm("A1", at)
+    a2 = asm("A2", at, App.Placement(App.Vector(500, 70, -30), App.Rotation(App.Vector(1, 2, 3), 71)))  # gedreht im Raum
+    a3 = asm("A3", App.Vector(30, 60, 10))  # Rippe 10 mm versetzt
+    a4 = asm("A4", at, kind="Assembly::AssemblyObject")
+    doc.recompute()
+    check("Baugruppe erkannt", A.isAssembly(a1) and A.isAssembly(a4) and not A.isAssembly(a1.Group[0]))
+    res = A.numberAssemblies([a1, a2, a3, a4])
+    pos = {r["obj"].Name: r["pos"] for r in res}
+    check("Baugruppen: deckungsgleiche (auch gedreht, Assembly wie Part) gleiche Nummer, versetzte Rippe neue",
+          pos == {"A1": "B1", "A2": "B1", "A3": "B2", "A4": "B1"}, str(pos))
+    check("Baugruppen: Teile bekommen dabei keine Baugruppen-Nummer und umgekehrt",
+          N.positionOf(a1) is None and A.positionOf(a1.Group[0]) is None)
+    pres = N.numberParts(A.collect([a1, a2, a3, a4])[1])
+    check("Baugruppen: Teilenummern eigener Nummernkreis",
+          sorted({r["pos"] for r in pres}) == ["1", "2"] and len(pres) == 8, str([r["pos"] for r in pres]))
+    check("Baugruppen: zweiter Lauf unverändert",
+          all(r["status"] == "unchanged" for r in A.numberAssemblies([a1, a2, a3, a4])))
+    hidden = doc.addObject("Part::Feature", "Aus")
+    hidden.Shape = Part.makeBox(5, 5, 5)
+    a2.addObject(hidden)
+    hidden.Visibility = False
+    check("Baugruppen: unsichtbare Objekte zählen nicht",
+          A.sameAssembly(A.signature(a1), A.signature(a2)))
+    a5 = doc.addObject("App::Part", "A5")
+    sub = asm("Sub", at, kind="Assembly::AssemblyObject")
+    a5.addObject(sub)
+    doc.recompute()
+    r5 = {r["obj"].Name: r["pos"] for r in A.numberAssemblies([a5])}
+    check("Baugruppen: Unterbaugruppe bekommt eigene Nummer, gleicher Inhalt = gleiche Nummer",
+          r5 == {"Sub": "B1", "A5": "B1"}, str(r5))
+    mir = asm("M", at, ribShape=rib)
+    for o in mir.Group:
+        o.Shape = o.Shape.mirror(App.Vector(0, 0, 0), App.Vector(1, 0, 0))
+        o.Placement.Base.x = -o.Placement.Base.x
+    doc.recompute()
+    check("Baugruppen: Spiegelbild ist eine andere Baugruppe", not A.sameAssembly(A.signature(a1), A.signature(mir)))
+    link = doc.addObject("App::Link", "LinkA1")
+    link.LinkedObject = a1
+    doc.recompute()
+    r6 = A.numberAssemblies([link, a1])
+    check("Baugruppen: Link zählt als dieselbe Baugruppe", len(r6) == 1 and r6[0]["pos"] == "B1", str(r6))
+    # Baugruppe aus Links auf Teile (ueblicher Assembly-Aufbau) = Baugruppe aus Kopien
+    la = doc.addObject("Assembly::AssemblyObject", "LA")
+    for i, o in enumerate(a1.Group):
+        lk = doc.addObject("App::Link", "Lk{}".format(i))
+        lk.LinkedObject = o
+        lk.Placement = o.Placement
+        la.addObject(lk)
+    doc.recompute()
+    check("Baugruppen: aus Links aufgebaut = gleiche Nummer",
+          A.numberAssemblies([la])[0]["pos"] == "B1", str(A.positionOf(la)))
+    App.closeDocument(doc.Name)
+
+
 def testImportWithOpenDoc():
     """Regression: DofCore importieren, waehrend schon ein Dokument mit Objekten offen ist
     (Lazy Loading). installObserver() lief frueher vor der Definition von isHelper."""
@@ -1349,7 +1423,7 @@ def testImportWithOpenDoc():
 
 
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testNcAssembly):
         try:
             t()
         except Exception:
