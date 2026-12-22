@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-**Advanced Engineering Tools**: Werkzeuge für den
+**Advanced Engineering Tools**: zusätzliche Werkzeuge für den
 Assembly-Arbeitsbereich von **FreeCAD 26.3**, Schraubengarnituren und Nieten für
 die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*.
 
