@@ -5,6 +5,8 @@
     python fasteners_release.py remote FASTENERS_DIR      -> version/commit der geklonten Fasteners-WB
     python fasteners_release.py bump VERSION COMMIT       -> Patch-Version in package.xml erhoehen, Datum setzen,
                                                              .github/fasteners-tested.txt schreiben; gibt neue Version aus
+    python fasteners_release.py bump-level patch|minor|major -> Version in package.xml erhoehen, Datum setzen
+                                                             (fuer release.yml); gibt neue Version aus
 """
 
 import datetime
@@ -54,18 +56,26 @@ def remote(path):
     return {"version": _tag(_read(os.path.join(path, "package.xml")), "version"), "commit": commit}
 
 
-def bump(version, commit):
+def bump_level(level="patch"):
     pkg = _read(PACKAGE)
     old = _tag(pkg, "version")
     parts = [int(p) for p in old.split(".")]
     while len(parts) < 3:
         parts.append(0)
-    parts[2] += 1
+    idx = {"major": 0, "minor": 1, "patch": 2}[level]
+    parts[idx] += 1
+    for i in range(idx + 1, 3):
+        parts[i] = 0
     new = ".".join(str(p) for p in parts)
     pkg = re.sub(r"<version>\s*[^<]*</version>", "<version>{}</version>".format(new), pkg, count=1)
     pkg = re.sub(r"<date>\s*[^<]*</date>", "<date>{}</date>".format(datetime.date.today().isoformat()), pkg, count=1)
     with open(PACKAGE, "w", encoding="utf-8", newline="\n") as f:
         f.write(pkg)
+    return new
+
+
+def bump(version, commit):
+    new = bump_level("patch")
     with open(STATE, "w", encoding="utf-8", newline="\n") as f:
         f.write(STATE_HEAD + "version={}\ncommit={}\n".format(version, commit))
     return new
@@ -82,6 +92,8 @@ if __name__ == "__main__":
         _out(state())
     elif cmd == "remote":
         _out(remote(sys.argv[2]))
+    elif cmd == "bump-level":
+        print(bump_level(sys.argv[2]))
     elif cmd == "bump":
         print(bump(sys.argv[2], sys.argv[3]))
     else:
