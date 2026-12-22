@@ -133,96 +133,32 @@ mirror plane for the mirror.
 
 ![Placing a bolt assembly](docs/images/en/bolt-assembly.png)
 
-A bolt assembly (bolt, washers, nut, also a lock nut) is placed on a face. The
-bolt length is determined automatically and the holes are cut into the clamped
-parts.
+Places bolt, washers and nut(s) on a face. The bolt length is determined
+automatically and the holes are cut into the clamped parts.
 
-1. Select a **planar face**. Optionally also a **vertex** (start point, otherwise
-   the centre of the face) and an **edge** (x direction, otherwise the longest
-   edge).
-2. Click **Insert bolt assembly**. The dialog opens, every change is shown
-   immediately:
-   - **Position**: offset X/Y from the start point and rotation.
-   - **Bolt pattern**: *Spacings X* and *Spacings Y* between the bolts,
-     separated by spaces; `n*a` means n times the spacing a. `50 2*70` for
-     example gives four bolts in a row, empty means one bolt in this direction.
-     *Centred on reference point* centres the pattern on the position. Every bolt
-     gets its own length (with different grip lengths the name shows e.g.
-     `M12x40/45`) and its own hole.
-   - **Bolt**: type, diameter and minimum protrusion beyond the last nut. The
-     types are grouped like in the Fasteners toolbar (hex head, socket head, …).
-   - **Search depth**: parts are searched up to this depth. The clamp ends at the
-     last exit face within this depth; parts reaching beyond it do not count.
-   - **Reverse direction**: head on the opposite side, nut at the selected face.
-   - **Under the head / nut side**: washers and nuts in any order, each counted
-     from the face.
-   - **Hole**: clearance hole according to ISO 273 (fine, medium, coarse) as the
-     default. The table below allows a different hole clearance **per clamped
-     part**: another ISO 273 series or a clearance in mm
-     (hole = nominal diameter + clearance).
-3. **OK**. *Cancel* undoes everything.
+1. Select a **planar face**, optionally a **vertex** (start point) and an **edge**
+   (x direction).
+2. Click **Insert bolt assembly** and set position, bolt pattern (`50 2*70` = four
+   bolts in a row), bolt, washers/nuts and hole clearance. **Search depth** limits
+   which parts are clamped.
+3. **OK**, or *Cancel* to undo everything.
 
-**Length**: shortest standard length ≥ washers + grip length + washers/nuts +
-protrusion. If there is none, the longest one is taken and the status shows a
-warning.
-
-**Holes**: in PartDesign bodies a feature *Hole (Bolt assembly …)* is added at the
-tip of the body. It follows the bolt assembly and also cuts the holes of all
-copies. **Mirrored parts** (from *Mirror*) get the hole directly in their
-mirrored body; the original stays unchanged. **BIM parts** (Arch/BIM structures,
-plates and other components with *Subtractions*) get one hidden *Holes (part)*
-object in their Subtractions with the holes of all bolt assemblies that clamp them.
-Other parts (Part objects, links to
-other files) are not changed; the bolt assembly then gets a hidden *Hole body*.
-Deleting the bolt assembly (in the tree or in the 3D view) removes the holes from
-all parts again, together with its joint and its copies.
-
-If a hole changes face names, the affected joints are reattached automatically.
-
-**In the tree** the bolt assembly is a part (*Bolt assembly 1×M12x45 001*) containing
-*Bolt assembly data*, bolt, washers and nuts. **Double-clicking Bolt assembly
-data** opens the dialog again. The context menu offers *Redetermine length*
-(after changes to the plates) and *Reload reference*.
-
-In an assembly, all bolt assemblies and their copies sit in the group
-**Fasteners**. Copies are numbered consecutively (*Plate 002*,
-*Bolt assembly 1×M12x45 002* ...). If you rename an object yourself, your name is kept.
-
-**Material**: a material on the bolt assembly (command *Material* or property
-*Shape Material*) is passed on to bolt, washers and nuts. A material on the
-**Fasteners** group is passed on to all bolt assemblies in it; single bolt
-assemblies can still be set differently afterwards.
-
-**Simplified display** (checkbox in the panel, property *Simplified* on the bolt
-assembly or on the **Fasteners** group for all of them): simple solids instead of
-Fasteners parts. Hex heads and nuts become hexagonal prisms, round heads
-cylinders, countersunk heads cones, washers 12-sided prisms with a round hole; no
-chamfers or thread. Heights and holes are taken from the Fasteners parts, so bolt
-lengths and positions stay the same and the mass in the cost calculation stays
-about the same (within a few percent for common types).
-
-**In assemblies** the bolt assembly becomes a part of the assembly and is fixed to
-the part of the face by a DoF Joint. If the plate moves, the bolt assembly
-follows. When shown, this joint displays the bolt axis with rings at the top and
-bottom of the clamped parts. To **multiply** it, use the *rectangular* or *polar
-pattern* on the bolt assembly; the holes of the copies are created
-automatically.
-
-**Bolt assemblies on patterned or mirrored parts**: if a part that was copied
-with a *pattern* or *Mirror* later gets a bolt assembly, every copy
-automatically gets a matching bolt assembly (*… (copy name)* in the tree), at
-the mirrored position for mirrors. The holes of the copies are combined with
-those of the original: each hole is cut only once, even if original and copy
-share the same counterpart. Changing the original bolt assembly or the pattern
-updates the copies. This also works when a mirror is mirrored or patterned
-again: the bolt assemblies of the copy come along. It can be switched off per
-pattern with the property *Include Garnituren* or in the dialog with *Copy bolt
-assemblies*.
+- **Edit:** double-click *Bolt assembly data*. After changes to the plates, run
+  *Redetermine length* from the context menu.
+- **Length warning:** if no standard length is long enough, the longest one is
+  taken and the status warns.
+- **Holes:** PartDesign bodies, mirrored parts and BIM parts get real holes. Other
+  parts (Part objects, links to other files) are **not changed**; they only get a
+  hidden *Hole body*. Deleting the bolt assembly removes its holes and copies.
+- **Assemblies:** the bolt assembly is fixed to the plate and follows it. Use the
+  patterns to multiply it. Patterned or mirrored parts get matching bolt
+  assemblies automatically (can be switched off with *Copy bolt assemblies*).
+- **Material** can be set per bolt assembly or on the **Fasteners** group.
+  *Simplified* shows simple solids instead of Fasteners parts.
+- Bolts, nuts and washers are regular Fasteners objects and appear in the
+  Fasteners bill of materials.
 
 ![Bolt assemblies are patterned and mirrored too](docs/images/en/bolt-assembly-pattern.png)
-
-Bolts, nuts and washers are regular Fasteners objects, so the Fasteners bill of
-materials counts them.
 
 ## <img src="icons/DIN660.svg" width="24"> Rivets
 
