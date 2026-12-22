@@ -1308,9 +1308,39 @@ def testNcExport():
     asym = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 8, App.Vector(30, 15, 0)))
     pa = plate("N_P", asym)
     mir = plate("N_M", asym.mirror(App.Vector(0, 0, 0), App.Vector(0, 1, 0)))  # Spiegelung quer zur Breite
-    check("Nummerierung: Spiegelteil standardmäßig anderes Teil, mit Option gleich",
-          not N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR")
-          and N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR", {"mirror": True}))
+    check("Nummerierung: gewendetes Blech (Spiegelbild) ist dasselbe Teil",
+          N.samePart(N.plateData(pa), "S235JR", N.plateData(mir), "S235JR"))
+
+    def same(sa, sb):
+        return N.samePart(N.plateData(plate("T_a", sa)), "S235JR", N.plateData(plate("T_b", sb)), "S235JR")
+
+    def prism(pts, holes=()):
+        sh = Part.Face(Part.makePolygon([App.Vector(x, y, 0) for x, y in pts + pts[:1]])).extrude(App.Vector(0, 0, 8))
+        for x, y in holes:
+            sh = sh.cut(Part.makeCylinder(4, 8, App.Vector(x, y, 0)))
+        return sh
+
+    def turned(sh, angle):
+        c = sh.copy()
+        c.rotate(App.Vector(), App.Vector(0, 0, 1), angle)
+        return c
+
+    tri = prism([(0, 0), (120, 0), (0, 50)], [(20, 15)])
+    check("Nummerierung: Dreieckblech, im Teil gedreht modelliert, gleiche Nummer",
+          same(tri, turned(tri, 67)) and same(tri, turned(tri, 180))
+          and same(tri, tri.mirror(App.Vector(), App.Vector(0, 1, 0))))
+    check("Nummerierung: Dreieck mit anderer Bohrung ist anderes Teil",
+          not same(tri, prism([(0, 0), (120, 0), (0, 50)], [(30, 15)])))
+    disc = Part.makeCylinder(50, 8).cut(Part.makeCylinder(5, 8, App.Vector(30, 0, 0))).cut(
+        Part.makeCylinder(3, 8, App.Vector(0, 20, 0)))
+    check("Nummerierung: Kreisscheibe gedreht und gewendet gleich",
+          same(disc, turned(disc, 33)) and same(disc, disc.mirror(App.Vector(), App.Vector(1, 0, 0))))
+    top = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 4, App.Vector(30, 15, 4)))
+    flipped = top.copy()
+    flipped.rotate(App.Vector(60, 30, 4), App.Vector(1, 0, 0), 180)
+    other = Part.makeBox(120, 60, 8).cut(Part.makeCylinder(6, 4, App.Vector(30, 15, 0)))  # Sackloch auf der anderen Seite
+    check("Nummerierung: Sackloch - gewendet gleich, gespiegelte Seite verschieden",
+          same(top, flipped) and not same(top, other))
     ex = N.groupByPosition(N.groupSelection(sel))
     check("Nummerierung: Export fasst gleiche Nummer zusammen (Stückzahl 2)",
           len(ex) == 3 and sorted(q for _o, q in ex) == [1, 1, 2], str([(o.Name, q) for o, q in ex]))

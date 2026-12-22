@@ -330,7 +330,6 @@
  "Frei gewordene Nummern wieder vergeben": "Reuse freed numbers",
  "Neue Nummern füllen zuerst Lücken (gelöschte oder geänderte Teile). Alte NC-Dateien und Zeichnungen können dann dieselbe Nummer für ein anderes Teil zeigen.": "New numbers fill gaps first (deleted or changed parts). Old NC files and drawings may then show the same number for a different part.",
  "Nummern": "Numbers",
- "Spiegelteile als gleich ansehen (nur ohne Sacklöcher)": "Treat mirrored parts as equal (only without blind holes)",
  "Teile mit Nummer bleiben, wie sie sind. Teile ohne Nummer bekommen neue Nummern (untereinander gleiche dieselbe), auch wenn sie einem nummerierten Teil gleichen.": "Parts with a number stay as they are. Parts without a number get new numbers (equal ones share one), even if they equal a numbered part.",
  "Toleranz:": "Tolerance:",
  "Unveränderte Teile behalten ihre Nummer, neue Teile gleich einem nummerierten Teil bekommen dessen Nummer, geänderte Teile werden angepasst.": "Unchanged parts keep their number, new parts equal to a numbered part get its number, changed parts are adjusted.",

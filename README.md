@@ -303,8 +303,9 @@ with a quantity.
 - **Equal if these match**: dimensions, outer/inner contours, holes and blind
   holes, grade. Plus the **tolerance** (default 0.05 mm), a **prefix** (e.g. *P*
   gives P1, P2 …) and the **first number**. Position in space and rotation within
-  the plate plane do not matter. Mirrored parts count as equal only on request
-  (never with blind holes).
+  the plate plane do not matter. A plate turned over
+  (mirror image) is the same part too, since rotating it makes it coincide (with
+  blind holes the side they are on counts).
 - New numbers are the highest number ever assigned plus 1 (remembered in the document). Freed numbers, also of deleted parts, are not reused unless you tick
   *Reuse freed numbers* (then the smallest free number is taken first).
   If a part has changed since numbering, the NC export reports it.

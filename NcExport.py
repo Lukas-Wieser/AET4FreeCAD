@@ -349,6 +349,7 @@ def plateData(obj):
             continue
         ik.append(_wirePoints(w, ccw=False))
     # Sacklöcher von unten: Kreise der Unterseite, die oben fehlen
+    bottom = []
     for f in local.Faces:
         if _isPlane(f) and abs(f.BoundBox.ZMax - bb.ZMin) < 1e-4:
             for w in f.Wires[1:]:
@@ -357,6 +358,7 @@ def plateData(obj):
                     h = (round(c.Center.x - bb.XMin, 2), round(c.Center.y - bb.YMin, 2), round(2 * c.Radius, 2))
                     if h not in seen and h not in blind:
                         blind.append(h)
+                        bottom.append(h)
     return {
         "length": bb.XLength,
         "width": bb.YLength,
@@ -365,6 +367,7 @@ def plateData(obj):
         "ik": ik,
         "holes": sorted(set(holes)),
         "blind": sorted(set(blind)),
+        "blind_bottom": sorted(set(bottom)),
         "volume": shape.Volume,
     }
 
@@ -492,7 +495,6 @@ DEFAULT_OPTIONS = {
     "contour": True,  # Aussen- und Innenkonturen
     "holes": True,  # Bohrungen und Sacklöcher
     "grade": True,  # Werkstoff
-    "mirror": False,  # Spiegelteile als gleich ansehen (nur ohne Sacklöcher)
     "tol": 0.05,  # mm
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
     "start": 1,  # erste Nummer
@@ -509,19 +511,6 @@ def options(opts=None):
     out = dict(DEFAULT_OPTIONS)
     out.update(opts or {})
     return out
-
-
-def _moves(L, W, tol, mirror):
-    """Abbildungen der Ansicht, unter denen zwei Bleche noch als gleich gelten:
-    Drehung in der Blechebene (180 Grad, bei quadratischen Blechen auch 90 Grad),
-    mit mirror zusaetzlich Spiegelungen. Je (Funktion, gespiegelt)."""
-    rots = [lambda x, y: (x, y), lambda x, y: (L - x, W - y)]
-    if abs(L - W) <= tol:
-        rots += [lambda x, y: (y, L - x), lambda x, y: (W - y, x)]
-    moves = [(f, False) for f in rots]
-    if mirror:
-        moves += [((lambda x, y, f=f: f(L - x, y)), True) for f in rots]
-    return moves
 
 
 def _contourKey(pts, flip, f):
@@ -559,38 +548,105 @@ def _sameSet(a, b, same):
     return True
 
 
+def _ident(x, y):
+    return x, y
+
+
+def _isDisc(d, tol):
+    """Aussenkontur ist ein voller Kreis."""
+    c = (0.5 * d["length"], 0.5 * d["width"])
+    r = 0.5 * d["length"]
+    return abs(d["length"] - d["width"]) <= tol and all(
+        abs(abs(pr) - r) <= tol and abs(math.hypot(x - c[0], y - c[1]) - r) <= tol for x, y, pr in d["ak"][:-1])
+
+
+def _rigid(a0, b0, angle):
+    """Drehung um angle, die den Punkt a0 auf b0 legt."""
+    co, si = math.cos(angle), math.sin(angle)
+    return lambda x, y: (b0[0] + co * (x - a0[0]) - si * (y - a0[1]), b0[1] + si * (x - a0[0]) + co * (y - a0[1]))
+
+
+def _moves(d1, d2, tol):
+    """Abbildungen, die die Aussenkontur von d1 auf die von d2 legen: Drehung in der Blechebene,
+    auch nach dem Wenden des Blechs (flip = gespiegelte Ansicht). Unabhaengig davon, wie die
+    Ansichten ausgerichtet wurden. Liefert (Funktion, flip)."""
+    for flip in (False, True):
+        turn = (lambda x, y: (-x, y)) if flip else _ident
+        a, b = _contourKey(d1["ak"], flip, turn), _contourKey(d2["ak"], False, _ident)
+        if _isDisc(d1, tol):
+            # Kreisscheibe: Anfangspunkt des Kreises ist beliebig, Drehung aus den Ausschnitten
+            c1 = turn(0.5 * d1["length"], 0.5 * d1["width"])
+            c2 = (0.5 * d2["length"], 0.5 * d2["width"])
+            feats = lambda d, t: [t(h[0], h[1]) for h in d["holes"] + d["blind"]] + [  # noqa: E731
+                t(q[0], q[1]) for c in d["ik"] for q in c[:-1]]
+            f1, f2 = feats(d1, turn), feats(d2, _ident)
+            angles = [0.0]
+            if f1:
+                p = max(f1, key=lambda q: math.hypot(q[0] - c1[0], q[1] - c1[1]))
+                rad = math.hypot(p[0] - c1[0], p[1] - c1[1])
+                angles += [math.atan2(q[1] - c2[1], q[0] - c2[0]) - math.atan2(p[1] - c1[1], p[0] - c1[0])
+                           for q in f2 if abs(math.hypot(q[0] - c2[0], q[1] - c2[1]) - rad) <= 2 * tol]
+            for angle in angles:
+                move = _rigid(c1, c2, angle)
+                yield (lambda x, y, m=move, t=turn: m(*t(x, y))), flip
+            continue
+        n = len(a)
+        if n != len(b) or n < 2:
+            continue
+        length = lambda pts, i: math.hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1])  # noqa: E731
+        k = max(range(n), key=lambda i: length(a, i))  # laengste Kante als Bezug
+        la = length(a, k)
+        a0, a1 = a[k], a[(k + 1) % n]
+        for j in range(n):
+            if abs(length(b, j) - la) > 2 * tol or abs(a0[2] - b[j][2]) > tol:
+                continue
+            b0, b1 = b[j], b[(j + 1) % n]
+            angle = math.atan2(b1[1] - b0[1], b1[0] - b0[0]) - math.atan2(a1[1] - a0[1], a1[0] - a0[0])
+            move = _rigid(a0, b0, angle)
+            if _sameContour([move(x, y) + (r,) for x, y, r in a], b, 2 * tol):
+                yield (lambda x, y, m=move, t=turn: m(*t(x, y))), flip
+
+
+def _blind(d, f, flip):
+    """Sacklöcher als (x, y, Durchmesser, Seite); Wenden tauscht oben und unten."""
+    bottom = [tuple(h) for h in d.get("blind_bottom", [])]
+    return [tuple(f(h[0], h[1])) + (h[2], int((tuple(h) in bottom) != flip)) for h in d["blind"]]
+
+
 def samePart(d1, g1, d2, g2, opts=None):
-    """Gleiches Blech? Verglichen wird, was in opts gewaehlt ist (size, contour, holes, grade);
-    Lage im Raum und Drehung in der Blechebene spielen keine Rolle."""
+    """Gleiches Blech? Verglichen wird, was in opts gewaehlt ist (size, contour, holes, grade).
+    Gleich ist, was sich durch Drehen (auch Wenden) zur Deckung bringen laesst."""
     o = options(opts)
     tol = o["tol"]
     if o["grade"] and g1 != g2:
         return False
-    if o["size"] and (abs(d1["thickness"] - d2["thickness"]) > tol or abs(d1["length"] - d2["length"]) > tol
-                      or abs(d1["width"] - d2["width"]) > tol):
+    dims = lambda d: sorted((d["length"], d["width"]))  # noqa: E731
+    if o["size"] and abs(d1["thickness"] - d2["thickness"]) > tol:
+        return False
+    if o["size"] and not o["contour"] and any(abs(u - v) > tol for u, v in zip(dims(d1), dims(d2))):
         return False
     if not (o["contour"] or o["holes"]):
         return True
-    if abs(d1["length"] - d2["length"]) > tol or abs(d1["width"] - d2["width"]) > tol:
-        return False  # Konturen lassen sich nur bei gleichem Rechteck vergleichen
     if (o["contour"] and len(d1["ik"]) != len(d2["ik"])) or (
             o["holes"] and (len(d1["holes"]) != len(d2["holes"]) or len(d1["blind"]) != len(d2["blind"]))):
         return False
-    ident = lambda x, y: (x, y)  # noqa: E731
-    mirror = o["mirror"] and not d1["blind"] and not d2["blind"]
-    close = lambda a, b: all(abs(u - v) <= tol for u, v in zip(a, b))  # noqa: E731
-    for f, flip in _moves(d1["length"], d1["width"], tol, mirror):
+    close = lambda a, b: all(abs(u - v) <= 2 * tol for u, v in zip(a, b))  # noqa: E731
+    if o["contour"]:
+        moves = _moves(d1, d2, tol)
+    else:  # nur Bohrungen: Ansichten wie ausgerichtet, gedreht oder gewendet
+        L, W = d1["length"], d1["width"]
+        moves = [(_ident, False), (lambda x, y: (L - x, W - y), False),
+                 (lambda x, y: (L - x, y), True), (lambda x, y: (x, W - y), True)]
+    for f, flip in moves:
         if o["contour"]:
-            if not _sameContour(_contourKey(d1["ak"], flip, f), _contourKey(d2["ak"], False, ident), tol):
-                continue
             ik1 = [_contourKey(c, flip, f) for c in d1["ik"]]
-            ik2 = [_contourKey(c, False, ident) for c in d2["ik"]]
-            if not _sameSet(ik1, ik2, lambda a, b: _sameContour(a, b, tol)):
+            ik2 = [_contourKey(c, False, _ident) for c in d2["ik"]]
+            if not _sameSet(ik1, ik2, lambda a, b: _sameContour(a, b, 2 * tol)):
                 continue
         if o["holes"]:
             if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["holes"]], d2["holes"], close):
                 continue
-            if not _sameSet([tuple(f(x, y)) + (d,) for x, y, d in d1["blind"]], d2["blind"], close):
+            if not _sameSet(_blind(d1, f, flip), _blind(d2, _ident, False), close):
                 continue
         return True
     return False
@@ -630,6 +686,7 @@ def storedData(obj):
         d["ik"] = [[tuple(p) for p in c] for c in d["ik"]]
         d["holes"] = [tuple(p) for p in d["holes"]]
         d["blind"] = [tuple(p) for p in d["blind"]]
+        d["blind_bottom"] = [tuple(p) for p in d.get("blind_bottom", [])]
         return getattr(h, POS_PROP), d, j["grade"], options(j.get("options"))
     except Exception:
         return None
@@ -643,7 +700,7 @@ def _store(obj, pos, data, g, opts):
         if name not in h.PropertiesList:
             h.addProperty("App::PropertyString", name, POS_GROUP, doc)
     h.setPropertyStatus(POS_DATA_PROP, ["Hidden", "ReadOnly"])
-    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind")}
+    keep = {k: data[k] for k in ("length", "width", "thickness", "ak", "ik", "holes", "blind", "blind_bottom")}
     setattr(h, POS_PROP, pos)
     setattr(h, POS_DATA_PROP, json.dumps({"data": keep, "grade": g, "options": opts}, separators=(",", ":")))
 
@@ -699,7 +756,7 @@ class _Parts:
         return o["prefix"]
 
     def store(self, obj, pos, data, o):
-        _store(obj, pos, data[0], data[1], {k: o[k] for k in ("size", "contour", "holes", "grade", "mirror", "tol")})
+        _store(obj, pos, data[0], data[1], {k: o[k] for k in ("size", "contour", "holes", "grade", "tol")})
 
 
 def numberParts(objs, opts=None, log=None):

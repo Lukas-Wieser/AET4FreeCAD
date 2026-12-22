@@ -196,8 +196,7 @@ class TaskNcNumber:
         bl = QtWidgets.QVBoxLayout(box)
         self.checks = {}
         for key, text in (("size", tr("Abmessungen (Länge, Breite, Dicke)")), ("contour", tr("Außen- und Innenkonturen")),
-                          ("holes", tr("Bohrungen und Sacklöcher")), ("grade", tr("Werkstoff")),
-                          ("mirror", tr("Spiegelteile als gleich ansehen (nur ohne Sacklöcher)"))):
+                          ("holes", tr("Bohrungen und Sacklöcher")), ("grade", tr("Werkstoff"))):
             c = QtWidgets.QCheckBox(text)
             c.setChecked(bool(o[key]))
             bl.addWidget(c)

@@ -312,8 +312,9 @@ derselben Nummer zu einer Datei mit Stückzahl zusammen.
 - **Gleich, wenn übereinstimmen**: Abmessungen, Außen-/Innenkonturen, Bohrungen
   und Sacklöcher, Werkstoff. Dazu die **Toleranz** (Vorgabe 0,05 mm), ein
   **Vorsatz** (z. B. *P* ergibt P1, P2 …) und die **erste Nummer**. Die Lage im
-  Raum und die Drehung in der Blechebene spielen keine Rolle. Spiegelteile gelten
-  nur auf Wunsch als gleich (nie bei Sacklöchern).
+  Raum und die Drehung in der Blechebene spielen keine Rolle. Auch gewendete Bleche
+  (Spiegelbild) sind dasselbe Teil, weil sie sich durch Drehen zur Deckung
+  bringen lassen (bei Sacklöchern zählt, auf welcher Seite sie liegen).
 - Neue Nummern sind die höchste je vergebene plus 1 (im Dokument gemerkt). Frei gewordene Nummern, auch gelöschter Teile, werden ohne die Option *Frei gewordene Nummern wieder vergeben*
   nicht wieder vergeben. Hat sich ein Teil seit der Nummerierung geändert, meldet
   der NC-Export das.
