@@ -457,10 +457,13 @@ def groupSelection(objs):
     groups = {}
     order = []
     for o in objs:
+        # Name allein ist nur im Dokument eindeutig: gleiche Namen aus verschiedenen
+        # Dokumenten sind verschiedene Teile.
         try:
-            key = o.getLinkedObject(True).Name
+            t = o.getLinkedObject(True)
+            key = (t.Document.Name, t.Name)
         except Exception:
-            key = o.Name
+            key = (getattr(getattr(o, "Document", None), "Name", ""), o.Name)
         if key not in groups:
             groups[key] = [o, 0]
             order.append(key)
