@@ -61,6 +61,24 @@ class _Observer:
         except Exception:
             pass
 
+    def slotRecomputedObject(self, obj):
+        """Der Assembly-Solver verschiebt Garnituren und ihre Folge-Kopien (Links).
+        Dabei markiert FreeCAD die Links auf eine verschobene Garnitur noch einmal
+        als geaendert, nachdem der Solver sie schon gesetzt hat. Sie blieben
+        beruehrt und FreeCAD meldete nach jedem Recompute "still touched after
+        recompute". Der Solver loescht das Flag fuer die eigenen Teile selbst;
+        hier fuer die Folge-Garnituren, noch vor der Pruefung in FreeCAD."""
+        try:
+            if obj.TypeId != "Assembly::AssemblyObject":
+                return
+            import FstGarnitur as G
+
+            for o in obj.Document.Objects:
+                if o.TypeId == "App::Link" and "Touched" in o.State and G.isFollower(o):
+                    o.purgeTouched()
+        except Exception:
+            pass
+
     def slotCreatedDocument(self, doc):
         # nach dem Oeffnen einmal pruefen (z. B. Bezuege merken); wartet, bis geladen
         try:
