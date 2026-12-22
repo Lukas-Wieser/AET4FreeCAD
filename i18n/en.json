@@ -325,6 +325,8 @@
  "Gleiche ebene Bleche (nach Geometrievergleich) mit derselben Positionsnummer versehen; der DSTV-NC-Export verwendet die Nummern.": "Give identical flat plates (by geometry comparison) the same position number; the DSTV NC export uses the numbers.",
  "Mit vorhandenen Nummern vergleichen": "Compare with existing numbers",
  "Nummerierung": "Numbering",
+ "Positionsnummer (von der Nummerierung vergeben)": "Position number (assigned by Numbering)",
+ "Geometriestand bei der Vergabe (JSON)": "Geometry at the time of numbering (JSON)",
  "Frei gewordene Nummern wieder vergeben": "Reuse freed numbers",
  "Neue Nummern füllen zuerst Lücken (gelöschte oder geänderte Teile). Alte NC-Dateien und Zeichnungen können dann dieselbe Nummer für ein anderes Teil zeigen.": "New numbers fill gaps first (deleted or changed parts). Old NC files and drawings may then show the same number for a different part.",
  "Nummern": "Numbers",

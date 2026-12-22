@@ -636,8 +636,8 @@ def storedData(obj):
 def _store(obj, pos, data, g, opts):
     """Nummer und Geometriestand am Bauteil (bzw. Original) speichern."""
     h = _holder(obj) or target(obj)
-    for name, doc in ((POS_PROP, "Positionsnummer (von der Nummerierung vergeben)"),
-                      (POS_DATA_PROP, "Geometriestand bei der Vergabe (JSON)")):
+    for name, doc in ((POS_PROP, tr("Positionsnummer (von der Nummerierung vergeben)")),
+                      (POS_DATA_PROP, tr("Geometriestand bei der Vergabe (JSON)"))):
         if name not in h.PropertiesList:
             h.addProperty("App::PropertyString", name, POS_GROUP, doc)
     h.setPropertyStatus(POS_DATA_PROP, ["Hidden", "ReadOnly"])
