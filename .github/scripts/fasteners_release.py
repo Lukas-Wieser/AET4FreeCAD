@@ -56,9 +56,29 @@ def remote(path):
     return {"version": _tag(_read(os.path.join(path, "package.xml")), "version"), "commit": commit}
 
 
+def _vt(v):
+    parts = [int(p) for p in v.split(".")]
+    return tuple(parts + [0] * (3 - len(parts)))
+
+
+def _latestTag():
+    """Hoechste vorhandene Version aus den Tags vX.Y.Z (leer, wenn keine/kein git)."""
+    try:
+        out = subprocess.check_output(["git", "-C", ROOT, "tag", "--list", "v[0-9]*"], text=True)
+    except Exception:
+        return ""
+    vs = [t[1:] for t in out.split() if re.fullmatch(r"v\d+(\.\d+){1,2}", t)]
+    return max(vs, key=_vt, default="")
+
+
 def bump_level(level="patch"):
     pkg = _read(PACKAGE)
     old = _tag(pkg, "version")
+    # Basis ist die hoehere von package.xml und hoechstem Tag, damit ein von Hand
+    # angelegter Tag (Manifest hinkt hinterher) nicht zu einer doppelten Version fuehrt.
+    tag = _latestTag()
+    if tag and _vt(tag) > _vt(old):
+        old = tag
     parts = [int(p) for p in old.split(".")]
     while len(parts) < 3:
         parts.append(0)
