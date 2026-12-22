@@ -1056,9 +1056,19 @@ def _mirrorRun(doc):
     import DofPattern
 
     pats = DofPattern.staleMirrors(doc)
-    for p in pats:
-        DofPattern.syncPattern(p)
-    return bool(pats)
+    if not pats:
+        return False
+    try:
+        import FstGarnitur
+        ctx = FstGarnitur.batch(doc)  # ein Recompute fuer alle Garnituren statt je Garnitur eines
+    except ImportError:
+        import contextlib
+
+        ctx = contextlib.nullcontext()
+    with ctx:
+        for p in pats:
+            DofPattern.syncPattern(p)
+    return True
 
 
 def _refObj(ref):
