@@ -4,22 +4,40 @@
 import FreeCADGui as Gui
 
 
+ASSEMBLY_TOOLBAR = "Assembly Joints"  # letzte Leiste des Assembly-Arbeitsbereichs
+ASSEMBLY_TOOLS = [
+    "DofJoint_Create",
+    "DofJoint_ShowDof",
+    "DofJoint_PatternRect",
+    "DofJoint_PatternRadial",
+    "DofJoint_Mirror",
+    "AET_NcNumber",
+    "AET_NcExport",
+]
+
+
+def _assemblyActive():
+    try:
+        return Gui.activeWorkbench().name() == "AssemblyWorkbench"
+    except Exception:
+        return False
+
+
 class AssemblyToolsManipulator:
     # "insert" + "toolItem"/"menuItem" fuegt VOR dem genannten Befehl ein und
     # wirkt nur dort, wo dieser Befehl existiert (also nur im Assembly-Arbeitsbereich).
     # ("append" verlangt dagegen einen Werkzeugleistennamen unter "toolBar".)
     def modifyToolBars(self):
-        return [
-            {"insert": "DofJoint_Create", "toolItem": "Assembly_CreateJointRackPinion"},
-            {"insert": "DofJoint_ShowDof", "toolItem": "Assembly_CreateJointRackPinion"},
-            {"insert": "DofJoint_PatternRect", "toolItem": "Assembly_SolveAssembly"},
-            {"insert": "DofJoint_PatternRadial", "toolItem": "Assembly_SolveAssembly"},
-            {"insert": "DofJoint_Mirror", "toolItem": "Assembly_SolveAssembly"},
-            {"insert": "AET_NcNumber", "toolItem": "Assembly_SolveAssembly"},
-            {"insert": "AET_NcExport", "toolItem": "Assembly_SolveAssembly"},
+        bars = [
             {"insert": "AET_NcNumber", "toolItem": "SheetMetal_AddCornerRelief"},
             {"insert": "AET_NcExport", "toolItem": "SheetMetal_AddCornerRelief"},
         ]
+        if _assemblyActive():
+            # Alle Befehle des Add-ons ans Ende der Assembly-Werkzeugleisten, mit Trennstrich
+            # zu den Standard-Symbolen.
+            bars.append({"append": "Separator", "toolBar": ASSEMBLY_TOOLBAR})
+            bars += [{"append": c, "toolBar": ASSEMBLY_TOOLBAR} for c in ASSEMBLY_TOOLS]
+        return bars
 
     def modifyMenuBar(self):
         return [
