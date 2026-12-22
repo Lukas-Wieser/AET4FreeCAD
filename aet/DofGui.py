@@ -17,7 +17,7 @@ import DofAnalysis
 import DofGlyphs
 from AetI18n import tr, trf
 
-ICONS = os.path.join(os.path.dirname(__file__), "icons")
+ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons")
 
 
 def icon(name):

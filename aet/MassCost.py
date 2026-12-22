@@ -350,7 +350,7 @@ class CostBox(QtWidgets.QWidget):
                     self.title.setIconSize(button.iconSize())
                     break
         import os
-        self.title.setIcon(QtGui.QIcon(os.path.join(os.path.dirname(__file__), "icons", "Cost.svg")))
+        self.title.setIcon(QtGui.QIcon(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", "Cost.svg")))
         self.fold = QtWidgets.QLabel()
         self.fold.setProperty("fold", True)
         self.fold.setFixedSize(16, 16)

@@ -54,7 +54,7 @@ try:
         check("Befehl " + c, c in cmds)
 
     # Verknuepfung erkennen (Mod-Ordner enthaelt Link auf HERE?)
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, os.path.join(HERE, "aet"))
     import AetLazy
 
     mod_links = []

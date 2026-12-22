@@ -19,7 +19,7 @@ os.environ.setdefault("AET_LANG", "de")  # Pruefungen vergleichen deutsche Texte
 import FreeCAD as App
 import Part
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "aet")
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 

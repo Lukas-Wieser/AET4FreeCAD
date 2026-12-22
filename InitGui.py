@@ -6,7 +6,18 @@
 # Namensraeumen aus. Funktionen hier sehen daher keine Namen, die hier oben
 # definiert werden. Alles Noetige steckt deshalb in importierten Modulen.
 
+import os
+import sys
+
 import FreeCAD
+
+# Module liegen in aet/ (normalerweise schon von Init.py in sys.path eingetragen)
+for _p in list(sys.path):
+    _d = os.path.join(_p, "aet")
+    if os.path.isfile(os.path.join(_d, "AetLazy.py")):
+        if _d not in sys.path:
+            sys.path.insert(0, _d)
+        break
 
 # Beim Start nur leichte Befehle und Ausloeser einhaengen; die schweren Module
 # werden erst beim ersten Befehl, beim Aktivieren des Assembly-Arbeitsbereichs

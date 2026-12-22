@@ -3,6 +3,21 @@
 # Fasteners Workbench ein, damit Dokumente mit diesen Objekten auch beim
 # Oeffnen ohne aktivierte Workbench funktionieren.
 
+# Die Python-Module liegen im Unterordner aet/. FreeCAD fuehrt Init.py per exec() aus
+# ("__file__" ist nicht definiert) und nimmt nur den Add-on-Ordner selbst in sys.path
+# auf; aet/ wird hier eingetragen (vorn, damit Reste einer aelteren Version im
+# Add-on-Ordner nicht vorgehen). Die Modulnamen (DofCore, FstGarnitur, ...) bleiben,
+# weil gespeicherte Dokumente sie enthalten.
+import os as _os
+import sys as _sys
+
+for _p in list(_sys.path):
+    _d = _os.path.join(_p, "aet")
+    if _os.path.isfile(_os.path.join(_d, "AetLazy.py")):
+        if _d not in _sys.path:
+            _sys.path.insert(0, _d)
+        break
+
 try:
     import FstHook
 

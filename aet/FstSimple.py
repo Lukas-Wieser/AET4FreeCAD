@@ -330,7 +330,7 @@ class ViewProviderSimpleFastener:
     def getIcon(self):
         import os
 
-        return os.path.join(os.path.dirname(__file__), "icons", "Garnitur.svg")
+        return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", "Garnitur.svg")
 
     def dumps(self):
         return None

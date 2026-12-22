@@ -18,8 +18,9 @@ import os
 
 from AetI18n import tr, trf
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rivets")
-ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Add-on-Ordner (dieses Modul liegt in aet/)
+DATA_DIR = os.path.join(_ROOT, "data", "rivets")
+ICON_DIR = os.path.join(_ROOT, "icons")
 
 FAMILY = "Niet"  # Objektname / Label-Endung, z. B. "3x10-Niet"
 GROUP = tr("Nieten")  # Werkzeugleiste / Menue
