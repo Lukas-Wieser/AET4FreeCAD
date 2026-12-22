@@ -19,7 +19,7 @@ import FreeCAD as App
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGE = os.path.join(HERE, "package.xml")
-POLL_MS = 30000  # nur ein Datei-Zeitstempel; 30 s genuegen fuer die Neustart-Frage
+POLL_MS = 3000
 # Nach dem Schliessen des Addon Managers so viele Pruefungen abwarten, bis seine
 # eigene Neustart-Frage sicher erschienen waere
 GRACE = 2
