@@ -6,12 +6,11 @@ Assembly-Importe, Beobachter, Nacharbeiten) werden erst geladen, wenn
 
 - ein Befehl des Add-ons ausgefuehrt wird,
 - der Assembly-Arbeitsbereich aktiviert wird,
-- ein Dokument mit Objekten des Add-ons geoeffnet wird oder
 - ein Aufgaben-Dialog offen ist (Rubrik "Cost" im Masse-Dialog).
 
-Liegt das Add-on per Verknuepfung (Junction/Symlink) im Mod-Ordner, laedt
-FreeCAD beim Oeffnen eines Dokuments keine Module nachtraeglich (siehe
-Init.py). Dann wird wie frueher alles sofort geladen (eager()).
+Die Module mit Objekt-Proxies (DofCore, DofPattern, DofGui, DofPatternGui,
+FstGarniturGui) werden dagegen immer beim Start importiert (ensure()):
+FreeCAD laedt sie beim Oeffnen eines Dokuments nicht in jedem Fall selbst nach.
 """
 
 import os
@@ -23,11 +22,7 @@ from AetI18n import tr
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = os.path.join(HERE, "icons")
 
-# Module mit Objekt-Proxies: ein Dokument mit solchen Objekten loest ensure() aus
-PROXY_MODULES = ("DofCore", "DofPattern", "FstGarnitur", "FstHole")
-
 _ready = False
-_triggers = []
 
 
 def icon(name):
@@ -284,24 +279,6 @@ def registerInFasteners(fc):
 # ---------------------------------------------------------------------------
 
 
-class _DocTrigger:
-    """Laedt das Add-on ganz, sobald ein Dokument mit seinen Objekten geoeffnet wird."""
-
-    def slotFinishRestoreDocument(self, doc):
-        try:
-            for o in doc.Objects:
-                if type(getattr(o, "Proxy", None)).__module__ in PROXY_MODULES:
-                    ensure()
-                    return
-        except Exception as e:
-            App.Console.PrintLog("AET4FreeCAD (Ausloeser): {}\n".format(e))
-
-
-def _onWorkbench(name):
-    if name == "AssemblyWorkbench":
-        ensure()
-
-
 def _costTick():
     import FreeCADGui as Gui
 
@@ -323,20 +300,12 @@ def install():
     from PySide import QtCore
 
     registerCommands()
-    if isLinked():
-        eager()
-        return
-    trig = _DocTrigger()
-    _triggers.append(trig)
-    App.addDocumentObserver(trig)
-    Gui.getMainWindow().workbenchActivated.connect(_onWorkbench)
-    try:
-        # Beim Start ist meist noch kein Arbeitsbereich aktiv.
-        active = Gui.activeWorkbench()
-    except Exception:
-        active = None
-    if active is not None and active.__class__.__name__ == "AssemblyWorkbench":
-        ensure()
+    # Module mit Objekt-Proxies muessen vor dem Oeffnen eines Dokuments importiert
+    # sein: FreeCAD blockiert sonst den Import waehrend des Wiederherstellens
+    # ("blocked import of module ... during document restore"), sobald der
+    # Installationsort nicht als Add-on erkannt wird. Ein Ausloeser beim Oeffnen
+    # kommt dafuer zu spaet.
+    ensure()
     # Rubrik "Cost" im Masse-Dialog: MassCost erst laden, wenn ein Aufgaben-Dialog offen ist
     _costTimer = QtCore.QTimer(Gui.getMainWindow())
     _costTimer.setInterval(500)
