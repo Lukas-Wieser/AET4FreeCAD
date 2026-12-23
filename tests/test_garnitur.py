@@ -1023,6 +1023,39 @@ def testRefRepair():
     App.closeDocument(doc.Name)
 
 
+def testManualDelete(doc, pat, pg):
+    """Kopie von Hand geloescht: Anzahl in Gruppe und Muster zieht nach, auch bei Rueckgaengig."""
+    import DofPattern
+
+    class Observer:  # wie DofGui._DeleteObserver (dort nur mit GUI)
+        def slotChangedObject(self, obj, prop):
+            DofPattern.updateCounts(obj, prop)
+
+    obs = Observer()
+    App.addDocumentObserver(obs)
+    undoMode = doc.UndoMode
+    doc.UndoMode = 1
+    try:
+        doc.openTransaction("Kopie loeschen")
+        doc.removeObject(pat.Copies[-1].Name)
+        doc.commitTransaction()
+        check("Kopie von Hand geloescht: Winkel (2×)", pg.Label == "Winkel (2×)", pg.Label)
+        check("Kopie von Hand geloescht: Muster 1 Kopie(n)", pat.Status == "1 Kopie(n)", pat.Status)
+        doc.undo()
+        check("Rueckgaengig: Winkel (3×), 2 Kopie(n)", pg.Label == "Winkel (3×)" and pat.Status == "2 Kopie(n)",
+              "{} / {}".format(pg.Label, pat.Status))
+        pg.Label = "Eigener Name"
+        doc.openTransaction("Kopie loeschen")
+        doc.removeObject(pat.Copies[-1].Name)
+        doc.commitTransaction()
+        check("Eigener Gruppenname bleibt", pg.Label == "Eigener Name", pg.Label)
+        doc.undo()
+        pg.Label = "Winkel (3×)"
+    finally:
+        doc.UndoMode = undoMode
+        App.removeDocumentObserver(obs)
+
+
 def testPartGroup():
     """Original und Kopien in einer Gruppe; alte Dateien; Aufloesen."""
     import JointObject
@@ -1055,6 +1088,7 @@ def testPartGroup():
     n = DofPattern.groupPattern(pat)
     pg = DofPattern._plainGroup(winkel)
     check("Alte Datei: gruppiert", n == 3 and pg is not None and len(pg.Group) == 3, str(n))
+    testManualDelete(doc, pat, pg)
     pat.Count1 = 2
     DofPattern.syncPattern(pat)
     check("Weniger Kopien: Bezeichnung nachgefuehrt", pg.Label == "Winkel (2×)", pg.Label)
