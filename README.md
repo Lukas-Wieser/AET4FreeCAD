@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-**Advanced Engineering Tools**: some additional usefull tools for the Assembly workbench of
+**Advanced Engineering Tools**: some additional useful tools for the Assembly workbench of
 **FreeCAD 26.3**, bolt assemblies and rivets for the Fasteners Workbench, and a
 cost calculation in the *Mass Properties* dialog.
 
@@ -16,8 +16,8 @@ cost calculation in the *Mass Properties* dialog.
 | <img src="icons/Garnitur.svg" width="32"> | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
 | <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
-| <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Flat plates as DSTV NC file (.nc1) for cutting and drilling machines |
-| <img src="icons/NcNumber.svg" width="32"> | **Numbering** | Position numbers for equal plates (geometry comparison), used by the NC export |
+| <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Plates as DSTV NC file (.nc1) for cutting and drilling machines, bent sheets via their unfold |
+| <img src="icons/NcNumber.svg" width="32"> | **Numbering** | Position numbers for equal parts and assemblies (geometry comparison), used by the NC export |
 | <img src="icons/SelectPart.svg" width="32"> | **Select whole parts** | Switch: a click selects the whole part instead of a face, edge or vertex |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
@@ -62,11 +62,13 @@ Tests without GUI: `freecadcmd.exe tests\test_garnitur.py`
 Where the commands appear:
 
 - **Assembly** workbench:
-  - toolbar *Assembly Joints* and the task dialog under *Constraints*:
-    DoF Joint, Show degrees of freedom
-  - toolbar *Assembly* and the task dialog under *Insert*:
-    Rectangular pattern, Polar pattern, Mirror
-  - all of them in the *Assembly* menu, plus *Insert bolt assembly*
+  - at the end of the toolbar *Assembly Joints*, after the separator: Select whole
+    parts, DoF Joint, Show degrees of freedom, Rectangular and Polar pattern, Mirror,
+    Numbering, DSTV NC export
+  - task dialog: DoF commands under *Constraints*, patterns and mirror under *Insert*
+  - *Assembly* menu: all except Numbering and NC export, plus *Insert bolt assembly*
+- **File** menu: Numbering and DSTV NC export; both are also in the *Sheet Metal*
+  toolbar
 - **Fasteners** workbench:
   - *Insert bolt assembly* in the *FS Commands* toolbar and the *Fasteners* menu
   - rivets as their own group *Rivets*
@@ -96,10 +98,10 @@ free rotations, together with their number.
 
 ## <img src="icons/SelectPart.svg" width="24"> Select whole parts
 
-Switch in the Assembly toolbar, first icon of the add-on. While it is on, a click in the 3D view
-selects the whole part of the assembly; Ctrl+click adds or removes parts. The
-setting is remembered. It only works in the Assembly workbench; while a task panel
-is open (e.g. when creating a joint), faces, edges and vertices stay selectable.
+Switch in the Assembly toolbar, first icon of the add-on. While it is on, a click in
+the 3D view selects the whole part of the assembly; Ctrl+click adds or removes parts.
+The setting is remembered. It only works in the Assembly workbench; while a task
+panel is open (e.g. when creating a joint), faces, edges and vertices stay selectable.
 
 ## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Patterns and mirror
 
@@ -116,9 +118,10 @@ rotated or mirrored as a whole.
 - **Polar**: rotation axis, count and total angle
 - **Mirror**: mirror plane. Once the parts are chosen, the dialog waits for the
   mirror plane (a planar face or a plane); until then the preview uses the plane
-  through the centre. A separate mirrored body is created. If the original
-  moves (e.g. because of a changed joint), it is mirrored again automatically
-  after recomputing.
+  through the centre. A separate mirrored body is created.
+
+If the original moves (e.g. because of a changed joint), patterns and mirrors are
+updated automatically after recomputing.
 
 ![Mirror](docs/images/en/mirror.png)
 
@@ -192,7 +195,7 @@ The Fasteners Workbench gets the group **Rivets**:
 
 ## <img src="icons/Cost.svg" width="24"> Cost in "Mass Properties"
 
-![Cost section](docs/images/kosten.png)
+![Cost section](docs/images/en/cost.png)
 
 The **Mass Properties** dialog (`Std_MassProperties`) gets the section **Cost**,
 in all workbenches:
@@ -210,8 +213,7 @@ is €. Set another one as the text parameter `Currency` under
 
 ## <img src="icons/NcExport.svg" width="24"> DSTV NC export
 
-Select one or more flat plates (also links in an assembly or SheetMetal unfolds)
-and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
+Select one or more plates or an assembly and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 `.nc1` file is written per part; for several parts you choose a folder.
 
 - **Orientation**: the position in space does not matter. The largest flat face is
@@ -228,19 +230,18 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 - **Quantity**: several links to the same part become one file with that quantity.
 - **Assemblies**: if one is selected, its parts are written with their quantity
   (without bolt assemblies, fasteners and hidden objects), not the assembly itself.
-- **Without position numbers**: a warning appears before writing; the export can be
-  cancelled.
+- **Without position numbers**: a warning appears before writing.
 - **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
-  parts the original's). If it is missing, the export
-  asks whether SheetMetal should create it (K-factor as in existing unfolds).
+  parts the original's). If it is missing, the export asks whether SheetMetal should
+  create it (K-factor as in existing unfolds).
 - Steps, chamfers and countersinks are rejected.
 
 ### <img src="icons/NcNumber.svg" width="20"> Numbering
 
 Run **Numbering** for the selection or for the whole model (parts are always
-compared with the whole model). Equal parts get the same
-position number (as in Tekla). It is stored as property *Aet Position* on
-the original and appended to the label (*Bracket [5]*, can be switched off). The DSTV NC export uses it.
+compared with the whole model). Equal parts get the same position number (as in
+Tekla). It is stored as property *Aet Position* on the original and appended to the
+label (*Tab [1003]*, can be switched off). The DSTV NC export uses it.
 
 ![Numbering](docs/images/en/nc-numbering.png)
 
@@ -248,13 +249,12 @@ the original and appended to the label (*Bracket [5]*, can be switched off). The
   keep existing numbers.
 - **Equal parts:** dimensions, contours, holes and grade (selectable, with a
   tolerance). A rotated or turned-over plate is the same part.
-- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …; prefix and first number can be set). Bolt
-  assemblies and fasteners are not numbered.
+- **Numbers:** parts from 1001, assemblies (*Assembly* or *Part*) from B1; first number
+  and prefix can be set. Freed numbers are reused only if you tick that option.
+- Bolt assemblies and fasteners are not numbered.
 - **Bent parts and profiles** are compared by their whole solid; equal after
   rotating = same number, left/right parts stay different. An unfold has the
-  number of its part. The NC export writes the unfold
-  for bent parts.
-- Part numbers start at 1001 (adjustable). Freed numbers are reused only if you tick that option.
+  number of its part.
 
 ## Support the project
 
