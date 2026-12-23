@@ -223,7 +223,9 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
   otherwise S235JR. **Weight** per metre from the material density (otherwise
   7.85 kg/dm³, aluminium 2.70).
 - **Quantity**: several links to the same part become one file with that quantity.
-- Bent parts, steps, chamfers and countersinks are rejected (unfold first).
+- **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
+  parts the original's). Parts without one are reported.
+- Steps, chamfers and countersinks are rejected.
 
 ### <img src="icons/NcNumber.svg" width="20"> Numbering
 
@@ -238,11 +240,12 @@ the original and appended to the label (*Bracket [Pos 5]*, can be switched off).
   keep existing numbers.
 - **Equal parts:** dimensions, contours, holes and grade (selectable, with a
   tolerance). A rotated or turned-over plate is the same part.
-- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …). Bolt
+- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …; prefix and first number can be set). Bolt
   assemblies and fasteners are not numbered.
 - **Bent parts and profiles** are compared by their whole solid; equal after
   rotating = same number, left/right parts stay different. An unfold has the
-  number of its part. The NC export only writes flat plates.
+  number of its part. The NC export writes the unfold
+  for bent parts.
 - Freed numbers are reused only if you tick that option.
 
 ## Support the project

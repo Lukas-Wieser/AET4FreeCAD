@@ -223,6 +223,8 @@ bei mehreren Teilen wird ein Ordner gewählt.
 - **Außenkontur (AK)** gegen, **Innenkonturen (IK)** im Uhrzeigersinn. Kreisbögen
   stehen als Radius mit Vorzeichen auf ihrem Anfangspunkt (positiv = gegen den
   Uhrzeigersinn, höchstens 180° je Bogen), andere Kurven als Polygon.
+- **Kantbleche**: Gibt es im Modell eine SheetMetal-Abwicklung, wird sie ausgegeben
+  (bei gespiegelten Teilen die des Originals). Fehlt sie, wird das Teil gemeldet.
 - **Bohrungen (BO)**: runde Durchgangsbohrungen. Sacklöcher werden gemeldet und
   nicht ausgegeben.
 - **Werkstoff**: Eigenschaft *Werkstoff*, *SteelGrade* oder *Grade*, sonst das am
@@ -231,7 +233,7 @@ bei mehreren Teilen wird ein Ordner gewählt.
   Aluminium 2,70).
 - **Stückzahl**: mehrere Links auf dasselbe Teil ergeben eine Datei mit dieser
   Stückzahl.
-- Gebogene Teile, Stufen, Fasen und Senkungen werden abgelehnt (vorher abwickeln).
+- Stufen, Fasen und Senkungen werden abgelehnt.
 
 ### <img src="icons/NcNumber.svg" width="20"> Nummerierung
 
@@ -248,11 +250,12 @@ DSTV-NC-Export verwendet sie.
   nummerieren oder vorhandene Nummern belassen.
 - **Gleiche Teile:** Abmessungen, Konturen, Bohrungen und Werkstoff (wählbar, mit
   Toleranz). Gedrehte oder gewendete Bleche sind dasselbe Teil.
-- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …).
+- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …, Vorsatz und Startnummer einstellbar).
   Garnituren und Schrauben werden nicht nummeriert.
 - **Gekantete Teile und Profile** werden über den ganzen Körper verglichen;
   gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine
-  Abwicklung hat die Nummer ihres Teils. Der NC-Export gibt nur ebene Bleche aus.
+  Abwicklung hat die Nummer ihres Teils. Der NC-Export gibt
+  für Kantteile die Abwicklung aus.
 - Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
 
 ## Grenzen

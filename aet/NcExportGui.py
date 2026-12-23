@@ -83,17 +83,36 @@ def _targets(groups):
 
 def export(objs):
     """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
-    Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst."""
-    groups = N.groupByPosition(N.groupSelection(objs))
-    if not groups:
+    Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst.
+    Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
+    jobs, missing, problems = N.exportJobs(objs)
+    mw = Gui.getMainWindow()
+    if missing:
+        names = "\n".join("- " + o.Label for o in missing)
+        App.Console.PrintWarning("DSTV: {}\n".format(trf("Kantbleche ohne Abwicklung:\n{}", names)))
+        if jobs:
+            btn = QtWidgets.QMessageBox.StandardButton
+            ans = QtWidgets.QMessageBox.question(
+                mw, tr("DSTV-NC-Export"),
+                trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
+                + trf("Die übrigen {} Teil(e) trotzdem exportieren?", len(jobs)),
+                btn.Yes | btn.No,
+            )
+            if ans != btn.Yes:
+                return
+        problems = [trf("{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.", o.Label)
+                    for o in missing] + problems
+    if not jobs:
+        if problems:
+            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems))
         return
-    targets = _targets(groups)
+    targets = _targets([(o, q) for o, q, _d in jobs])
     if not targets:
         return
-    written, problems = [], []
-    for obj, qty, path in targets:
+    written = []
+    for (obj, qty, path), (_o, _q, blank) in zip(targets, jobs):
         try:
-            data, g = N.writeNc1(obj, path, qty, log=_log, pos=N.positionOf(obj))
+            data, g = N.writeNc1(obj, path, qty, log=_log, data=blank, pos=N.positionOf(obj))
         except N.NcError as e:
             problems.append("{}: {}".format(obj.Label, e))
             continue
@@ -111,7 +130,6 @@ def export(objs):
         if data["blind"]:
             problems.append(trf("{}: {} Sackloch/Sacklöcher nicht ausgegeben (DSTV-Bohrungen gehen durch)",
                                 obj.Label, len(data["blind"])))
-    mw = Gui.getMainWindow()
     text = trf("{} Datei(en) geschrieben.", len(written))
     if written:
         text += "\n" + os.path.dirname(written[0])
@@ -299,10 +317,15 @@ class TaskNcNumber:
         self.asmParts.setChecked(bool(o["asm_parts"]))
         g.addWidget(QtWidgets.QLabel(tr("Vorsatz:")), 0, 0)
         g.addWidget(self.asmPrefix, 0, 1)
-        g.addWidget(self.asmParts, 1, 0, 1, 2)
+        self.asmStart = QtWidgets.QSpinBox()
+        self.asmStart.setRange(1, 99999)
+        self.asmStart.setValue(int(o["asm_start"]))
+        g.addWidget(QtWidgets.QLabel(tr("Erste Nummer:")), 1, 0)
+        g.addWidget(self.asmStart, 1, 1)
+        g.addWidget(self.asmParts, 2, 0, 1, 2)
         note = QtWidgets.QLabel(tr("Garnituren und Schrauben bekommen keine Nummer und zählen beim Vergleich nicht."))
         note.setWordWrap(True)
-        g.addWidget(note, 2, 0, 1, 2)
+        g.addWidget(note, 3, 0, 1, 2)
         self.asmBox = box
         lay.addWidget(box)
         lay.addStretch(1)
@@ -336,7 +359,7 @@ class TaskNcNumber:
         o = {k: c.isChecked() for k, c in self.checks.items()}
         o.update(scope=self._scope(), mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
                  start=self.start.value(), reuse=self.reuse.isChecked(), label=self.label.isChecked(),
-                 asm_prefix=N.cleanText(self.asmPrefix.text(), 8, False), asm_parts=self.asmParts.isChecked())
+                 asm_prefix=N.cleanText(self.asmPrefix.text(), 8, False), asm_start=self.asmStart.value(), asm_parts=self.asmParts.isChecked())
         return N.options(o)
 
     def getStandardButtons(self):
