@@ -17,7 +17,7 @@ import FreeCAD as App
 import Part
 
 import UtilsAssembly
-import DofCore
+from . import DofCore
 
 try:
     import numpy as np

@@ -6,8 +6,8 @@ import os
 import FreeCAD as App
 import FreeCADGui as Gui
 
-import AetLabel
-from AetI18n import tr
+from . import AetLabel
+from .AetI18n import ROOT, tr
 
 
 def apply(on):
@@ -15,7 +15,7 @@ def apply(on):
     if bool(on) == AetLabel.suffixes():
         return
     App.ParamGet(AetLabel.PARAM).SetBool(AetLabel.SUFFIXES, bool(on))
-    import DofPattern
+    from . import DofPattern
 
     for doc in list(App.listDocuments().values()):
         doc.openTransaction(tr("Namen der Kopien anpassen"))
@@ -53,5 +53,5 @@ class PreferencePage:
 
 def register():
     # Symbol der Rubrik: FreeCAD sucht 'preferences-aet' im Symbolpfad
-    Gui.addIconPath(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons"))
+    Gui.addIconPath(os.path.join(ROOT, "icons"))
     Gui.addPreferencePage(PreferencePage, "AET")

@@ -21,14 +21,14 @@ TARGET = "FastenersCmd"
 
 
 def _registrars():
-    import FstRivets
+    from . import FstRivets
 
     regs = [FstRivets.register]
     try:
         import FreeCAD
 
         if FreeCAD.GuiUp:
-            import AetLazy
+            from . import AetLazy
 
             regs.append(AetLazy.registerInFasteners)
     except Exception:

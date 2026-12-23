@@ -26,8 +26,8 @@ import math
 import FreeCAD as App
 import Part
 
-import AetLabel
-from AetI18n import enumKey, keyOf, localizeEnum, setEnumKey, tr, trf
+from . import AetLabel
+from .AetI18n import enumKey, keyOf, localizeEnum, setEnumKey, tr, trf
 
 DATA_TYPE = "GarniturData"
 
@@ -773,8 +773,8 @@ def _boxHits(localBox, placement, box):
 # ---------------------------------------------------------------------------
 
 _CAND = {}  # Dokumentname -> Cache (siehe _startCandCache)
-_OWN_MODULES = ("FstGarnitur", "FstSimple", "FstHole", "DofCore", "DofPattern", "JointObject", "FastenersCmd", "PEMInserts",
-                "FastenerBase")
+_OWN_MODULES = tuple(__package__ + "." + m for m in ("FstGarnitur", "FstSimple", "FstHole", "DofCore", "DofPattern")) + (
+    "JointObject", "FastenersCmd", "PEMInserts", "FastenerBase")
 _TREE_PROPS = ("Placement", "Visibility", "Group", "LinkedObject", "LinkPlacement", "ElementList")
 
 
@@ -1193,7 +1193,7 @@ def renameOldGarniturLabel(obj):
     """
     import re
 
-    import DofCore
+    from . import DofCore
 
     label = obj.Label
     if not isAutoGarniturLabel(label):
@@ -1435,7 +1435,7 @@ def needsItemUpdate(part):
 
 def needsDisplayUpdate(part):
     """Passen die Teile der Garnitur nicht zur eingestellten Darstellung?"""
-    import FstSimple
+    from . import FstSimple
 
     data = dataOf(part)
     if data is None:
@@ -1485,7 +1485,7 @@ def create(doc, rootName, faceSub, pointSub="", dirSub="", build=True):
     wieder umgebaut)."""
     assembly = assemblyFor(doc, rootName, faceSub)
     part = doc.addObject("App::Part", "Garnitur")
-    import DofCore
+    from . import DofCore
 
     _mark(part, DofCore.AUTO_LABEL, part.Label)  # Bezeichnung automatisch: rebuild setzt 'Garnitur 1×M12x60 001'
     if assembly is not None:
@@ -1506,7 +1506,7 @@ def create(doc, rootName, faceSub, pointSub="", dirSub="", build=True):
     data.DirectionSub = dirSub or ""
     setScrewType(data, DEFAULT_SCREW, DEFAULT_DIAMETER)
     if App.GuiUp:
-        import FstGarniturGui
+        from . import FstGarniturGui
 
         FstGarniturGui.ViewProviderGarniturData(data.ViewObject)
     if build:
@@ -1759,7 +1759,7 @@ def _needsShape(item):
 
 def _newItem(doc, part, ftype, diam=None, simple=False):
     if simple:
-        import FstSimple
+        from . import FstSimple
 
         return FstSimple.newItem(doc, part, ftype, diam)
     fc, sm = fasteners()
@@ -1774,7 +1774,7 @@ def _newItem(doc, part, ftype, diam=None, simple=False):
 
 
 def _ensureItem(doc, part, current, ftype, diam=None, simple=False):
-    import FstSimple
+    from . import FstSimple
 
     if current is not None and FstSimple.isSimple(current) != simple:
         doc.removeObject(current.Name)  # Darstellung gewechselt
@@ -1972,7 +1972,7 @@ def _rebuild(part, refresh, measure):
     data.ScrewLength = "/".join(str(l) for l in uniq)
 
     # Bohrungen
-    import FstHole
+    from . import FstHole
 
     FstHole.sync(part, hits if measure else None, msgs)
     data.CutDiameter = maxHoleDiameter(data)
@@ -1982,7 +1982,7 @@ def _rebuild(part, refresh, measure):
     # in der Baugruppe am Bauteil halten
     _syncHoldJoint(part, data)
 
-    import DofCore
+    from . import DofCore
 
     count = "{}×".format(nb)  # "Garnitur 4×M6x16", "Garnitur 1×M10x25"
     DofCore.autoLabel(part, tr("Garnitur {}{}x{}").format(count, diam, data.ScrewLength or "?"),
@@ -2016,7 +2016,7 @@ def _finish(doc, parts):
         doc.recompute()
     # Bohrungen aendern die Elementnamen der Teile; Hilfsbindungen neu setzen
     try:
-        import DofCore
+        from . import DofCore
 
         if DofCore.repairHelpers(doc):
             doc.recompute()
@@ -2110,7 +2110,7 @@ def _syncHoldJoint(part, data):
     asm = getAssembly(part)
     if comp is None or asm is None:
         return
-    import DofCore
+    from . import DofCore
 
     doc = part.Document
     dj = doc.getObject(data.HoldJoint) if data.HoldJoint else None
@@ -2250,7 +2250,7 @@ def removeFollower(link):
     jn = getattr(link, FOLLOW_JOINT, "")
     dj = doc.getObject(jn) if jn else None
     if dj is not None:
-        import DofCore
+        from . import DofCore
 
         DofCore.deleteDofJoint(dj)
     doc.removeObject(link.Name)
@@ -2262,7 +2262,7 @@ def syncFollowersFor(part, helpers=True):
     if data is None or not data.Component:
         return
     try:
-        import DofPattern
+        from . import DofPattern
     except ImportError:
         return
     # auch Muster auf Kopien, die schon eine Folge-Garnitur tragen (Spiegelung
@@ -2284,7 +2284,7 @@ def syncFollowersFor(part, helpers=True):
 
 def remove(part):
     """Garnitur mit Bohrungen, Bindung und Folge-Garnituren loeschen."""
-    import FstHole
+    from . import FstHole
 
     doc = part.Document
     data = dataOf(part)
@@ -2295,7 +2295,7 @@ def remove(part):
         if data.HoldJoint:
             dj = doc.getObject(data.HoldJoint)
             if dj is not None:
-                import DofCore
+                from . import DofCore
 
                 DofCore.deleteDofJoint(dj)
     for o in list(part.Group):
@@ -2320,7 +2320,7 @@ def cleanupOrphans(doc):
     """Reste geloeschter Garnituren entfernen (Bohrungen, Spiegel-Eintraege,
     Bindungen, Folge-Garnituren, Teile ohne Garnitur). Nicht im Recompute aufrufen.
     Ergebnis: Anzahl entfernter/korrigierter Objekte."""
-    import FstHole
+    from . import FstHole
 
     n = 0
     names = {o.Name for o in doc.Objects}
@@ -2373,12 +2373,12 @@ def cleanupOrphans(doc):
             removeFollower(o)
             n += 1
         elif getattr(o, HOLD_MARK, "") and not alive(doc.getObject(getattr(o, HOLD_MARK))):
-            import DofCore
+            from . import DofCore
 
             DofCore.deleteDofJoint(o)
             n += 1
         elif _orphanGarniturJoint(o):
-            import DofCore
+            from . import DofCore
 
             DofCore.deleteDofJoint(o)
             n += 1

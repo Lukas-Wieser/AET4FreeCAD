@@ -8,8 +8,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: python tests/check_i18n.py
 
-  # Startet FreeCAD wie ein Nutzer: Init.py/InitGui.py werden von FreeCAD selbst
-  # ausgefuehrt (ohne __file__), in beiden Layouts (Kopie und Verknuepfung).
+  # Startet FreeCAD wie ein Nutzer: das Paket freecad.aet wird von FreeCAD
+  # selbst geladen, in beiden Layouts (Kopie und Verknuepfung).
   # Danach laufen die Funktionstests gegen die zuletzt geprueften Fasteners.
   freecad:
     runs-on: ubuntu-latest

@@ -11,6 +11,7 @@
  "<b>Verschiebung</b>": "<b>Translation</b>",
  "<span style='color:#c80'>Nicht ausgewertet: {}</span>": "<span style='color:#c80'>Not evaluated: {}</span>",
  "<span style='color:#e33'><b>Überbestimmt:</b> {} ist schon durch eine andere Bindung gesperrt.</span>": "<span style='color:#e33'><b>Overconstrained:</b> {} is already locked by another joint.</span>",
+ "Advanced Engineering Tools: „{}“ stammt aus Version 0.8.2 oder älter, {} Objekte sind ohne Funktion. Nicht speichern, sondern die Datei schließen und mit {} umstellen.": "Advanced Engineering Tools: \"{}\" was saved with version 0.8.2 or older, {} objects do not work. Do not save it; close the file and convert it with {}.",
  "Advanced Engineering Tools wurde auf Version {new} aktualisiert (laufend: {old}). Die neue Version ist erst nach einem Neustart von FreeCAD aktiv.": "Advanced Engineering Tools was updated to version {new} (running: {old}). The new version only takes effect after restarting FreeCAD.",
  "Advanced Engineering Tools: Spiegelung '{}' auf neues Spiegel-Objekt umgestellt.\n": "Advanced Engineering Tools: Mirror '{}' converted to the new mirror object.\n",
  "Advanced Engineering Tools: {} Bauteil(e) mit ihren Kopien gruppiert.\n": "Advanced Engineering Tools: grouped {} part(s) with their copies.\n",

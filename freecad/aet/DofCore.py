@@ -34,8 +34,8 @@ import Part
 import JointObject
 import UtilsAssembly
 
-import AetLabel
-from AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
+from . import AetLabel
+from .AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
 
 AXES = ("x", "y", "z")
 UNIT = {
@@ -354,7 +354,7 @@ def createHelper(dj, role):
     h = group.newObject("App::FeaturePython", "DofHelper")
     DofHelperJoint(h, dj, role)
     if App.GuiUp:
-        import DofGui
+        from . import DofGui
 
         DofGui.ViewProviderDofHelper(h.ViewObject)
         h.ViewObject.Visibility = False
@@ -488,7 +488,7 @@ def adoptHelper(obj):
     if App.GuiUp and obj.ViewObject is not None:
         vp = getattr(obj.ViewObject, "Proxy", None)
         try:
-            import DofGui
+            from . import DofGui
 
             if vp is not None and isinstance(vp, JointObject.ViewProviderJoint) and not isinstance(
                 vp, DofGui.ViewProviderDofHelper
@@ -636,7 +636,7 @@ def createDofJoint(assembly, ref1, ref2):
     setAxisMode(dj, "Bauteil")
     captureCurrent(dj, translations=True, rotation=True)
     if App.GuiUp:
-        import DofGui
+        from . import DofGui
 
         DofGui.ViewProviderDofJoint(dj.ViewObject)
         dj.ViewObject.Visibility = False  # neue Bindungen ausgeblendet

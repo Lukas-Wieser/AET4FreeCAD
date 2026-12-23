@@ -9,10 +9,10 @@ from pivy import coin
 import JointObject
 import UtilsAssembly
 
-import DofCore
-import DofPattern as P
-from AetI18n import tr, trf
-from DofGui import icon, padSpin, quantitySpin, refText
+from . import DofCore
+from . import DofPattern as P
+from .AetI18n import tr, trf
+from .DofGui import icon, padSpin, quantitySpin, refText
 
 ICON = {"Rechteck": "PatternRect.svg", "Radial": "PatternRadial.svg", "Spiegeln": "Mirror.svg"}
 
@@ -80,7 +80,7 @@ def mirrorPlaneNode(base, normal, half):
         edge.addChild(node)
     sep.addChild(edge)
     # Normale
-    import DofGlyphs
+    from . import DofGlyphs
 
     sep.addChild(DofGlyphs.line(base, base + n * half * 0.5, PLANE_COLOR))
     return sep
@@ -127,7 +127,7 @@ def patternNode(pat, c, size):
 
     c: Mitte des Originals (System der Baugruppe), size: Groesse der Symbole."""
 
-    import DofGlyphs
+    from . import DofGlyphs
 
     sep = coin.SoSeparator()
     pts = [c]

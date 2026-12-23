@@ -79,7 +79,7 @@ class _Observer:
         try:
             if obj.TypeId != "Assembly::AssemblyObject":
                 return
-            import FstGarnitur as G
+            from . import FstGarnitur as G
 
             for o in obj.Document.Objects:
                 if o.TypeId == "App::Link" and "Touched" in o.State and G.isFollower(o):

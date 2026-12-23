@@ -4,9 +4,9 @@
 import FreeCAD as App
 import Part
 
-import AetLabel
-import NcExport as N
-from AetI18n import tr, trf
+from . import AetLabel
+from . import NcExport as N
+from .AetI18n import tr, trf
 
 
 def available():

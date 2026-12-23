@@ -16,9 +16,9 @@ import FreeCAD as App
 import Part
 
 import UtilsAssembly
-import DofCore
-import AetLabel
-from AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
+from . import DofCore
+from . import AetLabel
+from .AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
 
 PATTERN_TYPES = ["Rechteck", "Radial", "Spiegeln"]
 TYPE_LABEL = {"Rechteck": tr("Rechteck-Anordnung"), "Radial": tr("Radial-Anordnung"), "Spiegeln": tr("Spiegelung")}
@@ -168,7 +168,7 @@ class MirrorShape:
             obj.HoleKey = ""
         if getattr(obj, "HoleSources", None):
             try:
-                import FstHole
+                from . import FstHole
 
                 result = FstHole.cutMirror(obj, result)
             except Exception as e:
@@ -622,7 +622,7 @@ def copyContainer(pat, assembly):
     if par not in (None, assembly) or src not in assembly.Group:
         return assembly
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
 
         if G.isGarniturPart(src) or (G.isLink(src) and G.isFollower(src)):
             g = G.connectorGroup(assembly)
@@ -794,7 +794,7 @@ def syncPattern(pat):
             garns.append(g)
     for g in garns:
         try:
-            import FstGarnitur
+            from . import FstGarnitur
 
             FstGarnitur.rebuild(g)
         except Exception as e:
@@ -804,7 +804,7 @@ def syncPattern(pat):
 def _notifyCopiesChanged(src):
     """Abhaengige Objekte (z. B. Garnitur-Bohrungen) neu berechnen lassen."""
     try:
-        import FstHole
+        from . import FstHole
 
         FstHole.touchForSource(src)
     except Exception as e:
@@ -819,7 +819,7 @@ def _notifyCopiesChanged(src):
 def garniturenOn(src):
     """Garnituren, die auf dem Bauteil src sitzen."""
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
     except ImportError:
         return []
     res = []
@@ -839,7 +839,7 @@ def garniturSourcesOn(src):
     Garnitur ist das eigentliche Garnitur-Bauteil dahinter.
     """
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
     except ImportError:
         return []
     res = [(g, g) for g in garniturenOn(src)]
@@ -866,7 +866,7 @@ def copyMap(pat, copy):
     werden gespiegelt, y wird aus z und x neu gebildet (rechtshaendig), damit
     eine Garnitur als normales Bauteil (Link) gesetzt werden kann.
     """
-    import FstGarnitur as G
+    from . import FstGarnitur as G
 
     src = pat.Source
     fsrc = G.childFrame(G.parentFrameOf(src), src)
@@ -963,7 +963,7 @@ def isPatternObj(obj):
 
 
 def _followers(pat):
-    import FstGarnitur as G
+    from . import FstGarnitur as G
 
     return [
         o for o in pat.Document.Objects
@@ -979,7 +979,7 @@ def syncFollowers(pat, helpers=True):
     Nicht waehrend eines Recompute aufrufen.
     """
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
     except ImportError:
         return
     doc = pat.Document
@@ -1200,7 +1200,7 @@ def createPattern(assembly, source, ptype):
     pat.AxisBase = c
     pat.PlaneBase = c
     if App.GuiUp:
-        import DofPatternGui
+        from . import DofPatternGui
 
         DofPatternGui.ViewProviderDofPattern(pat.ViewObject)
         pat.ViewObject.Visibility = False  # neue Muster ausgeblendet
@@ -1211,7 +1211,7 @@ def deletePattern(pat, keepCopies=False):
     doc = pat.Document
     group = _plainGroup(pat.Source) if pat.Source is not None else None
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
 
         for f in _followers(pat):
             G.removeFollower(f)

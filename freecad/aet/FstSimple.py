@@ -21,7 +21,7 @@ import math
 import FreeCAD as App
 import Part
 
-from AetI18n import tr
+from .AetI18n import ROOT, tr
 
 PROBE_DOC = "AetFastenerProbe"
 WASHER_SIDES = 12
@@ -120,7 +120,7 @@ def dims(ftype, diam, length=None):
     hit = _DIMS.get(key)
     if hit is not None:
         return hit
-    import FstGarnitur as G
+    from . import FstGarnitur as G
 
     fc, sm = G.fasteners()
     kind = sm.GetTypeName(ftype)
@@ -303,7 +303,7 @@ class SimpleFastener:
             return
         obj.Shape = makeShape(obj.Type, obj.Diameter, obj.Length or None)
         # Bezeichnung wie bei Fasteners ("M8x30-Schraube"), solange nicht von Hand umbenannt
-        import FstGarnitur as G
+        from . import FstGarnitur as G
 
         _, sm = G.fasteners()
         kind = tr(KIND_LABELS.get(sm.GetTypeName(obj.Type), "Teil"))
@@ -330,7 +330,7 @@ class ViewProviderSimpleFastener:
     def getIcon(self):
         import os
 
-        return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", "Garnitur.svg")
+        return os.path.join(ROOT, "icons", "Garnitur.svg")
 
     def dumps(self):
         return None
@@ -340,7 +340,7 @@ class ViewProviderSimpleFastener:
 
 
 def newItem(doc, part, ftype, diam=None):
-    import FstGarnitur as G
+    from . import FstGarnitur as G
 
     _, sm = G.fasteners()
     obj = doc.addObject("Part::FeaturePython", sm.GetTypeName(ftype))

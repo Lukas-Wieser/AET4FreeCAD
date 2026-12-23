@@ -19,10 +19,10 @@ Garnitur bewegt werden.
 import FreeCAD as App
 import Part
 
-import AetLabel
-from AetI18n import tr, trf
+from . import AetLabel
+from .AetI18n import tr, trf
 
-import FstGarnitur as G
+from . import FstGarnitur as G
 
 HOLE_TYPE = "GarniturHole"
 
@@ -144,7 +144,7 @@ def _newHole(body, part, path):
     f.BodyPath = path
     AetLabel.setName(f, trf("Bohrung ({})", part.Label))
     if App.GuiUp:
-        import FstGarniturGui
+        from . import FstGarniturGui
 
         FstGarniturGui.ViewProviderHole(f.ViewObject)
     return f

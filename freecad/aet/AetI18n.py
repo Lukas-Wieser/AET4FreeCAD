@@ -16,8 +16,7 @@ import os
 
 import FreeCAD as App
 
-HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
-ROOT = os.path.dirname(HERE)  # Add-on-Ordner
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # Add-on-Ordner (enthaelt freecad/aet)
 I18N = os.path.join(ROOT, "i18n")
 SOURCE = "de"
 FALLBACK = "en"

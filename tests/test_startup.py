@@ -5,8 +5,8 @@ Aufruf (Add-on im Mod-Ordner von FreeCAD, auch per Verknüpfung):
 
     AET_STARTUP_OUT=startup.log freecadcmd tests/test_startup.py
 
-FreeCAD führt Init.py/InitGui.py per exec() aus (kein __file__). Die anderen Tests
-importieren die Module direkt und würden einen Fehler dort nicht bemerken.
+FreeCAD importiert das Paket freecad.aet und danach freecad.aet.init_gui. Die anderen
+Tests importieren die Module direkt und würden einen Fehler dort nicht bemerken.
 Die Ergebnisse stehen in der Datei aus AET_STARTUP_OUT, weil FreeCAD nach
 showMainWindow() die Standardausgabe nicht mehr zuverlässig weitergibt.
 Mit AET_EXPECT_FASTENERS=1 wird zusätzlich AET_Garnitur erwartet.
@@ -36,14 +36,14 @@ def check(name, cond, info=""):
 
 
 try:
-    mods = [m for m in App.__ModCache__ if os.path.realpath(str(m.path)) == os.path.realpath(HERE)]
+    mods = [m for m in App.__ModCache__ if m.kind == "Dir" and os.path.realpath(str(m.path)) == os.path.realpath(HERE)]
     check("Add-on im Mod-Ordner gefunden", len(mods) == 1, str(len(App.__ModCache__)) + " Mods")
-    if mods:
-        check("Init.py fehlerfrei (Status Loaded)", mods[0].state.name == "Loaded", mods[0].state.name)
+    ext = [m for m in App.__ModCache__ if m.name == "freecad.aet"]
+    check("freecad.aet geladen", len(ext) == 1 and ext[0].state.name == "Loaded", str([m.state.name for m in ext]))
 
     import FreeCADGui as Gui
 
-    Gui.showMainWindow()  # fuehrt FreeCADGuiInit.py und damit alle InitGui.py aus
+    Gui.showMainWindow()  # fuehrt FreeCADGuiInit.py und damit freecad.aet.init_gui aus
 
     expected = ["AET_NcExport", "AET_NcNumber", "AET_DofJoint", "AET_ShowDof", "AET_PatternRect",
                 "AET_PatternRadial", "AET_Mirror", "AET_SelectWholeParts"]
@@ -54,8 +54,7 @@ try:
         check("Befehl " + c, c in cmds)
 
     # Verknuepfung erkennen (Mod-Ordner enthaelt Link auf HERE?)
-    sys.path.insert(0, os.path.join(HERE, "aet"))
-    import AetLazy
+    from freecad.aet import AetLazy
 
     mod_links = []
     for d in AetLazy._modDirs():

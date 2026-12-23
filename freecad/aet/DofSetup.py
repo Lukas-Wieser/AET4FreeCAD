@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Einhaengen der Befehle in FreeCAD (wird von InitGui.py aufgerufen)."""
+"""Einhaengen der Befehle in FreeCAD (wird von init_gui.py aufgerufen)."""
 
 import FreeCADGui as Gui
 
@@ -65,6 +65,6 @@ def registerManipulator():
 
 
 def registerTaskDialog():
-    import DofGui
+    from . import DofGui
 
     DofGui.registerTaskDialog()

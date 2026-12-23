@@ -11,23 +11,22 @@ Assembly-Importe, Beobachter, Nacharbeiten) werden erst geladen, wenn
 
 Liegt das Add-on per Verknuepfung (Junction/Symlink) im Mod-Ordner, laedt
 FreeCAD beim Oeffnen eines Dokuments keine Module nachtraeglich (siehe
-Init.py). Dann wird wie frueher alles sofort geladen (eager()).
+__init__.py). Dann wird wie frueher alles sofort geladen (eager()).
 """
 
+import importlib
 import os
 
 import FreeCAD as App
 
-import AetLabel
+from . import AetLabel
 
-from AetI18n import tr
+from .AetI18n import ROOT, tr, trf
 
-HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
-ROOT = os.path.dirname(HERE)  # Add-on-Ordner
 ICONS = os.path.join(ROOT, "icons")
 
 # Module mit Objekt-Proxies: ein Dokument mit solchen Objekten loest ensure() aus
-PROXY_MODULES = ("DofCore", "DofPattern", "FstGarnitur", "FstHole")
+PROXY_MODULES = tuple(__package__ + "." + m for m in ("DofCore", "DofPattern", "FstGarnitur", "FstHole"))
 
 _ready = False  # alles geladen
 _loading = False
@@ -94,13 +93,13 @@ def _step(key, func, text):
 
 
 def _registerTaskDialog():
-    import DofSetup
+    from . import DofSetup
 
     DofSetup.registerTaskDialog()
 
 
 def _registerCleanup():
-    import FstGarniturGui
+    from . import FstGarniturGui
 
     FstGarniturGui.registerCleanup()
 
@@ -117,7 +116,7 @@ def ensure():
         # View-Provider-Module laden (sonst blockiert FreeCAD den Import beim Oeffnen
         # eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
         for m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
-            ok.append(_step(m, lambda m=m: __import__(m), m))
+            ok.append(_step(m, lambda m=m: importlib.import_module("." + m, __package__), m))
         ok.append(_step("cleanup", _registerCleanup, "Garnitur aufräumen"))
         _ready = all(ok)
     finally:
@@ -131,7 +130,7 @@ def eager():
 
 
 def _installMassCost():
-    import MassCost
+    from . import MassCost
 
     MassCost.install()
 
@@ -189,7 +188,7 @@ class LazyCommand:
 
 def _dof(name):
     def make():
-        import DofGui
+        from . import DofGui
 
         return getattr(DofGui, name)()
 
@@ -198,7 +197,7 @@ def _dof(name):
 
 def _pattern(ptype):
     def make():
-        import DofPatternGui
+        from . import DofPatternGui
 
         return DofPatternGui.patternCommand(ptype)
 
@@ -206,19 +205,19 @@ def _pattern(ptype):
 
 
 def _nc():
-    import NcExportGui
+    from . import NcExportGui
 
     return NcExportGui.CommandNcExport()
 
 
 def _ncNumber():
-    import NcExportGui
+    from . import NcExportGui
 
     return NcExportGui.CommandNcNumber()
 
 
 def _garnitur():
-    import FstGarniturGui
+    from . import FstGarniturGui
 
     return FstGarniturGui.CommandGarnitur()
 
@@ -281,13 +280,13 @@ def registerCommands():
         _add(name, LazyCommand(pix, text, tip, _pattern(ptype)))
     registerNcExport()
     try:
-        import AetSelectPart
+        from . import AetSelectPart
 
         AetSelectPart.register()
     except Exception as e:
         App.Console.PrintWarning("Advanced Engineering Tools (Teileauswahl): {}\n".format(e))
     try:
-        import FstHook
+        from . import FstHook
 
         if FstHook.fastenersAvailable():
             registerGarnitur()
@@ -366,6 +365,13 @@ def unifyGroups(doc):
                 pass  # Links reichen die Eigenschaften ihres Ziels durch (dort umgestellt)
 
 
+def withoutProxy(doc):
+    """Objekte des Add-ons, deren Code nicht geladen wurde (Datei aus Version bis 0.8.2)."""
+    marks = (("LockTX", "Helpers"), ("PatternType", "Copies"), ("HoleClearance", "HoleTool"))
+    return [o for o in doc.Objects
+            if getattr(o, "Proxy", True) is None and any(all(hasattr(o, p) for p in m) for m in marks)]
+
+
 class _GroupFix:
     """Stellt beim Oeffnen alte Rubriken um (auch bei Verknuepfung ohne _DocTrigger)."""
 
@@ -385,6 +391,13 @@ class _GroupFix:
             doc = App.getDocument(name)
             if getattr(doc, "Restoring", False):
                 self._later(name, 200)
+                return
+            lost = withoutProxy(doc)
+            if lost:
+                App.Console.PrintError(trf(
+                    "Advanced Engineering Tools: „{}“ stammt aus Version 0.8.2 oder älter, {} Objekte sind ohne "
+                    "Funktion. Nicht speichern, sondern die Datei schließen und mit {} umstellen.",
+                    doc.Label, len(lost), os.path.join(ROOT, "tools", "migrate_document.py")) + "\n")
                 return
             unifyGroups(doc)
             AetLabel.updateOld(doc)
@@ -425,7 +438,7 @@ _costTimer = None
 
 
 def install():
-    """Leichte Ausloeser anmelden (aus InitGui.py, nur mit GUI)."""
+    """Leichte Ausloeser anmelden (aus init_gui.py, nur mit GUI)."""
     global _costTimer
     import FreeCADGui as Gui
     from PySide import QtCore
