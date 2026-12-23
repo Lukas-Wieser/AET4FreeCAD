@@ -17,8 +17,8 @@ import re
 
 import FreeCAD as App
 
-HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
-ROOT = os.path.dirname(HERE)  # Add-on-Ordner
+from .AetI18n import ROOT
+
 PACKAGE = os.path.join(ROOT, "package.xml")
 POLL_MS = 3000
 # Nach dem Schliessen des Addon Managers so viele Pruefungen abwarten, bis seine
@@ -109,7 +109,7 @@ def _ask(version):
     from PySide import QtCore, QtWidgets
     import FreeCADGui as Gui
 
-    from AetI18n import tr, trf
+    from .AetI18n import tr, trf
 
     box = QtWidgets.QMessageBox(Gui.getMainWindow())
     box.setObjectName("Advanced Engineering Tools_RestartRequired")
@@ -158,7 +158,7 @@ def restart():
 
 
 def install():
-    """Ueberwachung starten (aus InitGui.py, nur mit GUI)."""
+    """Ueberwachung starten (aus init_gui.py, nur mit GUI)."""
     if _state["timer"] is not None:
         return
     from PySide import QtCore

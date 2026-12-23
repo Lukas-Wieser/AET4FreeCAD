@@ -52,6 +52,14 @@ class _Observer:
         self.scheduled = set()
         self.flushing = False
         self.rounds = {}
+        self.logged = set()  # schon protokollierte Fehler
+
+    def _log(self, what, e):
+        """Fehler einmal ins Protokoll (Ausgabefenster, Stufe "Log") schreiben."""
+        text = "Advanced Engineering Tools ({}): {}: {}\n".format(what, type(e).__name__, e)
+        if text not in self.logged:
+            self.logged.add(text)
+            App.Console.PrintLog(text)
 
     # -- Signale --------------------------------------------------------------
 
@@ -71,13 +79,13 @@ class _Observer:
         try:
             if obj.TypeId != "Assembly::AssemblyObject":
                 return
-            import FstGarnitur as G
+            from . import FstGarnitur as G
 
             for o in obj.Document.Objects:
                 if o.TypeId == "App::Link" and "Touched" in o.State and G.isFollower(o):
                     o.purgeTouched()
-        except Exception:
-            pass
+        except Exception as e:
+            self._log("Folge-Garnituren", e)
 
     def slotCreatedDocument(self, doc):
         # nach dem Oeffnen einmal pruefen (z. B. Bezuege merken); wartet, bis geladen
@@ -118,8 +126,8 @@ class _Observer:
             try:
                 if t.check(doc):
                     due.append(t)
-            except Exception:
-                continue
+            except Exception as e:
+                self._log(t.name, e)
         return due
 
     def _pending(self, doc):
@@ -129,8 +137,8 @@ class _Observer:
                 try:
                     if t.check(doc):
                         return True
-                except Exception:
-                    continue
+                except Exception as e:
+                    self._log(t.name, e)
         return False
 
     def _flush(self, name):

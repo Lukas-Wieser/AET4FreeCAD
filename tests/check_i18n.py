@@ -15,16 +15,17 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PACKAGE = os.path.join(ROOT, "freecad", "aet")
 # Werte, die per tr(variable) uebersetzt werden
-EXTRA = ["fein", "mittel", "grob"]
+EXTRA = ["fein", "mittel", "grob", "Bauteil", "Element", "Rechteck", "Radial", "Spiegeln"]
 
 
 def keys():
     found = {}
-    for fn in sorted(os.listdir(os.path.join(ROOT, "aet"))):
+    for fn in sorted(os.listdir(PACKAGE)):
         if not fn.endswith(".py") or fn == "AetI18n.py":
             continue
-        tree = ast.parse(open(os.path.join(ROOT, "aet", fn), encoding="utf-8").read())
+        tree = ast.parse(open(os.path.join(PACKAGE, fn), encoding="utf-8").read())
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Call)

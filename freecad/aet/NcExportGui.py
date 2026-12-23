@@ -8,11 +8,11 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
-import NcAssembly as A
-import NcExport as N
-import NcUnfold as U
-from AetI18n import tr, trf
-from DofGui import icon
+from . import NcAssembly as A
+from . import NcExport as N
+from . import NcUnfold as U
+from .AetI18n import tr, trf
+from .DofGui import icon
 
 CMD = "AET_NcExport"
 CMD_NUMBER = "AET_NcNumber"

@@ -47,6 +47,11 @@ Fasteners Workbench, so **after every Fasteners update** check that bolt
 assemblies and rivets still work. If not, update Advanced Engineering Tools or reinstall it
 (Addon Manager) and restart FreeCAD.
 
+**Files from version 0.8.2 or older** must be converted once before opening them,
+otherwise their joints, patterns and bolt assemblies do not work:
+`python tools/migrate_document.py model.FCStd`, or run the script as a macro in
+FreeCAD. The original is kept as a copy.
+
 <details>
 <summary>Manual (for development)</summary>
 

@@ -19,15 +19,15 @@ os.environ.setdefault("AET_LANG", "de")  # Pruefungen vergleichen deutsche Texte
 import FreeCAD as App
 import Part
 
-HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "aet")
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.join(ROOT, "freecad", "aet")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import FstHook  # noqa: E402
+from freecad.aet import FstHook  # noqa: E402
 
 FstHook.install()
-import FstGarnitur as G  # noqa: E402
-import NcExport  # noqa: E402
+from freecad.aet import FstGarnitur as G  # noqa: E402
+from freecad.aet import NcExport  # noqa: E402
 
 DEFAULT_START = NcExport.DEFAULT_OPTIONS["start"]
 NcExport.DEFAULT_OPTIONS["start"] = 1  # kurze Nummern in den Tests
@@ -83,7 +83,7 @@ def itemsByRole(data):
 def testRivets():
     import FastenersCmd
     import ScrewMaker
-    import FstRivets
+    from freecad.aet import FstRivets
 
     sm = ScrewMaker.Instance
     doc = App.newDocument("Rivets")
@@ -202,7 +202,7 @@ def testAssembly():
     import math
 
     import JointObject
-    import DofPattern
+    from freecad.aet import DofPattern
 
     doc = App.newDocument("GarniturAsm")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -277,8 +277,8 @@ def testRefsMirror():
     import math
 
     import JointObject
-    import DofCore
-    import DofPattern
+    from freecad.aet import DofCore
+    from freecad.aet import DofPattern
 
     doc = App.newDocument("GarniturRefs")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -379,7 +379,7 @@ def testPatternFollows():
     """Original bewegt/gedreht: Anordnungen passen ihre Kopien an."""
     import UtilsAssembly
     import JointObject
-    import DofPattern
+    from freecad.aet import DofPattern
 
     doc = App.newDocument("Nachziehen")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -464,7 +464,7 @@ def testBoltGroup():
 
 
 def setSuffixes(on):
-    import AetLabel
+    from freecad.aet import AetLabel
 
     App.ParamGet(AetLabel.PARAM).SetBool(AetLabel.SUFFIXES, on)
 
@@ -474,9 +474,9 @@ def testNoSuffixes():
     import re
 
     import JointObject
-    import DofPattern
-    import AetLabel
-    import FstHole
+    from freecad.aet import DofPattern
+    from freecad.aet import AetLabel
+    from freecad.aet import FstHole
 
     App.ParamGet(AetLabel.PARAM).RemBool(AetLabel.SUFFIXES)
     dup = App.ParamGet("User parameter:BaseApp/Preferences/Document")
@@ -509,7 +509,7 @@ def testNoSuffixes():
     check("Ohne Zusaetze: Muster heissen wie das Teil", names([pat, mir]) == ["Lasche"] * 2, str(names([pat, mir])))
     check("FreeCAD-Einstellung 'doppelte Bezeichnungen' bleibt unveraendert",
           not dup.GetBool("DuplicateLabels", False))
-    import AetPrefs
+    from freecad.aet import AetPrefs
 
     doc.UndoMode = 1
     AetPrefs.apply(True)
@@ -569,8 +569,8 @@ def testFollowers():
     import math
 
     import JointObject
-    import DofPattern
-    import DofCore
+    from freecad.aet import DofPattern
+    from freecad.aet import DofCore
 
     doc = App.newDocument("Folge")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -707,8 +707,8 @@ def testFollowers():
           "{} / ΔV={:.1f}".format(len(G.followersOf(part)), vb - bot.Shape.Volume))
 
     # Teil bewegt sich (wie durch den Solver nach den Bohrungen): nachbohren
-    import DofCore
-    import FstHole
+    from freecad.aet import DofCore
+    from freecad.aet import FstHole
 
     axis = G.garniturFrame(G.dataOf(part)).Base
     probe = App.Vector(axis.x, axis.y, -7.5)  # Mitte des unteren Blechs
@@ -813,7 +813,7 @@ def testDiameterChange():
 
 def testSimplified():
     """Vereinfachte Darstellung: gleiche Laengen und Lagen, einfache Koerper, Gruppe schaltet alle."""
-    import FstSimple
+    from freecad.aet import FstSimple
 
     doc = App.newDocument("Einfach")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -956,7 +956,7 @@ def testSnap():
     check("Runden auf 2,5", G.snapValue(23.9, 2.5) == 25.0 and G.snapValue(-1.2, 2.5) == 0.0)
     # Beschriftung (reine Bildschirm-Geometrie, ohne GUI pruefbar)
     try:
-        import FstGarniturGui as GG
+        from freecad.aet import FstGarniturGui as GG
     except Exception:
         return
     w, h = GG.textWidth("12,5"), GG.TEXT_SIZE
@@ -1002,8 +1002,8 @@ def testEdgeSnap():
 def testRefRepair():
     """Verlorene Bezuege nach einem Ausschnitt ueber die Geometrie wiederfinden."""
     import JointObject
-    import DofCore
-    import AetRefs
+    from freecad.aet import DofCore
+    from freecad.aet import AetRefs
 
     def setup(name):
         doc = App.newDocument(name)
@@ -1130,7 +1130,7 @@ def testRefRepair():
 
 def testManualDelete(doc, pat, pg):
     """Kopie von Hand geloescht: Anzahl in Gruppe und Muster zieht nach, auch bei Rueckgaengig."""
-    import DofPattern
+    from freecad.aet import DofPattern
 
     class Observer:  # wie DofGui._DeleteObserver (dort nur mit GUI)
         def slotChangedObject(self, obj, prop):
@@ -1164,7 +1164,7 @@ def testManualDelete(doc, pat, pg):
 def testPartGroup():
     """Original und Kopien in einer Gruppe; alte Dateien; Aufloesen."""
     import JointObject
-    import DofPattern
+    from freecad.aet import DofPattern
 
     doc = App.newDocument("Gruppe")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -1181,7 +1181,7 @@ def testPartGroup():
     check("Gruppe: Winkel (3×)", pg is not None and pg.Label == "Winkel (3×)", pg.Label if pg else "-")
     xs = sorted(round(c.Placement.Base.x) for c in pat.Copies)
     check("Gruppe: Kopien an der richtigen Stelle", xs == [150, 300], str(xs))
-    import MassCost
+    from freecad.aet import MassCost
     names = sorted(p["name"] for p in MassCost.collect_parts([(asm, "a")]))
     check("Kosten: Gruppenteile nicht doppelt", len(names) == 3, str(names))
     # alte Datei: alles direkt in der Baugruppe
@@ -1214,7 +1214,7 @@ def testPartGroup():
 def testBimParts():
     """Arch/BIM-Bauteile (Subtractions): ein Bohrungskoerper je Bauteil, ohne eigenen Bohrungskoerper der Garnitur."""
     import Arch
-    import FstHole
+    from freecad.aet import FstHole
 
     doc = App.newDocument("GarniturBim")
 
@@ -1298,8 +1298,8 @@ def testFileWithoutAet():
     import zipfile
 
     import JointObject
-    import DofCore
-    import DofPattern
+    from freecad.aet import DofCore
+    from freecad.aet import DofPattern
 
     doc = App.newDocument("OhneAET")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
@@ -1375,7 +1375,7 @@ def _ncArea(pts):
 
 def testNcExport():
     """DSTV-NC-Export: Lage im Raum, Konturen mit Boegen, Bohrungen, Sackloch, Werkstoff, Stueckzahl."""
-    import NcExport as N
+    from freecad.aet import NcExport as N
 
     doc = App.newDocument("NcExport")
 
@@ -1613,7 +1613,7 @@ def testNcExport():
     check("NC-Export: nur Abwicklungen ausgewählt wie bisher", [(o.Name, q) for o, q, _d in N.exportJobs([unf])[0]] == [("W1_Unfold", 1)])
     # fehlende Abwicklung mit SheetMetal erstellen (hier ein Ersatz, SheetMetal fehlt in der CI)
     import types
-    import NcUnfold as U
+    from freecad.aet import NcUnfold as U
 
     calls = []
 
@@ -1668,7 +1668,7 @@ def testNcExport():
     p2_ = N.numberParts([lnk], {"mode": "renew", "start": 40})[0]["pos"]
     check("Nummerierung: neue Nummer ersetzt die alte in der Bezeichnung",
           p2_ == "40" and orig.Label == "Halter [40]" and lnk.Label == "Halter 002 [40]", lnk.Label)
-    import AetLabel
+    from freecad.aet import AetLabel
 
     orig.Label, lnk.Label = "Halter [Pos 40]", "Halter 002 [Pos 40]"
     AetLabel.updateOld(doc)
@@ -1684,14 +1684,14 @@ def testNcExport():
     check("Nummerierung: altes Format ersetzt, eigene Klammern im Namen bleiben",
           orig.Label == "Halter [40]" and first.startswith("Blech [S355] [") and user.Label.startswith("Blech [S355] [P")
           and AetLabel.strip(user) == "Blech [S355]", orig.Label + " | " + first + " | " + user.Label)
-    import DofCore
+    from freecad.aet import DofCore
 
     DofCore.autoLabel(lnk, "Halter", new=True)
     used = lnk.Label
     DofCore.autoLabel(lnk, "Halter")
     check("Nummerierung: automatische Kopien-Namen behalten die Position",
           DofCore.baseName(lnk) == "Halter" and lnk.Label.endswith("[40]") and lnk.Label == used, lnk.Label)
-    import AetLabel
+    from freecad.aet import AetLabel
 
     a1, a2, a3 = (feat("Gleich{}".format(i), Part.makeBox(90 + i, 41, 6)) for i in range(3))
     for o in (a1, a2):
@@ -1721,7 +1721,7 @@ def testNcExport():
 
 def testPropertyGroups():
     """Alte Rubriken (AET4FreeCAD ...) werden beim Laden zu "AET"."""
-    import AetLazy
+    from freecad.aet import AetLazy
 
     doc = App.newDocument("Rubrik")
     o = doc.addObject("App::FeaturePython", "O")
@@ -1745,8 +1745,8 @@ def testPropertyGroups():
 
 def testNcAssembly():
     """Baugruppen-Nummern: deckungsgleiche Baugruppen gleich, Garnituren zaehlen nicht."""
-    import NcAssembly as A
-    import NcExport as N
+    from freecad.aet import NcAssembly as A
+    from freecad.aet import NcExport as N
 
     doc = App.newDocument("NcAsm")
     base = Part.makeBox(200, 100, 10).cut(Part.makeCylinder(9, 10, App.Vector(40, 30, 0)))
@@ -1860,7 +1860,7 @@ def testNcAssembly():
 
 def testNcOptions():
     """Startnummer der Teile: Vorgabe 1001, selbst gewaehlte bleibt."""
-    import NcExport as N
+    from freecad.aet import NcExport as N
 
     check("Startnummer: Vorgabe 1001 für Teile, 1 für Baugruppen",
           DEFAULT_START == 1001 and N.options()["asm_start"] == 1, str(DEFAULT_START))
@@ -1881,8 +1881,8 @@ def testNcOptions():
 
 def testNcScope():
     """Nur Auswahl oder ganzes Modell nummerieren; verglichen wird mit dem ganzen Modell."""
-    import NcAssembly as A
-    import NcExport as N
+    from freecad.aet import NcAssembly as A
+    from freecad.aet import NcExport as N
 
     doc = App.newDocument("NcScope")
 
@@ -1933,7 +1933,7 @@ def testImportWithOpenDoc():
     savedRestore = JointObject.Joint.onDocumentRestored
     doc = App.newDocument("ImportTest")
     doc.addObject("App::FeaturePython", "Obj")
-    spec = importlib.util.spec_from_file_location("DofCore_regress", os.path.join(HERE, "DofCore.py"))
+    spec = importlib.util.spec_from_file_location("freecad.aet.DofCore_regress", os.path.join(HERE, "DofCore.py"))
     mod = importlib.util.module_from_spec(spec)
     err = ""
     try:
@@ -1949,7 +1949,7 @@ def testImportWithOpenDoc():
 
 def testSelectPart():
     """Schalter "Ganze Teile auswaehlen": Bauteil zu einem angeklickten Element."""
-    from AetSelectPart import partPath
+    from freecad.aet.AetSelectPart import partPath
 
     lib = App.newDocument("SelectLib")
     sub = lib.addObject("Assembly::AssemblyObject", "Unter")
@@ -1991,12 +1991,122 @@ def testSelectPart():
         App.closeDocument(lib.Name)
 
 
+def testEnumLanguage():
+    """Auswahlwerte folgen der Oberflaechensprache, Dateien bleiben in jeder Sprache lesbar."""
+    from freecad.aet import AetI18n
+    from freecad.aet import DofCore
+    from freecad.aet import DofPattern
+
+    def language(code):
+        AetI18n._lang, AetI18n._table = code, None
+
+    old = AetI18n.language()
+    path = os.path.join(tempfile.mkdtemp(), "sprache.FCStd")
+    doc = App.newDocument("Sprache")
+    try:
+        asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+        asm.newObject("Assembly::JointGroup", "Joints")
+        a = plateBody(doc, "BlechA", 0, 10, parent=asm)
+        b = plateBody(doc, "BlechB", 10, 10, parent=asm)
+        doc.recompute()
+        dj = DofCore.createDofJoint(asm, [a, ["Face1", "Vertex1"]], [b, ["Face1", "Vertex1"]])
+        DofCore.setAxisMode(dj, "Element")
+        pat = DofPattern.createPattern(asm, b, "Radial")
+        part = G.create(doc, asm.Name, "BlechB." + topFaceName(b.Shape, 20))
+        data = G.dataOf(part)
+        G.setClearance(data, "grob")
+        G.setHoleOverride(data, a.Name, "fein")
+        G.setHoleOverride(data, b.Name, "2")
+        G.rebuild(part)
+        names = dj.Name, pat.Name, data.Name
+        frames = [f.toMatrix() for f in DofCore.frames(dj)]
+        want = {
+            "de": ("Element", "Radial", "grob", ["fein", "2"]),
+            "en": ("Element", "Polar", "coarse", ["fine", "2"]),
+        }
+        for code in ("de", "en", "de"):  # vorher jeweils in der anderen Sprache gespeichert
+            doc.saveAs(path)
+            App.closeDocument(doc.Name)
+            language(code)
+            doc = App.openDocument(path)
+            dj, pat, data = [doc.getObject(n) for n in names]
+            shown = (dj.AxisMode, pat.PatternType, data.HoleClearance,
+                     [e.split("=")[1] for e in data.HoleOverrides])
+            check("Auswahlwerte in der Oberflächensprache ({})".format(code), shown == want[code], str(shown))
+            keys = (DofCore.axisMode(dj), DofPattern.patternType(pat), G.clearance(data),
+                    sorted(G.holeOverrides(data).values()))
+            check("Gleiche Bedeutung ({})".format(code), keys == ("Element", "Radial", "grob", ["2", "fein"]), str(keys))
+            check("Bohrungen und Achsen unverändert ({})".format(code),
+                  near(G.holeDiameter(data.Diameter, G.clearance(data)), 14.5)
+                  and near(G.holeDiameterFor(data, "BlechA"), 13) and near(G.holeDiameterFor(data, "BlechB"), 14)
+                  and all(near(x, y, 1e-6) for f, m in zip(DofCore.frames(dj), frames)
+                          for x, y in zip(f.toMatrix().A, m.A)))
+            check("Nach dem Öffnen nichts zu berechnen ({})".format(code),
+                  not [o.Name for o in (dj, pat, data) if "Touched" in o.State],
+                  str([(o.Name, o.State) for o in (dj, pat, data)]))
+    finally:
+        language(old)
+        App.closeDocument(doc.Name)
+
+
+def testMigrateDocument():
+    """tools/migrate_document.py: Datei mit den Modulnamen bis 0.8.2 umstellen."""
+    import zipfile
+
+    import migrate_document
+    from freecad.aet import AetLazy
+    from freecad.aet import DofPattern
+
+    doc = App.newDocument("Umstellung")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    asm.newObject("Assembly::JointGroup", "Joints")
+    plateBody(doc, "BlechA", 0, 10, parent=asm)
+    b = plateBody(doc, "BlechB", 10, 10, parent=asm)
+    doc.recompute()
+    pat = DofPattern.createPattern(asm, b, "Rechteck")
+    DofPattern.syncPattern(pat)
+    G.create(doc, asm.Name, "BlechB." + topFaceName(b.Shape, 20))
+    doc.recompute()
+
+    def modules(d):
+        return {o.Name: type(o.Proxy).__module__ + "." + type(o.Proxy).__name__
+                for o in d.Objects if getattr(o, "Proxy", None) is not None}
+
+    want = modules(doc)
+    folder = tempfile.mkdtemp()
+    new, path = os.path.join(folder, "neu.FCStd"), os.path.join(folder, "alt.FCStd")
+    doc.saveAs(new)
+    App.closeDocument(doc.Name)
+    with zipfile.ZipFile(new) as src, zipfile.ZipFile(path, "w") as dst:
+        for i in src.infolist():
+            dst.writestr(i, src.read(i).replace(b'module="freecad.aet.', b'module="'))
+    before = open(path, "rb").read()
+
+    doc = App.openDocument(path)
+    lost = AetLazy.withoutProxy(doc)
+    check("Alte Datei wird erkannt", len(lost) >= 3,
+          str([o.Name for o in lost]))
+    App.closeDocument(doc.Name)
+
+    n, backup = migrate_document.migrate(path)
+    check("Umstellung: Original gesichert", n >= 3 and open(backup, "rb").read() == before, "{} {}".format(n, backup))
+    with zipfile.ZipFile(path) as z, zipfile.ZipFile(new) as z0:
+        same = z.namelist() == z0.namelist() and all(z.read(x) == z0.read(x) for x in z.namelist())
+    check("Umstellung: sonst unveraendert", same)
+    doc = App.openDocument(path)
+    check("Umstellung: alle Objekte wieder mit Funktion", modules(doc) == want and not AetLazy.withoutProxy(doc),
+          str(set(modules(doc).values())))
+    App.closeDocument(doc.Name)
+    check("Zweiter Lauf aendert nichts", migrate_document.migrate(path) == (0, None) and len(os.listdir(folder)) == 3,
+          str(os.listdir(folder)))
+
+
 def run():
-    import AetLabel
+    from freecad.aet import AetLabel
 
     before = AetLabel.suffixes()
     setSuffixes(True)
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcOptions, testNcScope, testSelectPart):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcOptions, testNcScope, testSelectPart, testEnumLanguage, testMigrateDocument):
         try:
             t()
         except Exception:

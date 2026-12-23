@@ -14,10 +14,10 @@ import json
 import FreeCAD as App
 import Part
 
-import FstGarnitur as G
-import NcExport as N
-import NcShape as S
-from AetI18n import tr, trf
+from . import FstGarnitur as G
+from . import NcExport as N
+from . import NcShape as S
+from .AetI18n import tr, trf
 
 POS_PROP = "AetAssemblyPosition"
 POS_DATA_PROP = "AetAssemblyData"

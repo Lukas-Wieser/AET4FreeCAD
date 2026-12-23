@@ -21,9 +21,9 @@ import re
 import FreeCAD as App
 import Part
 
-import AetLabel
-import NcShape
-from AetI18n import tr, trf
+from . import AetLabel
+from . import NcShape
+from .AetI18n import tr, trf
 
 DEFAULT_GRADE = "S235JR"
 DEFAULT_DENSITY = 7.85  # kg/dm3 (Stahl), wenn das Material keine Dichte hat

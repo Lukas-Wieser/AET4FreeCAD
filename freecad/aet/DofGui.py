@@ -12,12 +12,12 @@ from pivy import coin
 import JointObject
 import UtilsAssembly
 
-import DofCore
-import DofAnalysis
-import DofGlyphs
-from AetI18n import tr, trf
+from . import DofCore
+from . import DofAnalysis
+from . import DofGlyphs
+from .AetI18n import ROOT, tr, trf
 
-ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons")
+ICONS = os.path.join(ROOT, "icons")
 
 
 def icon(name):
@@ -149,7 +149,7 @@ def garniturNode(dj):
     """Haltebindung einer Garnitur: je Schraube die Achse durch das Klemmpaket
     und Ringe an Ober- und Unterseite (im Vordergrund). None, wenn keine Garnitur."""
     try:
-        import FstGarnitur as G
+        from . import FstGarnitur as G
     except ImportError:
         return None
     part = dj.Document.getObject(getattr(dj, G.HOLD_MARK, "") or "-")
@@ -570,7 +570,7 @@ class TaskDofJoint:
     def onAxisMode(self, idx):
         if self.busy or self.dj is None:
             return
-        self.dj.AxisMode = DofCore.AXIS_MODES[idx]
+        DofCore.setAxisMode(self.dj, DofCore.AXIS_MODES[idx])
         DofCore.captureCurrent(self.dj)
         self.apply()
 
@@ -683,7 +683,7 @@ class TaskDofJoint:
             )
         self.axisCombo.setEnabled(self.dj is not None)
         if self.dj is not None:
-            self.axisCombo.setCurrentIndex(DofCore.AXIS_MODES.index(self.dj.AxisMode))
+            self.axisCombo.setCurrentIndex(DofCore.AXIS_MODES.index(DofCore.axisMode(self.dj)))
 
     def _refreshDofs(self):
         try:
@@ -949,12 +949,12 @@ class CommandShowDof:
 # Aufgaben-Dialog des Assembly-Arbeitsbereichs (Liste "Randbedingungen")
 # ---------------------------------------------------------------------------
 
-DOF_TASK_COMMANDS = ["Separator", "DofJoint_Create", "DofJoint_ShowDof"]
+DOF_TASK_COMMANDS = ["Separator", "AET_DofJoint", "AET_ShowDof"]
 PATTERN_TASK_COMMANDS = [
     "Separator",
-    "DofJoint_PatternRect",
-    "DofJoint_PatternRadial",
-    "DofJoint_Mirror",
+    "AET_PatternRect",
+    "AET_PatternRadial",
+    "AET_Mirror",
 ]
 
 
@@ -971,9 +971,9 @@ class _ControlProxy:
     def addTaskWatcher(self, watchers):
         for w in watchers:
             cmds = getattr(w, "commands", None)
-            if cmds and "Assembly_CreateJointAngle" in cmds and "DofJoint_Create" not in cmds:
+            if cmds and "Assembly_CreateJointAngle" in cmds and "AET_DofJoint" not in cmds:
                 w.commands = list(cmds) + DOF_TASK_COMMANDS
-            elif cmds and "Assembly_Insert" in cmds and "DofJoint_PatternRect" not in cmds:
+            elif cmds and "Assembly_Insert" in cmds and "AET_PatternRect" not in cmds:
                 w.commands = list(cmds) + PATTERN_TASK_COMMANDS
         return self._real.addTaskWatcher(watchers)
 
@@ -1010,8 +1010,8 @@ def _onWorkbenchActivated(name):
 
 
 def register():
-    Gui.addCommand("DofJoint_Create", CommandCreateDofJoint())
-    Gui.addCommand("DofJoint_ShowDof", CommandShowDof())
+    Gui.addCommand("AET_DofJoint", CommandCreateDofJoint())
+    Gui.addCommand("AET_ShowDof", CommandShowDof())
 
 
 def _repairCheck(doc):
@@ -1028,14 +1028,14 @@ def _repairRun(doc):
 
 
 def _mirrorBodyCheck(doc):
-    import DofPattern
+    from . import DofPattern
 
     return bool(DofPattern.mirrorsToConvert(doc))
 
 
 def _mirrorBodyRun(doc):
     """Aeltere Dateien: gespiegelte Formen in Spiegelkoerper legen (ohne AET ladbar)."""
-    import DofPattern
+    from . import DofPattern
 
     n = DofPattern.convertMirrors(doc)
     if n:
@@ -1045,7 +1045,7 @@ def _mirrorBodyRun(doc):
 
 
 def _patternCheck(doc):
-    import DofPattern
+    from . import DofPattern
 
     return bool(DofPattern.stalePatterns(doc))
 
@@ -1053,13 +1053,13 @@ def _patternCheck(doc):
 def _patternRun(doc):
     """Muster, deren Original sich bewegt hat, neu spiegeln bzw. anordnen. Die feste
     Bindung allein wuerde die Kopie nur mit dem Original mitfuehren."""
-    import DofPattern
+    from . import DofPattern
 
     pats = DofPattern.stalePatterns(doc)
     if not pats:
         return False
     try:
-        import FstGarnitur
+        from . import FstGarnitur
         ctx = FstGarnitur.batch(doc)  # ein Recompute fuer alle Garnituren statt je Garnitur eines
     except ImportError:
         import contextlib
@@ -1093,7 +1093,7 @@ class _DeleteObserver:
         try:
             if getattr(obj.Document, "Restoring", False):
                 return
-            import DofPattern
+            from . import DofPattern
 
             DofPattern.updateCounts(obj, prop)
         except Exception as e:
@@ -1124,7 +1124,7 @@ class _DeleteObserver:
         if name not in App.listDocuments():
             return
         doc = App.getDocument(name)
-        import AetRecompute
+        from . import AetRecompute
 
         busy = AetRecompute._observer is not None and name in AetRecompute._observer.running
         if busy or getattr(doc, "Restoring", False):
@@ -1162,7 +1162,7 @@ _lostReported = set()
 def _refsCheck(doc):
     """Geometrie gueltiger Bezuege merken; faellig, wenn ein verlorener Bezug
     wiedergefunden werden kann. Nicht wiederzufindende einmal melden."""
-    import AetRefs
+    from . import AetRefs
 
     AetRefs.record(doc)
     for o, prop in AetRefs.lost(doc):
@@ -1178,7 +1178,7 @@ def _refsCheck(doc):
 
 
 def _refsRun(doc):
-    import AetRefs
+    from . import AetRefs
 
     done = AetRefs.repair(doc)
     for o, prop, old, new in done:
@@ -1201,7 +1201,7 @@ def _markersCheck(doc):
 
 
 def registerFollowUps():
-    import AetRecompute
+    from . import AetRecompute
 
     AetRecompute.register(AetRecompute.Task("DoF-Anzeige", _markersCheck, lambda doc: False))
     AetRecompute.register(AetRecompute.Task("Bezüge", _refsCheck, _refsRun, waitForDialog=True))

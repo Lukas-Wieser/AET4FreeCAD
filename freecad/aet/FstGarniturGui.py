@@ -7,10 +7,10 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 from pivy import coin
 
-import DofGlyphs
-import FstGarnitur as G
-from AetI18n import tr
-from DofGui import icon, padSpin
+from . import DofGlyphs
+from . import FstGarnitur as G
+from .AetI18n import tr
+from .DofGui import icon, padSpin
 
 CMD = "AET_Garnitur"
 MARK = (0.95, 0.55, 0.05)
@@ -721,7 +721,7 @@ class TaskGarnitur:
         self.clearance = QtWidgets.QComboBox()
         for c in G.CLEARANCES:
             self.clearance.addItem(tr(c), c)
-        self.clearance.setCurrentIndex(max(0, self.clearance.findData(d.HoleClearance)))
+        self.clearance.setCurrentIndex(max(0, self.clearance.findData(G.clearance(d))))
         g.addWidget(self.holes, 0, 0, 1, 2)
         g.addWidget(QtWidgets.QLabel(tr("Standard (ISO 273):")), 1, 0)
         g.addWidget(self.clearance, 1, 1)
@@ -814,7 +814,7 @@ class TaskGarnitur:
         d.HeadSide = self.head.types()
         d.NutSide = self.nut.types()
         d.MakeHoles = self.holes.isChecked()
-        d.HoleClearance = self.clearance.currentData()
+        G.setClearance(d, self.clearance.currentData())
         if d.PatternX != self.patX.text():
             d.PatternX = self.patX.text()
         if d.PatternY != self.patY.text():
@@ -1099,7 +1099,7 @@ class _CleanupObserver:
         if name not in App.listDocuments():
             return
         doc = App.getDocument(name)
-        import AetRecompute
+        from . import AetRecompute
 
         busy = AetRecompute._observer is not None and name in AetRecompute._observer.running
         # Stapel eines Skripts (z. B. Nodus): erst danach aufraeumen, sonst laeuft das zwischen jedem Skriptbefehl
@@ -1134,21 +1134,21 @@ _cleanup = None
 
 
 def registerCleanup():
-    """Aufraeumen nach dem Loeschen und beim Oeffnen; schon beim GUI-Start (InitGui),
+    """Aufraeumen nach dem Loeschen und beim Oeffnen; schon beim GUI-Start (init_gui),
     nicht erst mit der Fasteners Workbench."""
     global _cleanup
     if _cleanup is None:
         _cleanup = _CleanupObserver()
         App.addDocumentObserver(_cleanup)
     # Nachbohren, wenn der Solver Teile bewegt hat (gesammelt, nach dem Dialog)
-    import AetRecompute
+    from . import AetRecompute
 
     AetRecompute.register(AetRecompute.Task("Bohrungen", _holesCheck, _holesRun, waitForDialog=True))
     AetRecompute.install()
 
 
 def _holesCheck(doc):
-    import FstHole
+    from . import FstHole
 
     return bool(FstHole.staleHoles(doc))
 
@@ -1156,7 +1156,7 @@ def _holesCheck(doc):
 def _holesRun(doc):
     """Der Assembly-Solver bewegt Teile am Ende des Recompute, also nachdem die
     Bohrungen geschnitten wurden: veraltete Bohrungen neu berechnen."""
-    import FstHole
+    from . import FstHole
 
     stale = FstHole.staleHoles(doc)
     for o in stale:

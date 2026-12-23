@@ -48,6 +48,11 @@ Workbench ein, daher **nach jedem Fasteners-Update** prüfen, ob Garnitur und
 Nieten noch funktionieren. Falls nicht, Advanced Engineering Tools aktualisieren bzw. neu
 installieren (Addon-Manager) und FreeCAD neu starten.
 
+**Dateien aus Version 0.8.2 oder älter** vor dem Öffnen einmal umstellen, sonst sind
+Bindungen, Anordnungen und Garnituren darin ohne Funktion:
+`python tools/migrate_document.py Modell.FCStd`, oder das Skript in FreeCAD als Makro
+ausführen. Das Original bleibt als Kopie erhalten.
+
 <details>
 <summary>Manuell (für die Entwicklung)</summary>
 

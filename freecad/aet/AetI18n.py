@@ -16,8 +16,7 @@ import os
 
 import FreeCAD as App
 
-HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
-ROOT = os.path.dirname(HERE)  # Add-on-Ordner
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # Add-on-Ordner (enthaelt freecad/aet)
 I18N = os.path.join(ROOT, "i18n")
 SOURCE = "de"
 FALLBACK = "en"
@@ -97,3 +96,52 @@ def tr(text):
 def trf(text, *args, **kwargs):
     """Wie tr(), danach str.format."""
     return tr(text).format(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Auswahlwerte (App::PropertyEnumeration)
+#
+# Im Dokument steht die Liste in der Sprache, in der es zuletzt gespeichert
+# wurde. Der Code arbeitet mit den deutschen Schluesseln, zugeordnet wird ueber
+# die Position in der Liste. So bleiben Dateien in jeder Sprache lesbar.
+# ---------------------------------------------------------------------------
+
+
+def localizeEnum(obj, prop, keys):
+    """Auswahlliste in der Oberflaechensprache setzen, der gewaehlte Eintrag bleibt."""
+    texts = [tr(k) for k in keys]
+    if obj.getEnumerationsOfProperty(prop) != texts:
+        key = enumKey(obj, prop, keys)
+        setattr(obj, prop, texts)
+        setattr(obj, prop, tr(key))
+
+
+def enumKey(obj, prop, keys):
+    """Gewaehlter Eintrag als deutscher Schluessel."""
+    names = obj.getEnumerationsOfProperty(prop) or []
+    value = getattr(obj, prop)
+    i = names.index(value) if value in names else 0
+    return keys[i] if i < len(keys) else keys[0]
+
+
+def setEnumKey(obj, prop, keys, key):
+    """Eintrag ueber den deutschen Schluessel waehlen."""
+    setattr(obj, prop, obj.getEnumerationsOfProperty(prop)[keys.index(key)])
+
+
+_values = {}  # Uebersetzung -> Schluessel, je Schluesselliste
+
+
+def keyOf(text, keys):
+    """Deutscher Schluessel zu einem Wert in beliebiger Sprache, sonst None."""
+    keys = tuple(keys)
+    if keys not in _values:
+        res = {}
+        for fn in sorted(os.listdir(I18N)):
+            if fn.endswith(".json"):
+                t = _load(fn[:-5]) or {}
+                for k in keys:
+                    res.setdefault(t.get(k, k), k)
+        res.update((k, k) for k in keys)
+        _values[keys] = res
+    return _values[keys].get(text)

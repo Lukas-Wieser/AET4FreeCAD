@@ -13,12 +13,12 @@ import re
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from AetI18n import tr
+from .AetI18n import ROOT, tr
 
 COMMAND = "AET_SelectWholeParts"
 PARAM = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 KEY = "SelectWholeParts"
-ICON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", "SelectPart.svg")
+ICON = os.path.join(ROOT, "icons", "SelectPart.svg")
 
 _ELEMENT = re.compile(r"(Face|Edge|Vertex)\d+$")
 

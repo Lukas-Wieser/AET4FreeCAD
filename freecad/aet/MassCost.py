@@ -23,6 +23,8 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
+from .AetI18n import ROOT
+
 try:
     from PySide import QtWidgets
 except ImportError:  # sehr alte PySide-Varianten
@@ -37,7 +39,7 @@ _watcher = None
 
 
 def _tr(text):
-    from AetI18n import tr
+    from .AetI18n import tr
 
     return tr(text)
 
@@ -350,7 +352,7 @@ class CostBox(QtWidgets.QWidget):
                     self.title.setIconSize(button.iconSize())
                     break
         import os
-        self.title.setIcon(QtGui.QIcon(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons", "Cost.svg")))
+        self.title.setIcon(QtGui.QIcon(os.path.join(ROOT, "icons", "Cost.svg")))
         self.fold = QtWidgets.QLabel()
         self.fold.setProperty("fold", True)
         self.fold.setFixedSize(16, 16)

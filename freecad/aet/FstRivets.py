@@ -16,11 +16,10 @@ import glob
 import math
 import os
 
-from AetI18n import tr, trf
+from .AetI18n import ROOT, tr, trf
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Add-on-Ordner (dieses Modul liegt in aet/)
-DATA_DIR = os.path.join(_ROOT, "data", "rivets")
-ICON_DIR = os.path.join(_ROOT, "icons")
+DATA_DIR = os.path.join(ROOT, "data", "rivets")
+ICON_DIR = os.path.join(ROOT, "icons")
 
 FAMILY = "Niet"  # Objektname / Label-Endung, z. B. "3x10-Niet"
 GROUP = tr("Nieten")  # Werkzeugleiste / Menue

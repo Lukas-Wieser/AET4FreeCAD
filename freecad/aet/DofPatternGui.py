@@ -9,10 +9,10 @@ from pivy import coin
 import JointObject
 import UtilsAssembly
 
-import DofCore
-import DofPattern as P
-from AetI18n import tr, trf
-from DofGui import icon, padSpin, quantitySpin, refText
+from . import DofCore
+from . import DofPattern as P
+from .AetI18n import tr, trf
+from .DofGui import icon, padSpin, quantitySpin, refText
 
 ICON = {"Rechteck": "PatternRect.svg", "Radial": "PatternRadial.svg", "Spiegeln": "Mirror.svg"}
 
@@ -33,7 +33,7 @@ def startEditPattern(pat):
         return True
     assembly = DofCore.getAssembly(pat)
     if assembly is not None:
-        Gui.Control.showDialog(TaskPattern(assembly, pat.PatternType, pat))
+        Gui.Control.showDialog(TaskPattern(assembly, P.patternType(pat), pat))
     return True
 
 
@@ -80,7 +80,7 @@ def mirrorPlaneNode(base, normal, half):
         edge.addChild(node)
     sep.addChild(edge)
     # Normale
-    import DofGlyphs
+    from . import DofGlyphs
 
     sep.addChild(DofGlyphs.line(base, base + n * half * 0.5, PLANE_COLOR))
     return sep
@@ -127,13 +127,13 @@ def patternNode(pat, c, size):
 
     c: Mitte des Originals (System der Baugruppe), size: Groesse der Symbole."""
 
-    import DofGlyphs
+    from . import DofGlyphs
 
     sep = coin.SoSeparator()
     pts = [c]
     head = size * 0.25
     dot = size * 0.05
-    if pat.PatternType == "Rechteck":
+    if P.patternType(pat) == "Rechteck":
         dirs = []
         for d, n, s in ((pat.Dir1, pat.Count1, pat.Spacing1.Value), (pat.Dir2, pat.Count2, pat.Spacing2.Value)):
             d = App.Vector(d)
@@ -146,7 +146,7 @@ def patternNode(pat, c, size):
                 end = c + d * ((n - 1) * s)
                 sep.addChild(_solidLine([c, end], PLANE_COLOR, 3))
                 sep.addChild(_arrowHead(end, d * (1 if s > 0 else -1), head, PLANE_COLOR))
-    elif pat.PatternType == "Radial":
+    elif P.patternType(pat) == "Radial":
         axis = App.Vector(pat.AxisDir)
         axis = axis.normalize() if axis.Length > 1e-12 else App.Vector(0, 0, 1)
         a0 = App.Vector(pat.AxisBase)
@@ -206,7 +206,7 @@ class ViewProviderDofPattern:
                 c = asm.getGlobalPlacement().inverse().multVec(bb.Center)
             else:
                 c = bb.Center
-            if pat.PatternType != "Spiegeln":
+            if P.patternType(pat) != "Spiegeln":
                 top = coin.SoAnnotation()  # vor den Bauteilen, sonst in ihnen verdeckt
                 top.addChild(patternNode(pat, c, max(10.0, bb.DiagonalLength * 0.6)))
                 root.addChild(top)
@@ -232,7 +232,8 @@ class ViewProviderDofPattern:
         return "Standard"
 
     def getIcon(self):
-        return icon(ICON.get(getattr(self.Object, "PatternType", "Rechteck"), "PatternRect.svg"))
+        ptype = P.patternType(self.Object) if hasattr(self.Object, "PatternType") else "Rechteck"
+        return icon(ICON[ptype])
 
     def doubleClicked(self, vobj):
         return startEditPattern(vobj.Object)
@@ -807,17 +808,17 @@ class _PatternCommand:
 
 
 _PATTERNS = {
-    "DofJoint_PatternRect": (
+    "AET_PatternRect": (
         "Rechteck",
         tr("Rechteck-Anordnung"),
         tr("Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
     ),
-    "DofJoint_PatternRadial": (
+    "AET_PatternRadial": (
         "Radial",
         tr("Radial-Anordnung"),
         tr("Ein oder mehrere Bauteile um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
     ),
-    "DofJoint_Mirror": (
+    "AET_Mirror": (
         "Spiegeln",
         tr("Spiegeln"),
         tr("Ein oder mehrere Bauteile an einer Ebene spiegeln (eigene, gebundene Bauteile)."),
