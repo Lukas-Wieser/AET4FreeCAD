@@ -193,6 +193,26 @@ def collect(assemblies):
     return asms, parts
 
 
+def expand(objs):
+    """Baugruppen durch ihre Teile ersetzen, je Vorkommen einmal (fuer die Stueckzahl).
+    Was in einer ausgewaehlten Baugruppe liegt, zaehlt nicht noch einmal."""
+    asms = [o for o in objs if isAssembly(o)]
+    tops = [_linked(a) for a in asms]
+
+    def nested(o):
+        p = o.getParentGeoFeatureGroup() or o.getParentGroup()
+        return p is not None and (p in tops or nested(p))
+
+    parts = []
+    for a in asms:
+        if nested(a):
+            continue
+        for o, _solids in walk(a)[0]:
+            n = getattr(o, "ElementCount", 0) if o.TypeId == "App::Link" else 0
+            parts += [N.target(o)] * n if n else [o]
+    return parts + [o for o in objs if o not in asms and o not in parts]
+
+
 def numberAssemblies(assemblies, opts=None, log=None, progress=None):
     """Baugruppen (samt Unterbaugruppen) nummerieren; Ergebnis wie NcExport.number()."""
     say = log or (lambda _m: None)

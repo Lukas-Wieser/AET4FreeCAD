@@ -227,6 +227,8 @@ bei mehreren Teilen wird ein Ordner gewählt.
 - **Außenkontur (AK)** gegen, **Innenkonturen (IK)** im Uhrzeigersinn. Kreisbögen
   stehen als Radius mit Vorzeichen auf ihrem Anfangspunkt (positiv = gegen den
   Uhrzeigersinn, höchstens 180° je Bogen), andere Kurven als Polygon.
+- **Baugruppen**: Ist eine ausgewählt, werden ihre Teile mit Stückzahl ausgegeben
+  (ohne Garnituren, Schrauben und Unsichtbares), nicht die Baugruppe selbst.
 - **Kantbleche**: Gibt es im Modell eine SheetMetal-Abwicklung, wird sie ausgegeben
   (bei gespiegelten Teilen die des Originals). Fehlt sie, wird das Teil gemeldet.
 - **Bohrungen (BO)**: runde Durchgangsbohrungen. Sacklöcher werden gemeldet und

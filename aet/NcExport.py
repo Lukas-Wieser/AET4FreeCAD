@@ -741,7 +741,7 @@ def blankOf(obj):
 def exportJobs(objs):
     """Auswahl fuer den Export vorbereiten: (jobs, missing, errors).
     jobs: [(obj, Anzahl, plateData)]; gekantete Teile mit den Daten ihrer Abwicklung.
-    missing: Kantbleche ohne Abwicklung; errors: Meldungen zu den uebrigen Teilen.
+    missing: Kantbleche ohne Abwicklung; errors: [(obj, Meldung)] zu den uebrigen.
     Ist ein Teil und seine Abwicklung ausgewaehlt, zaehlt nur das Teil."""
     parts = [o for o in objs if not isBlank(o)]
     keys = {id(target(o)) for o in parts}
@@ -763,7 +763,7 @@ def exportJobs(objs):
                 data = plateData(blank)
             jobs.append((obj, qty, data))
         except Exception as e:
-            errors.append("{}: {}".format(obj.Label, e))
+            errors.append((obj, str(e)))
     return jobs, missing, errors
 
 

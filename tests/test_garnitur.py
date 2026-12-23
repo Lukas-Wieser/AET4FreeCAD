@@ -1589,7 +1589,7 @@ def testNcExport():
     check("NC-Export: Kantblech bekommt die Abwicklung (auch bei gleicher Nummer), Abwicklung zählt nicht extra",
           [(o.Name, q, d["length"], d["width"]) for o, q, d in jobs] == [("W1", 2, 160, 40)], str(jobs)[:200])
     check("NC-Export: Kantblech ohne Abwicklung gemeldet, Profil als Fehler",
-          [o.Name for o in missing] == ["W5"] and len(errors) == 1 and errors[0].startswith("W4"), str(errors))
+          [o.Name for o in missing] == ["W5"] and len(errors) == 1 and errors[0][0].Name == "W4", str(errors))
     wall = doc.addObject("Part::FeaturePython", "Kantung")
     wall.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
     wall.Shape = w4.Shape
@@ -1718,6 +1718,17 @@ def testNcAssembly():
     doc.recompute()
     r6 = A.numberAssemblies([link, a1])
     check("Baugruppen: Link zählt als dieselbe Baugruppe", len(r6) == 1 and r6[0]["pos"] == "B1", str(r6))
+    asm2 = doc.addObject("Assembly::AssemblyObject", "Zweimal")
+    for i in range(2):
+        lk = doc.addObject("App::Link", "Sub{}".format(i))
+        lk.LinkedObject = a1
+        asm2.addObject(lk)
+    doc.recompute()
+    jobs, missing, errors = N.exportJobs(A.expand([asm2]))
+    check("NC-Export: Baugruppe liefert ihre Teile mit Stückzahl, nicht sich selbst",
+          sorted((o.Name, q) for o, q, _d in jobs) == [("A1P", 2), ("A1R", 2)] and not missing and not errors, str(errors))
+    check("NC-Export: Teil und Unterbaugruppe der ausgewählten Baugruppe zählen nicht doppelt",
+          len(A.expand([asm2, a1.Group[0], asm2.Group[0]])) == 4)
     # Baugruppe aus Links auf Teile (ueblicher Assembly-Aufbau) = Baugruppe aus Kopien
     la = doc.addObject("Assembly::AssemblyObject", "LA")
     for i, o in enumerate(a1.Group):

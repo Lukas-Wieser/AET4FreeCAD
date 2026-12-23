@@ -84,8 +84,13 @@ def _targets(groups):
 def export(objs):
     """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
     Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst.
-    Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
-    jobs, missing, problems = N.exportJobs(objs)
+    Von Baugruppen werden nur die Teile ausgegeben. Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
+    parts = A.expand(objs)
+    jobs, missing, errors = N.exportJobs(parts)
+    # Teile aus Baugruppen, die keine Bleche sind (Kaufteile, Profile), nur kurz nennen
+    others = [o.Label for o, _e in errors if o not in objs]
+    note = trf("Kein ebenes Blech, nicht exportiert: {}", ", ".join(others)) if others else ""
+    problems = ["{}: {}".format(o.Label, e) for o, e in errors if o in objs]
     mw = Gui.getMainWindow()
     if missing:
         names = "\n".join("- " + o.Label for o in missing)
@@ -103,8 +108,8 @@ def export(objs):
         problems = [trf("{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.", o.Label)
                     for o in missing] + problems
     if not jobs:
-        if problems:
-            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems))
+        if problems or note:
+            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems + [note] * bool(note)))
         return
     targets = _targets([(o, q) for o, q, _d in jobs])
     if not targets:
@@ -133,6 +138,9 @@ def export(objs):
     text = trf("{} Datei(en) geschrieben.", len(written))
     if written:
         text += "\n" + os.path.dirname(written[0])
+    if note:
+        text += "\n\n" + note
+        _log(note)
     if problems:
         text += "\n\n" + "\n".join(problems)
         for p in problems:
@@ -448,8 +456,9 @@ class CommandNcExport:
         return App.ActiveDocument is not None and bool(Gui.Selection.getSelection())
 
     def Activated(self):
-        objs = _selection()
-        if not objs:
+        asms = [o for o in Gui.Selection.getSelection() if A.isAssembly(o)]
+        objs = asms + [o for o in _selection() if o not in asms]
+        if not A.expand(objs):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("DSTV-NC-Export"),
                                           tr("Bitte ein oder mehrere Bleche auswählen."))
             return

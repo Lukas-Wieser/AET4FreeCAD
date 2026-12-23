@@ -226,6 +226,8 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
   otherwise S235JR. **Weight** per metre from the material density (otherwise
   7.85 kg/dm³, aluminium 2.70).
 - **Quantity**: several links to the same part become one file with that quantity.
+- **Assemblies**: if one is selected, its parts are written with their quantity
+  (without bolt assemblies, fasteners and hidden objects), not the assembly itself.
 - **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
   parts the original's). Parts without one are reported.
 - Steps, chamfers and countersinks are rejected.
