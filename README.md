@@ -18,6 +18,7 @@ cost calculation in the *Mass Properties* dialog.
 | <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
 | <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Flat plates as DSTV NC file (.nc1) for cutting and drilling machines |
 | <img src="icons/NcNumber.svg" width="32"> | **Numbering** | Position numbers for equal plates (geometry comparison), used by the NC export |
+| <img src="icons/SelectPart.svg" width="32"> | **Select whole parts** | Switch: a click selects the whole part instead of a face, edge or vertex |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
 Its files are not changed; Advanced Engineering Tools hooks in when it is loaded.
@@ -92,6 +93,13 @@ when dimensions change.
 
 Switch it on and select a part. Blue arrows show free translations, orange rings
 free rotations, together with their number.
+
+## <img src="icons/SelectPart.svg" width="24"> Select whole parts
+
+Switch at the end of the Assembly toolbar. While it is on, a click in the 3D view
+selects the whole part of the assembly; Ctrl+click adds or removes parts. The
+setting is remembered. It only works in the Assembly workbench; while a task panel
+is open (e.g. when creating a joint), faces, edges and vertices stay selectable.
 
 ## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Patterns and mirror
 

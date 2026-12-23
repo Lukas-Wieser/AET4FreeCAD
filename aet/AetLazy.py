@@ -262,6 +262,12 @@ def registerCommands():
         _add(name, LazyCommand(pix, text, tip, _pattern(ptype)))
     registerNcExport()
     try:
+        import AetSelectPart
+
+        AetSelectPart.register()
+    except Exception as e:
+        App.Console.PrintWarning("Advanced Engineering Tools (Teileauswahl): {}\n".format(e))
+    try:
         import FstHook
 
         if FstHook.fastenersAvailable():
