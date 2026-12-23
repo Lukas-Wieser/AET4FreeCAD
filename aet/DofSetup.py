@@ -6,6 +6,7 @@ import FreeCADGui as Gui
 
 ASSEMBLY_TOOLBAR = "Assembly Joints"  # letzte Leiste des Assembly-Arbeitsbereichs
 ASSEMBLY_TOOLS = [
+    "AET_SelectWholeParts",
     "DofJoint_Create",
     "DofJoint_ShowDof",
     "DofJoint_PatternRect",
@@ -13,7 +14,6 @@ ASSEMBLY_TOOLS = [
     "DofJoint_Mirror",
     "AET_NcNumber",
     "AET_NcExport",
-    "AET_SelectWholeParts",
 ]
 
 
