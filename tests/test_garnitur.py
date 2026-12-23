@@ -1441,11 +1441,34 @@ def testNcExport():
           all(r["status"] == "unchanged" for r in N.numberParts([w1, w2, w3, w4, t1, t2, t3])))
     unf = doc.addObject("Part::FeaturePython", "W1_Unfold")
     unf.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
+    unf.addProperty("App::PropertyString", "KFactorStandard", "x", "")
     unf.Shape = Part.makeBox(160, 40, 5)
     unf.baseObject = (w1, ["Face1"])
     check("Nummerierung: Abwicklung hat die Nummer ihres gekanteten Teils",
           N.positionOf(unf) == pw["W1"] and N.numberParts([unf])[0]["pos"] == pw["W1"]
           and "AetPosition" not in unf.PropertiesList)
+    # NC-Export: Kantblech mit den Daten seiner Abwicklung, fehlende gemeldet
+    w5 = angle("W5", (75, 10, 0))
+    w5.addProperty("App::PropertyString", "BendType", "x", "")
+    jobs, missing, errors = N.exportJobs([w1, w2, unf, w5, w4])
+    check("NC-Export: Kantblech bekommt die Abwicklung (auch bei gleicher Nummer), Abwicklung zählt nicht extra",
+          [(o.Name, q, d["length"], d["width"]) for o, q, d in jobs] == [("W1", 2, 160, 40)], str(jobs)[:200])
+    check("NC-Export: Kantblech ohne Abwicklung gemeldet, Profil als Fehler",
+          [o.Name for o in missing] == ["W5"] and len(errors) == 1 and errors[0].startswith("W4"), str(errors))
+    wall = doc.addObject("Part::FeaturePython", "Kantung")
+    wall.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
+    wall.Shape = w4.Shape
+    wall.baseObject = (w5, ["Face1"])
+    check("NC-Export: Kantung ohne Body ist keine Abwicklung",
+          N.unfoldedPart(wall) is wall and not N.isBlank(wall) and N.blankOf(w5) is None)
+    mir = doc.addObject("App::FeaturePython", "Spiegel")
+    mir.addProperty("App::PropertyLink", "Source", "x", "")
+    mir.addProperty("App::PropertyStringList", "HoleSources", "x", "")
+    mir.Source = w1
+    w3.addProperty("App::PropertyLink", "AetMirror", "AET", "")
+    w3.AetMirror = mir
+    check("NC-Export: gespiegeltes Kantblech nutzt die Abwicklung des Originals", N.blankOf(w3) is unf)
+    check("NC-Export: nur Abwicklungen ausgewählt wie bisher", [(o.Name, q) for o, q, _d in N.exportJobs([unf])[0]] == [("W1_Unfold", 1)])
     # Nummer am Ende der Bezeichnung (Original und Links), ersetzt statt verdoppelt
     orig = feat("Halter", Part.makeBox(80, 40, 6).cut(Part.makeCylinder(3, 6, App.Vector(13, 11, 0))))
     lnk = doc.addObject("App::Link", "HalterLink")

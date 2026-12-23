@@ -83,17 +83,36 @@ def _targets(groups):
 
 def export(objs):
     """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
-    Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst."""
-    groups = N.groupByPosition(N.groupSelection(objs))
-    if not groups:
+    Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst.
+    Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
+    jobs, missing, problems = N.exportJobs(objs)
+    mw = Gui.getMainWindow()
+    if missing:
+        names = "\n".join("- " + o.Label for o in missing)
+        App.Console.PrintWarning("DSTV: {}\n".format(trf("Kantbleche ohne Abwicklung:\n{}", names)))
+        if jobs:
+            btn = QtWidgets.QMessageBox.StandardButton
+            ans = QtWidgets.QMessageBox.question(
+                mw, tr("DSTV-NC-Export"),
+                trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
+                + trf("Die übrigen {} Teil(e) trotzdem exportieren?", len(jobs)),
+                btn.Yes | btn.No,
+            )
+            if ans != btn.Yes:
+                return
+        problems = [trf("{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.", o.Label)
+                    for o in missing] + problems
+    if not jobs:
+        if problems:
+            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems))
         return
-    targets = _targets(groups)
+    targets = _targets([(o, q) for o, q, _d in jobs])
     if not targets:
         return
-    written, problems = [], []
-    for obj, qty, path in targets:
+    written = []
+    for (obj, qty, path), (_o, _q, blank) in zip(targets, jobs):
         try:
-            data, g = N.writeNc1(obj, path, qty, log=_log, pos=N.positionOf(obj))
+            data, g = N.writeNc1(obj, path, qty, log=_log, data=blank, pos=N.positionOf(obj))
         except N.NcError as e:
             problems.append("{}: {}".format(obj.Label, e))
             continue
@@ -111,7 +130,6 @@ def export(objs):
         if data["blind"]:
             problems.append(trf("{}: {} Sackloch/Sacklöcher nicht ausgegeben (DSTV-Bohrungen gehen durch)",
                                 obj.Label, len(data["blind"])))
-    mw = Gui.getMainWindow()
     text = trf("{} Datei(en) geschrieben.", len(written))
     if written:
         text += "\n" + os.path.dirname(written[0])

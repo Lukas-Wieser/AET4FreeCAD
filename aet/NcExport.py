@@ -670,9 +670,21 @@ def target(obj):
         return obj
 
 
+def isBlank(obj):
+    """SheetMetal-Abwicklung (oder Link darauf). "baseObject" allein genuegt nicht: das
+    haben auch die uebrigen SheetMetal-Objekte (Kantung usw.)."""
+    t = target(obj)
+    return "baseObject" in t.PropertiesList and (
+        type(getattr(t, "Proxy", None)).__name__ == "SMUnfold" or "KFactorStandard" in t.PropertiesList)
+
+
 def unfoldedPart(obj):
-    """Gekantetes Teil hinter einer SheetMetal-Abwicklung, sonst obj selbst."""
-    base = getattr(target(obj), "baseObject", None)
+    """Gekantetes Teil hinter einer SheetMetal-Abwicklung (bzw. Body eines seiner
+    PartDesign-Schritte), sonst obj selbst."""
+    t = target(obj)
+    if not isBlank(obj) and not t.isDerivedFrom("PartDesign::Feature"):
+        return obj  # z. B. Kantung ohne Body: ist selbst das Teil
+    base = getattr(t, "baseObject", None)
     if isinstance(base, (list, tuple)) and base and base[0] is not None:
         f = base[0]
         if f.TypeId.startswith("SheetMetal") or f.isDerivedFrom("PartDesign::Feature"):
@@ -680,6 +692,79 @@ def unfoldedPart(obj):
             return body if body is not None and body.TypeId == "PartDesign::Body" else f
         return f
     return obj
+
+
+def isSheetMetal(obj):
+    """Mit SheetMetal gekantetes Teil (auch gespiegelt)."""
+    t = _mirrorSources(obj)[-1]
+    for f in [t] + list(getattr(t, "Group", []) or []):
+        if type(getattr(f, "Proxy", None)).__module__.startswith("SheetMetal"):
+            return True
+        if "BendType" in f.PropertiesList or "fillGaps" in f.PropertiesList:
+            return True
+    return False
+
+
+def _mirrorSources(obj):
+    """[Original hinter obj, dessen Spiegel-Quelle, deren Quelle, ...]."""
+    out = [target(obj)]
+    while True:
+        t = out[-1]
+        mirror = getattr(t, "AetMirror", None) or t  # Spiegelkoerper -> Spiegel-Objekt
+        src = getattr(mirror, "Source", None) if "HoleSources" in mirror.PropertiesList else None
+        if src is None or any(target(src) is x for x in out):
+            return out
+        out.append(target(src))
+
+
+def blankOf(obj):
+    """Abwicklung zu einem gekanteten Teil oder None. Gesucht wird am Teil selbst, dann am
+    Original einer Spiegelung (der Zuschnitt ist derselbe, nur die Kantrichtung ist
+    umgekehrt), dann an Teilen mit derselben Positionsnummer."""
+    sources = _mirrorSources(obj)
+    blanks = []
+    docs = {d.Name: d for d in [obj.Document] + [s.Document for s in sources]}
+    for doc in docs.values():
+        for x in doc.Objects:
+            if x.TypeId != "App::Link" and isBlank(x):
+                shape = getattr(x, "Shape", None)
+                if shape is not None and not shape.isNull() and shape.Solids:
+                    blanks.append(x)
+    for s in sources:
+        for b in blanks:
+            if target(unfoldedPart(b)) is s:
+                return b
+    pos = positionOf(obj)
+    return next((b for b in blanks if pos and positionOf(b) == pos), None)
+
+
+def exportJobs(objs):
+    """Auswahl fuer den Export vorbereiten: (jobs, missing, errors).
+    jobs: [(obj, Anzahl, plateData)]; gekantete Teile mit den Daten ihrer Abwicklung.
+    missing: Kantbleche ohne Abwicklung; errors: Meldungen zu den uebrigen Teilen.
+    Ist ein Teil und seine Abwicklung ausgewaehlt, zaehlt nur das Teil."""
+    parts = [o for o in objs if not isBlank(o)]
+    keys = {id(target(o)) for o in parts}
+    nums = {positionOf(o) for o in parts} - {None}
+    objs = [o for o in objs if not isBlank(o)
+            or not (id(target(unfoldedPart(o))) in keys or positionOf(o) in nums)]
+    jobs, missing, errors = [], [], []
+    for obj, qty in groupByPosition(groupSelection(objs)):
+        try:
+            try:
+                data = plateData(obj)
+            except NcError:
+                blank = None if isBlank(obj) else blankOf(obj)
+                if blank is None:
+                    if isSheetMetal(obj) and not isBlank(obj):
+                        missing.append(obj)
+                        continue
+                    raise
+                data = plateData(blank)
+            jobs.append((obj, qty, data))
+        except Exception as e:
+            errors.append("{}: {}".format(obj.Label, e))
+    return jobs, missing, errors
 
 
 def _holder(obj):
