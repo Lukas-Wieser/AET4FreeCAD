@@ -108,6 +108,7 @@ def make(doc, job, r, progress=None):
     old = S.pageFor(doc, job.key())
     if old is not None and getattr(old, S.LOCK, False):
         return old, None
+    r = S.prepare(r)
     if job.kind == "asm":
         d = DA.assemblyDrawing(job.obj, job.qty, r, progress)
     else:

@@ -20,6 +20,13 @@ def textWidth(text, size):
     return 0.66 * size * max(len(text or ""), 1)
 
 
+def dimWidth(text, size, r):
+    """Breite eines Masstextes. Die Schrift der Masse stammt aus den TechDraw-Einstellungen;
+    mit Oberflaeche ist sie ausgemessen (r["metrics"], siehe DrwSheet.prepare)."""
+    metrics = r.get("metrics")
+    return metrics(text, size)[0] if metrics else textWidth(text, size)
+
+
 def grouped(coords, group=True):
     """Abschnitte einer Kette [(a, b, Anzahl)]; ab drei gleiche Abstaende zusammen."""
     segs = [[a, b, 1] for a, b in zip(coords, coords[1:])]
@@ -131,7 +138,7 @@ class ViewLayout:
             a, b = self._pt(d.a), self._pt(d.b)
             length = math.dist(d.a, d.b)
             u = ((d.b[0] - d.a[0]) / length, (d.b[1] - d.a[1]) / length)
-            tw = textWidth(num(length, self.r["decimals"]), size)
+            tw = dimWidth(num(length, self.r["decimals"]), size, self.r)
             box = None
             along = 0.0
             if length * self.scale < tw + 1.5:  # zu schmal: Text neben dem Mass
@@ -174,7 +181,7 @@ class ViewLayout:
                     text = num(b - a, r["decimals"])
                     if n > 1:
                         text = "{}x{} ({})".format(n, num((b - a) / n, r["decimals"]), text)
-                    width = textWidth(text, size) + 1.5
+                    width = dimWidth(text, size, r) + 1.5
                     mid = (a + b) / 2 * self.scale
                     room = (b - a) * self.scale
                     if not base and room < width:
@@ -288,7 +295,7 @@ class ViewLayout:
                 self.labels.append(PlacedLabel(lab, best[1], best[2]))
                 self._claim(best[3])
                 continue
-            tw = textWidth(lab.text, size)
+            tw = dimWidth(lab.text, size, self.r)
             best = None
             for dist in (6.0, 9.0, 13.0, 18.0, 25.0, 34.0, 45.0):
                 for deg in (45, 30, 60, 135, 150, 120, -45, -30, -135, -150, 75, 105, -60, -120):

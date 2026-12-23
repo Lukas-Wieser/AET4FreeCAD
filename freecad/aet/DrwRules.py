@@ -122,12 +122,15 @@ def rules(values=None):
     return out
 
 
+POINT = "."  # Dezimalzeichen; mit Oberflaeche das der Masse (DrwSheet.prepare)
+
+
 def num(value, decimals=1):
     """Zahl ohne ueberfluessige Nullen: 12.50 -> '12.5', 100.0 -> '100'."""
     text = "{:.{}f}".format(float(value), decimals)
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return "0" if text in ("-0", "") else text
+    return "0" if text in ("-0", "") else text.replace(".", POINT)
 
 
 def fill(pattern, **values):

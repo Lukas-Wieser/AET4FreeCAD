@@ -19,6 +19,7 @@ import TechDraw
 from . import AetLabel
 from .AetI18n import ROOT, tr, trf
 from .DrwLayout import FRAME, TITLE, PlacedText
+from . import DrwRules
 from .DrwRules import SHEETS, num
 
 GROUP = "AetDrawings"
@@ -215,6 +216,31 @@ def _pump(seconds, done=None):
     return done is None
 
 
+def prepare(r):
+    """Einstellungen um das ergaenzen, was TechDraw vorgibt: Dezimalzeichen und Schrift der Masse."""
+    if not App.GuiUp:
+        return r
+    from PySide import QtCore, QtGui
+
+    DrwRules.POINT = str(QtCore.QLocale().decimalPoint())
+    font = QtGui.QFont(App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Labels").GetString(
+        "LabelFont", FONT) or FONT)
+    font.setPixelSize(1000)
+    fm = QtGui.QFontMetricsF(font)
+    cap = fm.tightBoundingRect("M").height() or 700.0  # TechDraw: Schrifthoehe = Hoehe der Grossbuchstaben
+    known = {}
+
+    def metrics(text, size):
+        """(Breite, Hoehe) der sichtbaren Zeichen in mm."""
+        if text not in known:
+            box = fm.tightBoundingRect(text)
+            known[text] = box.width() / cap, box.height() / cap
+        w, h = known[text]
+        return w * size, h * size
+
+    return dict(r, metrics=metrics)
+
+
 class _Writer:
     def __init__(self, doc, page, r):
         self.doc, self.page, self.r = doc, page, r
@@ -301,11 +327,33 @@ class _Writer:
             self.line(o, at(a), at(b), 4)
         for d in lay.dims:
             dim = TechDraw.makeDistanceDim(o, d.kind, at(d.a) * s, at(d.b) * s)
-            self.dim(dim, d.x + dx * s, d.y + dy * s, d.text)
+            nx, ny = self._raise(dim, d)
+            self.dim(dim, d.x + dx * s + nx, d.y + dy * s + ny, d.text)
         for lab in lay.labels:
             self.label(o, lay, lab, at, dx * s, dy * s)
         for t in lay.texts:
             self.text(PlacedText(t.text, lay.x + t.x, lay.y + t.y, t.angle, t.size))
+
+    def _raise(self, dim, d):
+        """TechDraw legt die Masslinie unter die Unterkante der Zeichen. Bei Komma oder Klammer
+        liegt sie tiefer als bei reinen Ziffern; der Text wird darum so weit angehoben, dass
+        die Masslinien einer Kette fluchten."""
+        metrics = self.r.get("metrics")
+        if not metrics or dim.ViewObject.StandardAndStyle != "ISO Oriented":
+            return 0.0, 0.0
+        length = math.dist(d.a, d.b)
+        k = {"DistanceX": 0, "DistanceY": 1}.get(d.kind)
+        text = d.text or num(length if k is None else abs(d.b[k] - d.a[k]), self.r["decimals"])
+        size = self.r["text_size"]
+        more = (metrics(text, size)[1] - metrics("0", size)[1]) / 2
+        if k == 0:
+            return 0.0, more
+        if k == 1:
+            return -more, 0.0
+        u = ((d.b[0] - d.a[0]) / length, (d.b[1] - d.a[1]) / length)
+        if u[0] < 0:
+            u = (-u[0], -u[1])
+        return -u[1] * more, u[0] * more
 
     def line(self, o, a, b, number):
         tag = o.makeCosmeticLine(a, b)
@@ -316,7 +364,6 @@ class _Writer:
             e.Format = f
 
     def dim(self, dim, x, y, text=None, level=False):
-        dim.X, dim.Y = x, y
         if text is not None:
             dim.Arbitrary = True
             dim.FormatSpec = text
@@ -324,11 +371,13 @@ class _Writer:
             dim.FormatSpec = "%.{}w".format(self.r["decimals"])
         if App.GuiUp:
             vp = dim.ViewObject
+            vp.AllowSnap = False  # sonst rueckt TechDraw den Text auf die Hoehe der Nachbarn
             vp.Fontsize = self.r["text_size"]
             vp.LineWidth = LINE
             vp.Arrowsize = 2.5
             if level:  # Text waagrecht statt laengs der Masslinie
                 vp.StandardAndStyle = "ISO Referencing"
+        dim.X, dim.Y = x, y
 
     def text(self, t):
         a = self.add("DrawViewAnnotation", "Text")

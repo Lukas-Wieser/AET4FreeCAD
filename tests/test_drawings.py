@@ -69,6 +69,11 @@ def testRules():
     check("Biegewinkel", "90°" in DrwRules.bendText(r, 90, 2) and "120°" in DrwRules.bendText(r, 60, 2))
     r = DrwRules.rules({"bend_angle": "open"})
     check("Oeffnungswinkel", "60°" in DrwRules.bendText(r, -60, 2) and "ab" in DrwRules.bendText(r, -60, 2))
+    DrwRules.POINT = ","
+    check("Dezimalkomma wie in den Massen", DrwRules.num(35.88) == "35,9" and DrwRules.num(100) == "100")
+    DrwRules.POINT = "."
+    wide = DrwLayout.dimWidth("35,9", 3.5, {"metrics": lambda t, size: (3.0 * size, size)})
+    check("Gemessene Schriftbreite gilt fuer Masse", wide == 10.5 and DrwLayout.dimWidth("35,9", 3.5, {}) < 10.5)
     check("Dateinamen eindeutig", DrwMake.fileNames(["a", "A", "b"]) == ["a", "A_2", "b"])
 
 
