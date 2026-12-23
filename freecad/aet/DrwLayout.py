@@ -88,8 +88,8 @@ class PlacedLabel:
 
 
 class PlacedText:
-    def __init__(self, text, x, y, angle=0.0, size=3.5):
-        self.text, self.x, self.y, self.angle, self.size = text, x, y, angle, size
+    def __init__(self, text, x, y, angle=0.0, size=3.5, color=None):
+        self.text, self.x, self.y, self.angle, self.size, self.color = text, x, y, angle, size, color
 
 
 class ViewLayout:
@@ -118,7 +118,7 @@ class ViewLayout:
         if view.caption:
             size = r["text_size"] + 0.5
             y = self.h / 2 + self.ext["top"] + size + 1
-            self.texts.append(PlacedText(view.caption, 0.0, y, 0.0, size))
+            self.texts.append(PlacedText(view.caption, 0.0, y, 0.0, size, r["caption_color"]))
             self._claim(Box.around(0.0, y, textWidth(view.caption, size), size * 1.4))
 
     # Rand um die Ansicht vergroessern, bis die Flaeche hineinpasst
@@ -233,7 +233,7 @@ class ViewLayout:
             nrm = (-u[1], u[0])
             tw = textWidth(text, size)
             best = None
-            for t in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
+            for t in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9):
                 for s, more in ((1, 0.0), (-1, 0.0), (1, 2.5), (-1, 2.5), (1, 5.0), (-1, 5.0)):
                     o = size / 2 + 1.0 + more
                     x = a[0] + u[0] * length * t + nrm[0] * o * s
@@ -242,10 +242,13 @@ class ViewLayout:
                     cost = self._cost(box) + abs(t - 0.5) + (0.2 if s < 0 else 0) + more
                     if tw > length:
                         cost += 5
+                    if abs(x) > self.w / 2 or abs(y) > self.h / 2:
+                        cost += 10
                     if best is None or cost < best[0]:
                         best = (cost, x, y, box)
             _c, x, y, box = best
-            self.texts.append(PlacedText(text, x, y, math.degrees(math.atan2(u[1], u[0])), size))
+            self.texts.append(PlacedText(text, x, y, math.degrees(math.atan2(u[1], u[0])), size,
+                                         self.r["bend_text_color"]))
             self._claim(box)
 
     def _cost(self, box, own=None):
@@ -262,8 +265,9 @@ class ViewLayout:
         for x, y, a, b in self.view.openings:
             x, y, a, b = x * self.scale, y * self.scale, a * self.scale, b * self.scale
             if own is None or math.dist(own, (x, y)) > 1e-6:
-                if box.overlap(Box(x - a, y - b, x + a, y + b)):
-                    c += 60
+                part = box.overlap(Box(x - a, y - b, x + a, y + b))
+                if part:
+                    c += 60 + part
         for p, q, _t in self.view.bends:
             if box.hitsLine(self._pt(p), self._pt(q)):
                 c += 25
@@ -289,31 +293,74 @@ class ViewLayout:
                     for i, (cx, cy) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1), (0, 1), (0, -1), (1, 0), (-1, 0))):
                         x, y = ax + cx * (rad + w / 2 + dist), ay + cy * (rad + s / 2 + dist)
                         box = Box.around(x, y, w, s)
-                        cost = self._cost(box, (ax, ay)) + dist + 0.1 * i
+                        cost = self._cost(Box.around(x, y, w + 0.8, s + 0.8), (ax, ay)) + dist + 0.1 * i
                         if best is None or cost < best[0]:
                             best = (cost, x, y, box)
                 self.labels.append(PlacedLabel(lab, best[1], best[2]))
                 self._claim(best[3])
                 continue
             tw = dimWidth(lab.text, size, self.r)
+            dim = lab.kind in ("dia", "rad")
+            # TechDraw zeichnet den Masstext auf einer waagrechten Linie, die der Pfeil an ihrem
+            # Ende trifft; bei Hinweisen trifft er den Text auf halber Hoehe
+            up, gap = (size / 2 + 1.05, 0.9) if dim else (0.0, 2.0)
             best = None
-            for dist in (6.0, 9.0, 13.0, 18.0, 25.0, 34.0, 45.0):
-                for deg in (45, 30, 60, 135, 150, 120, -45, -30, -135, -150, 75, 105, -60, -120):
+            for i, spot in enumerate(_spread(lab.spots)):
+                ax, ay = self._pt(spot[0])
+                own = (ax, ay) if lab.kind == "dia" else None
+                for deg, bad in _ANGLES:
                     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
                     start = rad if lab.kind == "dia" else 0.0
-                    kx, ky = ax + c * (start + dist), ay + s * (start + dist)
-                    x = kx + (tw / 2 + 2) * (1 if c > 0 else -1)
-                    box = Box.around(x, ky, tw + 1.5, size * 1.4)
-                    cost = self._cost(box, (ax, ay)) + dist + abs(deg - 45) * 0.02
-                    for b in self.boxes:
-                        if b.hitsLine((ax, ay), (kx, ky)):
-                            cost += 80
-                    if best is None or cost < best[0]:
-                        best = (cost, x, ky, box, (kx, ky))
-            _c, x, y, box, kink = best
-            self.labels.append(PlacedLabel(lab, x, y, kink))
-            self.segs.append(((ax, ay), kink))
+                    if lab.kind == "rad" and spot[1]:  # Pfeil von aussen auf den Bogen
+                        out = (spot[0][0] - spot[1][0], spot[0][1] - spot[1][1])
+                        if out[0] * c + out[1] * s < 0.5 * math.hypot(*out):
+                            bad += 40.0
+                    tail = (ax - c * (rad + 5.5), ay - s * (rad + 5.5)) if lab.kind == "dia" else (ax, ay)
+                    for dist in (6.0, 9.0, 13.0, 18.0, 25.0, 34.0, 45.0):
+                        cost = dist + bad + 0.3 * i
+                        if best is not None and cost >= best[0]:
+                            break
+                        kx, ky = ax + c * (start + dist), ay + s * (start + dist)
+                        x, y = kx + (tw / 2 + gap) * (1 if c > 0 else -1), ky + up
+                        box = Box.around(x, y, tw + 2 * gap, size * 1.4)
+                        if dim and self._between(box):
+                            cost += 25.0
+                        elif dim and (box.x0 < -self.w / 2 or box.x1 > self.w / 2):
+                            cost += 10.0  # lieber im Teil als zwischen seinen seitlichen Massen
+                        cost += self._leader(tail, (kx, ky), (ax, ay))
+                        if best is not None and cost >= best[0]:
+                            continue
+                        cost += self._cost(Box(box.x0 - 0.8, box.y0 - (1.8 if dim else 0.8), box.x1 + 0.8, box.y1 + 0.8), own)
+                        if best is None or cost < best[0]:
+                            best = (cost, x, y, box, (kx, ky), spot, tail)
+            _c, x, y, box, kink, spot, tail = best
+            self.labels.append(PlacedLabel(lab.on(spot), x, y, kink))
+            self.segs.append((tail, kink))
             self._claim(box)
+
+    def _between(self, box):
+        """Liegt der Text im schmalen Streifen zwischen Ober-/Unterkante und den Massen?"""
+        w, h = self.w / 2, self.h / 2
+        return box.x1 > -w and box.x0 < w and (
+            h < box.y1 < h + self.ext["top"] or -h - self.ext["bottom"] < box.y0 < -h)
+
+    def _leader(self, p, q, at):
+        """Kosten einer Bezugslinie p-q: gekreuzte Texte, Masse und Kanten, flache Schnitte teuer.
+        at: beschrifteter Punkt, Linien durch ihn zaehlen nicht."""
+        cost = 80.0 * sum(b.hitsLine(p, q) for b in self.boxes)
+        cost += 30.0 * sum(_crossing(p, q, a, b) for a, b in self.segs)
+        cost += 6.0 * sum(_crossing(p, q, a, b) for a, b in self.thin if _off(at, a, b) > 0.05)
+        for x, y, a, b in self.view.openings:
+            x, y, a, b = x * self.scale, y * self.scale, a * self.scale, b * self.scale
+            if abs(at[0] - x) > a + 0.05 or abs(at[1] - y) > b + 0.05:
+                cost += 25.0 * Box(x - a, y - b, x + a, y + b).hitsLine(p, q)
+        for edge in self.view.contour + [(a, b) for a, b, _t in self.view.bends]:
+            a, b = self._pt(edge[0]), self._pt(edge[1])
+            if _off(at, a, b) > 0.05 and _crossing(p, q, a, b):
+                u, v = (q[0] - p[0], q[1] - p[1]), (b[0] - a[0], b[1] - a[1])
+                sine = abs(u[0] * v[1] - u[1] * v[0]) / (math.hypot(*u) * math.hypot(*v))
+                cost += 8.0 if sine > 0.6 else 40.0
+        return cost
 
     def _ring(self):
         """Positionsnummern und Schweisssymbole ausserhalb der Ansicht."""
@@ -380,6 +427,26 @@ class ViewLayout:
     def margins(self):
         e = self.ext
         return e["left"], e["bottom"], e["right"], e["top"]
+
+
+# Richtungen der Bezugslinien mit Aufschlag: 45 bis 60 Grad liest sich am besten
+_ANGLES = [(d if c > 0 else 180 - d, bad + (0.0 if c > 0 else 0.3) + (0.0 if d > 0 else 0.2))
+           for a, bad in ((45, 0.0), (60, 0.0), (30, 8.0), (75, 8.0)) for d in (a, -a) for c in (1, -1)]
+
+
+def _spread(spots, most=12):
+    """Hoechstens so viele Stellen, gleichmaessig ueber die Liste verteilt."""
+    if len(spots) <= most:
+        return spots
+    return [spots[round(i * (len(spots) - 1) / (most - 1))] for i in range(most)]
+
+
+def _off(p, a, b):
+    """Abstand eines Punkts von der Strecke a-b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0)
+    t = min(1.0, max(0.0, t))
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
 
 
 def _crossing(p1, p2, q1, q2):

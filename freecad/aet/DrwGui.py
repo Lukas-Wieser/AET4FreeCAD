@@ -72,7 +72,6 @@ def _pages():
             ("bend_folded", tr("Gekantete Ansichten zeichnen"), ""),
             ("bend_side", tr("Schenkelmaße"), ""),
             ("bend_angle", tr("Winkelangabe"), ""),
-            ("bend_color", tr("Farbe der Biegelinien"), ""),
             ("bend", tr("Text an der Biegelinie"), "{richtung} {winkel} {r}"),
         ]),
         (tr("Bezeichnungen"), [
@@ -96,6 +95,15 @@ def _pages():
             ("weld_step", tr("Nahtdicke abrunden auf [mm]"), ""),
             ("weld_system", tr("Darstellung nach ISO 2553"), ""),
             ("weld_tail", tr("Zusatz am Symbol, z. B. 135"), ""),
+        ]),
+        (tr("Farben"), [
+            ("bend_color", tr("Biegelinien"), ""),
+            ("bend_text_color", tr("Text an der Biegelinie"), ""),
+            ("number_color", tr("Lochnummern"), ""),
+            ("center_color", tr("Mittellinien"), ""),
+            ("label_color", tr("Bezeichnung am Teil"), ""),
+            ("caption_color", tr("Titel der Ansichten"), ""),
+            ("table_color", tr("Tabellen"), ""),
         ]),
     ]
 
@@ -141,6 +149,9 @@ class SettingsForm(QtWidgets.QWidget):
                 form.addRow(self._hint(tr(
                     "Platzhalter in geschweiften Klammern stehen im Tooltip. Mit | getrennte Abschnitte "
                     "entfallen, wenn ihr Wert fehlt.")))
+            if title == tr("Farben"):
+                form.addRow(self._hint(tr(
+                    "Maße, Positionsnummern und Bezugslinien nehmen die Farben aus TechDraw > Farben.")))
             tabs.addTab(page, title)
         reset = QtWidgets.QPushButton(tr("Vorgaben wiederherstellen"))
         reset.clicked.connect(lambda: self.setValues(R.DEFAULTS))
@@ -158,7 +169,7 @@ class SettingsForm(QtWidgets.QWidget):
             w = QtWidgets.QComboBox()
             for value, text in choices[key]:
                 w.addItem(text, value)
-        elif key == "bend_color":  # Farbfeld wie in den Einstellungen von FreeCAD
+        elif R.isColor(key):  # Farbfeld wie in den Einstellungen von FreeCAD
             w = Gui.UiLoader().createWidget("Gui::ColorButton")
         elif isinstance(default, bool):
             w = QtWidgets.QCheckBox()
@@ -188,7 +199,7 @@ class SettingsForm(QtWidgets.QWidget):
                 w.setChecked(bool(v))
             elif isinstance(w, QtWidgets.QLineEdit):
                 w.setText(str(v))
-            elif key == "bend_color":
+            elif R.isColor(key):
                 w.setProperty("color", QtGui.QColor(v))
             else:
                 w.setValue(v)
@@ -204,7 +215,7 @@ class SettingsForm(QtWidgets.QWidget):
                 out[key] = w.isChecked()
             elif isinstance(w, QtWidgets.QLineEdit):
                 out[key] = w.text().strip()
-            elif key == "bend_color":
+            elif R.isColor(key):
                 out[key] = w.property("color").name()
             else:
                 out[key] = w.value()

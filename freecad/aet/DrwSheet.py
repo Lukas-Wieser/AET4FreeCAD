@@ -10,6 +10,7 @@ Aenderungen neu erzeugt statt halb nachgefuehrt."""
 import datetime
 import math
 import os
+import re
 import time
 from xml.sax.saxutils import escape
 
@@ -135,19 +136,20 @@ def _templateFile(size, third):
     return path
 
 
-def tableSvg(table):
-    line = 'stroke="#000" stroke-width="{}" fill="none"'
+def tableSvg(table, color="#000000"):
+    line = 'stroke="' + color + '" stroke-width="{}" fill="none"'
+    fill = 'fill="{}"'.format(color)
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="{0:.2f}mm" height="{1:.2f}mm" '
            'viewBox="0 0 {0:.2f} {1:.2f}">'.format(table.w + 0.6, table.h + 0.6)]
     y = 0.3
     if table.title:
-        out.append(_text(0.3, y + table.rowh * 0.7, table.size, table.title))
+        out.append(_text(0.3, y + table.rowh * 0.7, table.size, table.title, fill))
         y += table.rowh
     top = y
     for i, row in enumerate(table.rows):
         x = 0.3
         for w, cell in zip(table.cols, row):
-            out.append(_text(x + 1.5, y + table.rowh * 0.7, table.size, str(cell)))
+            out.append(_text(x + 1.5, y + table.rowh * 0.7, table.size, str(cell), fill))
             x += w
         y += table.rowh
         out.append('<line x1="0.3" y1="{0:.2f}" x2="{1:.2f}" y2="{0:.2f}" {2}/>'.format(
@@ -164,12 +166,24 @@ def tableSvg(table):
 # ---------- Seite ----------
 
 def group(doc):
-    """Ordner "Zeichnungen" im Baum."""
+    """Ordner "Zeichnungen" im Baum; ein vom Nutzer angelegter gleichen Namens geht vor."""
+    names = "|".join(re.escape(n) for n in sorted({"Zeichnungen", "Drawings", tr("Zeichnungen")}))
+    own = [o for o in doc.Objects if o.Name != GROUP and o.isDerivedFrom("App::DocumentObjectGroup")
+           and re.fullmatch("({})( ?[0-9]{{3}})?".format(names), o.Label.strip(), re.IGNORECASE)]
+    if own:
+        return next((o for o in own if not o.InList), own[0])
     g = doc.getObject(GROUP)
     if g is None or not g.isDerivedFrom("App::DocumentObjectGroup"):
         g = doc.addObject("App::DocumentObjectGroup", GROUP)
         g.Label = tr("Zeichnungen")
     return g
+
+
+def dropEmptyGroup(doc):
+    """Eigenen Ordner entfernen, wenn die Seiten jetzt im Ordner des Nutzers liegen."""
+    g = doc.getObject(GROUP)
+    if g is not None and not g.Group:
+        doc.removeObject(g.Name)
 
 
 def pages(doc):
@@ -400,7 +414,7 @@ class _Writer:
         for a, b in v.lines:
             a, b = at(a), at(b)
             more = (b - a).normalize() * (1.5 / s)
-            self.line(o, a - more, b + more, 4)
+            self.line(o, a - more, b + more, 4, rgb(self.r["center_color"]))
         for a, b, _t in v.bends:
             self.line(o, at(a), at(b), 4, rgb(self.r["bend_color"]))
         for d in lay.dims:
@@ -410,7 +424,7 @@ class _Writer:
         for lab in lay.labels:
             self.label(o, lay, lab, at, dx * s, dy * s)
         for t in lay.texts:
-            self.text(PlacedText(t.text, lay.x + t.x, lay.y + t.y, t.angle, t.size))
+            self.text(PlacedText(t.text, lay.x + t.x, lay.y + t.y, t.angle, t.size, t.color))
 
     def _raise(self, dim, d):
         """TechDraw legt die Masslinie unter die Unterkante der Zeichen. Bei Komma oder Klammer
@@ -465,6 +479,8 @@ class _Writer:
         a.MaxWidth = -1
         a.X, a.Y = t.x, t.y
         a.Rotation = t.angle
+        if t.color:
+            a.TextColor = rgb(t.color)
         return a
 
     def _edge(self, o, at, lab, s):
@@ -502,7 +518,7 @@ class _Writer:
                 self.dim(d, placed.x + ox, placed.y + oy, lab.text, True)
                 return
         if lab.kind == "nr":
-            self.text(PlacedText(lab.text, lay.x + placed.x, lay.y + placed.y, 0.0, 2.5))
+            self.text(PlacedText(lab.text, lay.x + placed.x, lay.y + placed.y, 0.0, 2.5, self.r["number_color"]))
             return
         if lab.kind == "weld":
             self.weld(o, lay, placed, at)
@@ -569,7 +585,7 @@ class _Writer:
 
     def table(self, table, x, y):
         sy = self.add("DrawViewSymbol", "Tabelle")
-        sy.Symbol = tableSvg(table)
+        sy.Symbol = tableSvg(table, self.r["table_color"])
         sy.ScaleType = "Custom"
         sy.Scale = 1.0
         sy.X, sy.Y = x + table.w / 2, y + table.h / 2
@@ -616,6 +632,7 @@ def _fill(doc, page, sheet, r, values, key, label):
     for o, v in made:
         w.fillView(o, v)
     for t in sheet.texts:
+        t.color = r["label_color"]
         w.text(t)
     for t, x, y in sheet.tables:
         w.table(t, x, y)

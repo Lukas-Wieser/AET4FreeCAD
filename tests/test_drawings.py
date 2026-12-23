@@ -124,7 +124,35 @@ def testPages(doc, r):
         setattr(page, DrwSheet.LOCK, True)
         same, none = DrwMake.make(doc, job, r)
         check("{}: gesperrte Seite bleibt".format(job.name), same is page and none is None)
+    testFolder(doc, r, base)
     testDelete(doc)
+
+
+def testFolder(doc, r, obj):
+    """Ein Ordner "Zeichnungen" des Nutzers wird verwendet und bleibt beim Loeschen."""
+    own = doc.addObject("App::DocumentObjectGroup", "Ordner")
+    own.Label = "Zeichnungen"
+    for page in DrwSheet.pages(doc):
+        setattr(page, DrwSheet.LOCK, False)
+    todo = DrwMake.jobs(doc, [o for o in doc.Objects if o.Name in {j.obj.Name for j in DrwMake.jobs(doc, [obj])}])
+    page, _d = DrwMake.make(doc, todo[0], r)
+    check("Seite liegt im Ordner des Nutzers", page in own.Group, own.Label)
+
+
+def testLabels():
+    """Durchmesser: Bezugslinie steil genug, Text frei von Kontur und Massen."""
+    for y in (0.0, 285.0):  # Bohrungen mitten im Blech und dicht am oberen Rand
+        v = DrwData.View("front", None, V(0, 0, 1), V(1, 0, 0), [V(-900, -300, 0), V(900, 300, 0)])
+        v.overall()
+        spots = [((x, y), None) for x in (-600.0, 0.0, 600.0)]
+        v.labels.append(DrwData.Label("dia", spots[0][0], "3x ⌀9", 4.5, spots=spots))
+        v.openings = [(x, y, 4.5, 4.5) for (x, y), _d in spots]
+        lay = DrwLayout.ViewLayout(v, 0.1, DrwRules.rules({}))
+        lab = lay.labels[0]
+        dx, dy = lab.kink[0] - lab.label.at[0] * 0.1, lab.kink[1] - lab.label.at[1] * 0.1
+        check("Bezugslinie nicht flach (y={:g})".format(y), abs(dy) >= 0.55 * abs(dx), "{:.1f} {:.1f}".format(dx, dy))
+        edge = abs(abs(lab.y) - 30.0)
+        check("Text frei von der Kante (y={:g})".format(y), edge > 2.5, "{:.1f}".format(edge))
 
 
 def testDelete(doc):
@@ -163,6 +191,7 @@ def testDelete(doc):
 
 try:
     testRules()
+    testLabels()
     document = App.newDocument("Zeichnungen")
     rules = DrwRules.rules({})
     testParts(document, rules)

@@ -524,5 +524,11 @@
  "{} Zeichnungsobjekte liegen auf keiner Seite mehr, vermutlich Reste gelöschter Zeichnungen. Entfernen?": "{} drawing objects are no longer on any page, probably remains of deleted drawings. Remove them?",
  "Behalten": "Keep",
  "Reste gelöschter Zeichnungen entfernen": "Remove remains of deleted drawings",
- "Farbe der Biegelinien": "Color of the bend lines"
+ "Farben": "Colors",
+ "Biegelinien": "Bend lines",
+ "Lochnummern": "Hole numbers",
+ "Mittellinien": "Center lines",
+ "Titel der Ansichten": "View titles",
+ "Tabellen": "Tables",
+ "Maße, Positionsnummern und Bezugslinien nehmen die Farben aus TechDraw > Farben.": "Dimensions, item numbers and leader lines use the colors from TechDraw > Colors."
 }

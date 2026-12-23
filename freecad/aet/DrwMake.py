@@ -129,6 +129,7 @@ def make(doc, job, r, progress=None):
     page = S.build(doc, sheet, r, S.values(d, r, number, title), job.key(), label)
     if old is not None:  # erst jetzt: schlaegt das Erzeugen fehl, bleibt die alte Zeichnung
         S.removePage(old)
+        S.dropEmptyGroup(doc)
     return page, d
 
 

@@ -38,7 +38,6 @@ DEFAULTS = {
     "bend_folded": True,
     "bend_side": "outer",  # Schenkelmasse aussen/innen
     "bend_angle": "bend",  # bend = Biegewinkel, open = Oeffnungswinkel
-    "bend_color": "#000000",  # Farbe der Biegelinien
     # Bezeichnungen
     "number": "{pos}",
     "title": "{name}",
@@ -60,6 +59,14 @@ DEFAULTS = {
     "weld_step": 1.0,
     "weld_system": "A",  # ISO 2553 System A (Strichlinie) oder B
     "weld_tail": "",
+    # Farben; Masse, Positionsnummern und Schweisssymbole folgen TechDraw > Farben
+    "bend_color": "#000000",  # Biegelinien
+    "bend_text_color": "#000000",  # Text an der Biegelinie
+    "number_color": "#000000",  # Lochnummern
+    "center_color": "#000000",  # Mittellinien
+    "label_color": "#000000",  # Bezeichnung am Teil
+    "caption_color": "#000000",  # Ansichtstitel
+    "table_color": "#000000",  # Lochtabelle, Stueckliste
     # Ausgabe
     "pdf": True,
     "dxf": False,
@@ -96,10 +103,13 @@ def load():
             v = p.GetFloat(key, default)
         else:
             v = p.GetString(key, default)
-        out[key] = v if key not in CHOICES or v in CHOICES[key] else default
-    if not re.fullmatch(COLOR, out["bend_color"]):
-        out["bend_color"] = DEFAULTS["bend_color"]
+        valid = re.fullmatch(COLOR, v) if isColor(key) else key not in CHOICES or v in CHOICES[key]
+        out[key] = v if valid else default
     return out
+
+
+def isColor(key):
+    return key.endswith("_color")
 
 
 def rgb(text):

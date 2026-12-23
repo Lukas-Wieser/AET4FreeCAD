@@ -45,8 +45,13 @@ class Aligned:
 class Label:
     """Beschriftung mit Pfeil. kind: dia (Bohrung), rad (Radius), text, pos (Position), weld."""
 
-    def __init__(self, kind, at, text, r=0.0, data=None):
+    def __init__(self, kind, at, text, r=0.0, data=None, spots=None):
         self.kind, self.at, self.text, self.r, self.data = kind, at, text, r, data
+        self.spots = spots or [(at, data)]  # gleichwertige Stellen (at, data), die Aufteilung waehlt eine
+
+    def on(self, spot):
+        """Dieselbe Beschriftung an einer anderen Stelle."""
+        return Label(self.kind, spot[0], self.text, self.r, spot[1])
 
 
 class View:
@@ -302,19 +307,23 @@ def holeLabels(view, holes, r):
     for h in holes:
         groups.setdefault(h.key(), []).append(h)
     for key, hs in groups.items():
-        h = max(hs, key=lambda h: (round(h.y, 1), round(h.x, 1)))
+        hs = sorted(hs, key=lambda h: (round(h.y, 1), round(h.x, 1)), reverse=True)
+        h = hs[0]
         if h.kind == "round":
-            view.labels.append(Label("dia", (h.x, h.y), fill(r["hole"], n=len(hs), d=num(h.w, r["decimals"])), h.w / 2))
+            view.labels.append(Label("dia", (h.x, h.y), fill(r["hole"], n=len(hs), d=num(h.w, r["decimals"])), h.w / 2,
+                                     spots=[((q.x, q.y), None) for q in hs]))
         elif h.kind == "slot":
-            a = h.angle
-            tip = (h.x + math.cos(a) * h.h / 2, h.y + math.sin(a) * h.h / 2)
-            view.labels.append(Label("text", tip, fill(
-                r["slot"], n=len(hs), d=num(h.w, r["decimals"]), b=num(h.w, r["decimals"]), l=num(h.h, r["decimals"]))))
+            tips = [((q.x + math.cos(q.angle) * k, q.y + math.sin(q.angle) * k), None)
+                    for q in hs for k in (q.h / 2, -q.h / 2)]
+            view.labels.append(Label("text", tips[0][0], fill(
+                r["slot"], n=len(hs), d=num(h.w, r["decimals"]), b=num(h.w, r["decimals"]), l=num(h.h, r["decimals"])),
+                spots=tips))
         elif h.kind == "cut":
             text = fill("{n}x {b}x{l}", n=len(hs), b=num(h.w, r["decimals"]), l=num(h.h, r["decimals"]))
             if h.r:
                 text += " R" + num(h.r, r["decimals"])
-            view.labels.append(Label("text", (h.x + h.w / 2, h.y + h.h / 4), text))
+            sides = [((q.x + i * q.w / 2, q.y + k * q.h / 4), None) for q in hs for i in (1, -1) for k in (1, -1)]
+            view.labels.append(Label("text", sides[0][0], text, spots=sides))
     for h in holes:
         a = h.angle
         c, s = abs(math.cos(a)), abs(math.sin(a))
@@ -368,7 +377,8 @@ def contourDims(view, steps, radii, r):
         groups.setdefault(round(rad, 2), []).append((centre, mid))
     for rad, items in list(groups.items())[:6]:
         centre, mid = max(items, key=lambda i: (i[1][1], i[1][0]))
-        view.labels.append(Label("rad", mid, fill("{n}x R{d}", n=len(items), d=num(rad, r["decimals"])), rad, centre))
+        view.labels.append(Label("rad", mid, fill("{n}x R{d}", n=len(items), d=num(rad, r["decimals"])), rad, centre,
+                                 spots=[(m, c) for c, m in items]))
 
 
 # ---------- Bauteile ----------
