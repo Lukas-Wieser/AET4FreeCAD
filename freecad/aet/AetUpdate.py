@@ -3,9 +3,9 @@
 
 FreeCAD laedt die Module des Add-ons nur beim Start. Nach einer Aktualisierung
 (Addon Manager, git pull, neues Zip) laeuft bis zum Neustart die alte Version.
-Hier wird alle paar Sekunden das Aenderungsdatum von package.xml geprueft (ein
-stat-Aufruf); steht dort eine andere Version als beim Start, wird einmal
-gefragt, ob FreeCAD neu gestartet werden soll.
+Hier wird beim Wechsel des aktiven Fensters (z. B. Rueckkehr zu FreeCAD) das
+Aenderungsdatum von package.xml geprueft; steht dort eine andere Version als beim
+Start, wird einmal gefragt, ob FreeCAD neu gestartet werden soll.
 
 Der Addon Manager fragt beim Schliessen selbst nach einem Neustart. Solange sein
 Fenster offen ist, wird deshalb gewartet; hat er seine Neustart-Frage gezeigt,
@@ -20,21 +20,17 @@ import FreeCAD as App
 from .AetI18n import ROOT
 
 PACKAGE = os.path.join(ROOT, "package.xml")
-POLL_MS = 3000
-# Nach dem Schliessen des Addon Managers so viele Pruefungen abwarten, bis seine
-# eigene Neustart-Frage sicher erschienen waere
-GRACE = 2
+SETTLE_MS = 3000
+RETRIES = 10
 AM_WINDOW = "AddonManager_Main_Window"
 AM_RESTART = "AddonManager_RestartRequired"
 
 _state = {
+    "installed": False,
     "start": None,  # Version beim Start
     "mtime": None,  # zuletzt gesehenes Aenderungsdatum von package.xml
-    "pending": None,  # neue Version, nach der noch gefragt werden muss
+    "waiting": False,  # Aenderung gesehen, _settled steht aus
     "asked": set(),  # Versionen, nach denen schon gefragt wurde (von uns oder vom Addon Manager)
-    "amAsked": False,  # Neustart-Frage des Addon Managers gesehen
-    "wait": 0,  # verbleibende Pruefungen nach dem Schliessen des Addon Managers
-    "timer": None,
     "box": None,
 }
 
@@ -68,41 +64,52 @@ def _visible(name):
     return False
 
 
-def check():
-    """Eine Pruefung; liefert True, wenn die Frage gezeigt wurde."""
-    s = _state
-    if s["box"] is not None:
-        return False
-    m = _mtime()
-    if m is not None and m != s["mtime"]:
-        v = readVersion()
-        if v is None:
-            # Datei wird gerade geschrieben (oder ist noch leer): beim naechsten Mal erneut lesen,
-            # das Aenderungsdatum also nicht als gesehen merken
-            return False
-        s["mtime"] = m
-        if v != s["start"] and v not in s["asked"]:
-            s["pending"] = v
-            s["wait"] = 1  # eine Pruefung warten: Aktualisierung kann noch laufen
-            return False
-    if not s["pending"]:
-        return False
+def _managerOpen():
+    """Fenster des Addon Managers offen? Zeigt er seine Neustart-Frage, gilt die neue
+    Version als erfragt."""
     if _visible(AM_RESTART):
-        s["amAsked"] = True
-        return False
-    if _visible(AM_WINDOW):
-        s["wait"] = GRACE
-        return False
-    if s["wait"] > 0:
-        s["wait"] -= 1
-        return False
-    v, s["pending"] = s["pending"], None
-    s["asked"].add(v)
-    if s["amAsked"]:
-        s["amAsked"] = False
-        return False
-    _ask(v)
-    return True
+        _state["asked"].add(readVersion())
+        return True
+    return _visible(AM_WINDOW)
+
+
+def check():
+    """Beim Wechsel des aktiven Fensters: wurde package.xml geaendert?"""
+    s = _state
+    if s["box"] is None and not _managerOpen() and not s["waiting"] and _mtime() != s["mtime"]:
+        _wait(RETRIES)
+
+
+def _wait(retries):
+    """Kurz warten: die Aktualisierung kann noch laufen, und der Addon Manager zeigt seine
+    Neustart-Frage erst nach dem Schliessen."""
+    from PySide import QtCore
+
+    _state["waiting"] = True
+    QtCore.QTimer.singleShot(SETTLE_MS, lambda: _guard(lambda: _settled(retries)))
+
+
+def _settled(retries):
+    s = _state
+    s["waiting"] = False
+    if s["box"] is not None or _managerOpen():
+        return  # nach dem Schliessen wechselt das aktive Fenster, dann erneut pruefen
+    m, v = _mtime(), readVersion()
+    if v is None:  # Datei wird gerade geschrieben
+        if retries > 0:
+            _wait(retries - 1)
+        return
+    s["mtime"] = m
+    if v != s["start"] and v not in s["asked"]:
+        s["asked"].add(v)
+        _ask(v)
+
+
+def _guard(func):
+    try:
+        func()
+    except Exception as e:
+        App.Console.PrintLog("Advanced Engineering Tools (Aktualisierung): {}\n".format(e))
 
 
 def _ask(version):
@@ -158,22 +165,13 @@ def restart():
 
 
 def install():
-    """Ueberwachung starten (aus init_gui.py, nur mit GUI)."""
-    if _state["timer"] is not None:
+    """Pruefung anmelden (aus init_gui.py, nur mit GUI)."""
+    if _state["installed"]:
         return
-    from PySide import QtCore
+    from PySide import QtCore, QtWidgets
 
+    _state["installed"] = True
     _state["start"] = readVersion()
     _state["mtime"] = _mtime()
-    t = QtCore.QTimer()
-    t.setInterval(POLL_MS)
-
-    def tick():
-        try:
-            check()
-        except Exception as e:
-            App.Console.PrintLog("Advanced Engineering Tools (Aktualisierung): {}\n".format(e))
-
-    t.timeout.connect(tick)
-    t.start()
-    _state["timer"] = t
+    QtWidgets.QApplication.instance().focusWindowChanged.connect(
+        lambda _window: QtCore.QTimer.singleShot(0, lambda: _guard(check)))

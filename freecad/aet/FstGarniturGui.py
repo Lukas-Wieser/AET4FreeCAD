@@ -202,10 +202,13 @@ class Placer:
         self.fmap = None  # aufbereitete Flaechenraender (G.FaceMap)
         # Groessen haengen von der Zoomstufe ab: bei Kamera-Aenderung neu zeichnen
         self.camKey = None
+        # (gemeldet von Coin; der Timer fasst mehrere Aenderungen beim Drehen/Zoomen zusammen)
         self.camTimer = QtCore.QTimer()
-        self.camTimer.setInterval(150)
+        self.camTimer.setSingleShot(True)
+        self.camTimer.setInterval(100)
         self.camTimer.timeout.connect(self._checkCamera)
-        self.camTimer.start()
+        self.camSensor = coin.SoNodeSensor(self._sceneChanged, None)
+        self.camSensor.attach(self.view.getViewer().getSoRenderManager().getSceneGraph())
 
     # -- Anzeige ----------------------------------------------------------
 
@@ -355,6 +358,11 @@ class Placer:
         except Exception:
             self.overlay.clear()
 
+    def _sceneChanged(self, *args):
+        """Aenderung in der Szene (auch der Kamera, auch nach dem Wechsel der Projektion)."""
+        if not self.camTimer.isActive():
+            self.camTimer.start()
+
     def _checkCamera(self):
         try:
             key = self.view.getCamera()
@@ -399,6 +407,7 @@ class Placer:
         self.active = False
 
     def remove(self):
+        self.camSensor.detach()
         self.camTimer.stop()
         self.stop()
         self.overlay.remove()
