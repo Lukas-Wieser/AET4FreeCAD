@@ -13,6 +13,7 @@ ASSEMBLY_TOOLS = [
     "DofJoint_Mirror",
     "AET_NcNumber",
     "AET_NcExport",
+    "AET_SelectWholeParts",
 ]
 
 
@@ -47,6 +48,7 @@ class AssemblyToolsManipulator:
             {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_Garnitur", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_SelectWholeParts", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_NcNumber", "menuItem": "Std_Export"},
             {"insert": "AET_NcExport", "menuItem": "Std_Export"},
         ]

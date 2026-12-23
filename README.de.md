@@ -18,6 +18,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
 | <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Ebene Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen |
 | <img src="icons/NcNumber.svg" width="32"> | **Nummerierung** | Positionsnummern für gleiche Bleche (Geometrievergleich), vom NC-Export verwendet |
+| <img src="icons/SelectPart.svg" width="32"> | **Ganze Teile auswählen** | Schalter: ein Klick wählt das ganze Teil statt Fläche, Kante oder Ecke |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
 Deren Dateien werden nicht verändert; Advanced Engineering Tools hängt sich beim Laden ein.
@@ -92,6 +93,14 @@ Ein Teil kann so zum Beispiel mittig bleiben, auch wenn sich die Maße ändern.
 
 Einschalten und ein Bauteil auswählen. Blaue Pfeile zeigen freie
 Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
+
+## <img src="icons/SelectPart.svg" width="24"> Ganze Teile auswählen
+
+Schalter am Ende der Assembly-Leiste. Ist er an, wählt ein Klick in der 3D-Ansicht
+das ganze Teil der Baugruppe aus, Strg+Klick nimmt Teile hinzu oder wieder weg.
+Die Einstellung bleibt gespeichert. Sie wirkt nur im Assembly-Arbeitsbereich; bei
+offenem Aufgabenfenster (z. B. beim Erstellen einer Bindung) bleiben Flächen,
+Kanten und Ecken wählbar.
 
 ## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Anordnen und Spiegeln
 

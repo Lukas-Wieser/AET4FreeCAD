@@ -1636,8 +1636,52 @@ def testImportWithOpenDoc():
     App.closeDocument(doc.Name)
 
 
+def testSelectPart():
+    """Schalter "Ganze Teile auswaehlen": Bauteil zu einem angeklickten Element."""
+    from AetSelectPart import partPath
+
+    lib = App.newDocument("SelectLib")
+    sub = lib.addObject("Assembly::AssemblyObject", "Unter")
+    sub.newObject("Part::Box", "Klotz")
+    lib.recompute()
+    doc = App.newDocument("SelectPart")
+    try:
+        asm = doc.addObject("Assembly::AssemblyObject", "Baugruppe")
+        part = asm.newObject("App::Part", "Teil")
+        plateBody(doc, "Koerper", 0, 10, parent=part)
+        src = doc.addObject("Part::Box", "Quelle")
+        group = asm.newObject("App::DocumentObjectGroup", "Ordner")
+        single = doc.addObject("App::Link", "Einzeln")
+        single.LinkedObject = src
+        group.addObject(single)
+        array = asm.newObject("App::Link", "Feld")
+        array.LinkedObject = src
+        array.ElementCount = 2
+        lib.saveAs(os.path.join(tempfile.mkdtemp(), "lib.FCStd"))
+        doc.saveAs(os.path.join(tempfile.mkdtemp(), "doc.FCStd"))
+        link = asm.newObject("Assembly::AssemblyLink", "UnterLink")
+        link.LinkedObject = sub
+        doc.recompute()
+        for el in ("Face1", "Edge2", "Vertex3"):
+            check("Teil statt " + el, partPath(asm, "Teil.Koerper.KoerperBox." + el) == "Teil.")
+        check("Teil im Ordner", partPath(asm, "Ordner.Einzeln.Face1") == "Ordner.Einzeln.")
+        elem = array.ElementList[1].Name
+        check("Einzelnes Teil eines Feldes", partPath(asm, "Feld.{}.Face1".format(elem)) == "Feld.{}.".format(elem))
+        check("Starre Unterbaugruppe als Ganzes", partPath(asm, "UnterLink.Klotz.Face1") == "UnterLink.")
+        link.Rigid = False
+        doc.recompute()
+        child = [o for o in link.Group if o.isDerivedFrom("App::Link")][0].Name
+        res = partPath(asm, "UnterLink.{}.Face1".format(child))
+        check("Teil einer flexiblen Unterbaugruppe", res == "UnterLink.{}.".format(child), str(res))
+        check("Objekt ausserhalb einer Baugruppe", partPath(src, "Face1") == "")
+        check("Schon ganz ausgewaehltes Teil bleibt", partPath(asm, "Teil.") is None)
+    finally:
+        App.closeDocument(doc.Name)
+        App.closeDocument(lib.Name)
+
+
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope, testSelectPart):
         try:
             t()
         except Exception:
