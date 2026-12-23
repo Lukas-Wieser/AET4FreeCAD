@@ -18,7 +18,7 @@ os.environ.setdefault("AET_LANG", "de")  # Pruefungen vergleichen deutsche Texte
 import FreeCAD as App
 import Part
 
-from freecad.aet import DrwAssembly, DrwData, DrwLayout, DrwMake, DrwRules, DrwSheet, DrwWeld
+from freecad.aet import AetLazy, DrwAssembly, DrwData, DrwLayout, DrwMake, DrwRules, DrwSheet, DrwWeld
 
 V = App.Vector
 RESULTS = []
@@ -123,6 +123,41 @@ def testPages(doc, r):
         setattr(page, DrwSheet.LOCK, True)
         same, none = DrwMake.make(doc, job, r)
         check("{}: gesperrte Seite bleibt".format(job.name), same is page and none is None)
+    testDelete(doc)
+
+
+def testDelete(doc):
+    """Seiten von Hand geloescht: nichts bleibt uebrig, ein Schritt zurueck stellt alles her."""
+    observer = AetLazy._PageCleanup()
+    App.addDocumentObserver(observer)
+    try:
+        doc.UndoMode = 1
+        own = doc.addObject("TechDraw::DrawPage", "EigeneSeite")
+        own.Template = doc.addObject("TechDraw::DrawSVGTemplate", "EigeneVorlage")
+        own.addView(doc.addObject("TechDraw::DrawViewAnnotation", "EigenerText"))
+        page = DrwSheet.pages(doc)[0]
+        view = next(v for v in page.Views if v.TypeId == "TechDraw::DrawViewPart")
+        cut = doc.addObject("TechDraw::DrawViewSection", "Schnitt")  # vom Nutzer ergaenzt
+        page.addView(cut)
+        cut.BaseView, cut.Source, cut.SectionNormal = view, view.Source, V(1, 0, 0)
+        page.Views = [view] + [v for v in page.Views if v != view]  # Reihenfolge aelterer Versionen
+        parts = {o.Name for o in doc.Objects if not o.TypeId.startswith("TechDraw::")}
+        n = len(doc.Objects)
+        doc.openTransaction("Delete")
+        for p in DrwSheet.pages(doc):
+            doc.removeObject(p.Name)
+        doc.commitTransaction()
+        left = {o.Name for o in doc.Objects}
+        mine = parts | {"EigeneSeite", "EigeneVorlage", "EigenerText"}
+        check("Seiten geloescht: nur Eigenes und Teile bleiben", left == mine, str(sorted(left ^ mine)))
+        doc.undo()
+        check("Ein Schritt zurueck stellt alles her", len(doc.Objects) == n, "{} / {}".format(n, len(doc.Objects)))
+        doc.redo()
+        check("Wiederholen loescht wieder alles", {o.Name for o in doc.Objects} == left)
+        lost = doc.addObject("TechDraw::DrawViewAnnotation", "Rest")
+        check("Reste werden gefunden", DrwSheet.leftovers(doc) == [lost.Name], str(DrwSheet.leftovers(doc)))
+    finally:
+        App.removeDocumentObserver(observer)
 
 
 try:

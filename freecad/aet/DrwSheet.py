@@ -180,10 +180,24 @@ def pageFor(doc, key):
     return next((p for p in pages(doc) if getattr(p, KEY) == key), None)
 
 
-def removePage(page):
-    """Seite samt Ansichten, Vorlage und Hilfsobjekten entfernen."""
-    doc = page.Document
-    names, stack = [], [page]
+def _pageOf(obj):
+    """Seite einer Ansicht, None ohne Seite (findParentPage stuerzt dann in FreeCAD 26.3 ab)."""
+    seen, stack = set(), [obj]
+    while stack:
+        for x in stack.pop().InList:
+            if x.TypeId == "TechDraw::DrawPage":
+                return x
+            if x.isDerivedFrom("TechDraw::DrawViewCollection") and x.Name not in seen:
+                seen.add(x.Name)
+                stack.append(x)
+    return None
+
+
+def _withChildren(objs):
+    """Namen der Zeichnungsobjekte samt allem, was an ihnen haengt, in der Reihenfolge zum Loeschen."""
+    doc = objs[0].Document
+    home = [o for o in objs if o.TypeId == "TechDraw::DrawPage"] + [None]
+    names, stack = [], list(objs)
     while stack:
         o = stack.pop()
         if o is None or o.Name in names or not o.TypeId.startswith("TechDraw::"):
@@ -191,14 +205,78 @@ def removePage(page):
         names.append(o.Name)
         if o.TypeId == "TechDraw::DrawPage":
             stack += list(o.Views) + [o.Template]
-        stack += [x for x in o.InList if x.TypeId.startswith("TechDraw::") and x.TypeId != "TechDraw::DrawPage"]
-    # Masse und Texte vor ihren Ansichten: TechDraw will sie sonst selbst loeschen und scheitert
-    # daran bei geladenen Dokumenten ("Unknown document '{}'"); die Seite zuletzt
-    late = ("TechDraw::DrawViewPart", "TechDraw::DrawSVGTemplate", "TechDraw::DrawPage")
-    order = {n: late.index(t) + 1 if t in late else 0 for n, t in ((n, doc.getObject(n).TypeId) for n in names)}
-    for n in sorted(names, key=order.get):
+        # nichts mitnehmen, was auf einer anderen Seite liegt
+        stack += [x for x in o.InList if x.TypeId.startswith("TechDraw::") and x.TypeId != "TechDraw::DrawPage"
+                  and _pageOf(x) in home]
+
+    def order(name):
+        """Masse und Texte vor ihren Ansichten: TechDraw will sie sonst selbst loeschen und
+        scheitert daran ("Unknown document '{}'"); die Seite zuletzt."""
+        o = doc.getObject(name)
+        late = ("TechDraw::DrawViewPart", "TechDraw::DrawViewCollection", "TechDraw::DrawTemplate", "TechDraw::DrawPage")
+        return next((i for i, t in enumerate(late, 1) if o.isDerivedFrom(t)), 0)
+
+    return sorted(names, key=order)
+
+
+def removeAll(doc, names):
+    """Objekte in der Reihenfolge von _withChildren entfernen."""
+    for n in names:
         if doc.getObject(n) is not None:
             doc.removeObject(n)
+
+
+def removePage(page):
+    """Seite samt Ansichten, Vorlage und Hilfsobjekten entfernen."""
+    removeAll(page.Document, _withChildren([page]))
+
+
+def orderViews(page):
+    """Ein Objekt ohne Bezug zu anderen (Text, Tabelle, Raumbild) an den Anfang der Liste der Seite
+    stellen. FreeCAD 26.3 loescht eine Seite der Reihe nach und bricht an der ersten Ansicht mit
+    Massen ab (DrawViewPart::unsetupObject), alles Weitere bliebe im Dokument. Mit einem freien
+    Objekt am Anfang kommt vorher onChildDeleted zum Zug."""
+    views = list(page.Views)
+    free = next((v for v in views if not any(
+        x != page and x.TypeId.startswith("TechDraw::") for x in v.InList + v.OutList)), None)
+    if free is not None and free != views[0]:
+        page.Views = [free] + [v for v in views if v != free]
+
+
+_emptying = False
+
+
+def onChildDeleted(obj, dropGroup=False):
+    """Erstes Objekt einer Seite, die gerade geloescht wird: den Rest in der richtigen Reihenfolge
+    entfernen, noch im selben Rueckgaengig-Schritt. Danach findet FreeCAD die Seite leer vor.
+    dropGroup: mit der letzten Seite auch den Ordner "Zeichnungen" entfernen."""
+    global _emptying
+    if _emptying:
+        return
+    page = next((p for p in obj.InList if p.TypeId == "TechDraw::DrawPage" and KEY in p.PropertiesList
+                 and p.Removing), None)
+    if page is None:
+        return
+    # Ansichten, an denen obj noch haengt, gingen hier nur mit Fehler weg
+    keep = [page.Name, obj.Name] + [x.Name for x in obj.OutList]
+    doc = page.Document
+    _emptying = True
+    try:
+        removeAll(doc, [n for n in _withChildren([page]) if n not in keep])
+        g = doc.getObject(GROUP)
+        if dropGroup and g is not None and list(g.Group) == [page]:
+            doc.removeObject(g.Name)
+    finally:
+        _emptying = False
+
+
+def leftovers(doc):
+    """Namen der Zeichnungsobjekte, die auf keiner Seite mehr liegen (Seite frueher geloescht)."""
+    kinds = ("TechDraw::DrawViewPart", "TechDraw::DrawViewDimension", "TechDraw::DrawViewBalloon",
+             "TechDraw::DrawLeaderLine", "TechDraw::DrawWeldSymbol", "TechDraw::DrawViewAnnotation",
+             "TechDraw::DrawViewSymbol")
+    rest = [o for o in doc.Objects if o.TypeId in kinds and _pageOf(o) is None]
+    return _withChildren(rest) if rest else []
 
 
 def _pump(seconds, done=None):
@@ -503,6 +581,7 @@ def build(doc, sheet, r, values, key, label):
     page = doc.addObject("TechDraw::DrawPage", "AetZeichnung")
     try:
         _fill(doc, page, sheet, r, values, key, label)
+        orderViews(page)
     except Exception:
         removePage(page)  # keine halbe Seite zuruecklassen
         raise

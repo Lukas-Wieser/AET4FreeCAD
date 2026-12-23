@@ -381,9 +381,36 @@ def _missingBlanks(todo):
     return go, problems
 
 
+_kept = {}  # Dokument -> Reste, die der Nutzer behalten will
+
+
+def _askLeftovers(doc, title):
+    """Reste von Seiten, die ohne ihren Inhalt geloescht wurden, nach Rueckfrage entfernen."""
+    names = [n for n in S.leftovers(doc) if n not in _kept.get(doc.Name, ())]
+    if not names:
+        return
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Question, title, trf(
+        "{} Zeichnungsobjekte liegen auf keiner Seite mehr, vermutlich Reste gelöschter Zeichnungen. Entfernen?",
+        len(names)), parent=Gui.getMainWindow())
+    box.setDetailedText("\n".join("{} ({})".format(doc.getObject(n).Label, n) for n in names))
+    remove = box.addButton(tr("Entfernen"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+    keep = box.addButton(tr("Behalten"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(keep)
+    box.exec()
+    if box.clickedButton() != remove:
+        _kept[doc.Name] = _kept.get(doc.Name, set()) | set(names)
+        return
+    doc.openTransaction(tr("Reste gelöschter Zeichnungen entfernen"))
+    try:
+        S.removeAll(doc, names)
+    finally:
+        doc.commitTransaction()
+
+
 def run(doc, objs):
     mw = Gui.getMainWindow()
     title = tr("Zeichnungen erzeugen")
+    _askLeftovers(doc, title)
     todo = M.jobs(doc, objs)
     if not todo:
         QtWidgets.QMessageBox.warning(mw, title, tr("Keine Teile oder Baugruppen gefunden."))

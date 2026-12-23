@@ -520,5 +520,8 @@
  "Seitenansicht": "Side view",
  "Raumbild": "Isometric view",
  "Rückansicht": "Rear view",
- "Untersicht": "Bottom view"
+ "Untersicht": "Bottom view",
+ "{} Zeichnungsobjekte liegen auf keiner Seite mehr, vermutlich Reste gelöschter Zeichnungen. Entfernen?": "{} drawing objects are no longer on any page, probably remains of deleted drawings. Remove them?",
+ "Behalten": "Keep",
+ "Reste gelöschter Zeichnungen entfernen": "Remove remains of deleted drawings"
 }

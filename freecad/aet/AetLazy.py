@@ -420,6 +420,43 @@ class _GroupFix:
             App.Console.PrintLog("Advanced Engineering Tools (Rubrik): {}\n".format(e))
 
 
+class _PageCleanup:
+    """Zeichnungsseite des Add-ons geloescht: Ansichten, Masse und Symbole mit entfernen."""
+
+    dropGroup = False
+
+    def slotOpenTransaction(self, doc, name):
+        self.dropGroup = False
+        if name != "Delete":  # Std_Delete, noch vor dem Loeschen
+            return
+        try:
+            found = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawPage" and "AetDrawingKey" in o.PropertiesList]
+            if not found:
+                return
+            from . import DrwSheet
+
+            for page in found:
+                DrwSheet.orderViews(page)  # Seiten aus aelteren Versionen
+            if App.GuiUp:
+                import FreeCADGui as Gui
+
+                # Ist der Ordner selbst ausgewaehlt, loescht ihn FreeCAD
+                self.dropGroup = not any(o.Name == DrwSheet.GROUP for o in Gui.Selection.getSelection(doc.Name))
+        except Exception as e:
+            App.Console.PrintWarning("Advanced Engineering Tools (Zeichnungen): {}\n".format(e))
+
+    def slotDeletedObject(self, obj):
+        try:
+            # Rueckgaengig/Wiederholen stellt selbst alles her
+            if not obj.TypeId.startswith("TechDraw::") or obj.Document.Transacting:
+                return
+            from . import DrwSheet
+
+            DrwSheet.onChildDeleted(obj, self.dropGroup)
+        except Exception as e:
+            App.Console.PrintWarning("Advanced Engineering Tools (Zeichnungen): {}\n".format(e))
+
+
 class _DocTrigger:
     """Laedt das Add-on ganz, sobald ein Dokument mit seinen Objekten geoeffnet wird."""
 
@@ -521,6 +558,9 @@ def install():
     fix = _GroupFix()
     _triggers.append(fix)
     App.addDocumentObserver(fix)
+    pages = _PageCleanup()
+    _triggers.append(pages)
+    App.addDocumentObserver(pages)
     watchTaskDialogs()
     watchWindows()
     Gui.getMainWindow().workbenchActivated.connect(_onWorkbench)
