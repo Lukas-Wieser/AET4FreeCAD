@@ -1991,12 +1991,71 @@ def testSelectPart():
         App.closeDocument(lib.Name)
 
 
+def testEnumLanguage():
+    """Auswahlwerte folgen der Oberflaechensprache, Dateien bleiben in jeder Sprache lesbar."""
+    import AetI18n
+    import DofCore
+    import DofPattern
+    import UtilsAssembly
+
+    def language(code):
+        AetI18n._lang, AetI18n._table = code, None
+
+    old = AetI18n.language()
+    path = os.path.join(tempfile.mkdtemp(), "sprache.FCStd")
+    doc = App.newDocument("Sprache")
+    try:
+        asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+        asm.newObject("Assembly::JointGroup", "Joints")
+        a = plateBody(doc, "BlechA", 0, 10, parent=asm)
+        b = plateBody(doc, "BlechB", 10, 10, parent=asm)
+        doc.recompute()
+        dj = DofCore.createDofJoint(asm, [a, ["Face1", "Vertex1"]], [b, ["Face1", "Vertex1"]])
+        DofCore.setAxisMode(dj, "Element")
+        pat = DofPattern.createPattern(asm, b, "Radial")
+        part = G.create(doc, asm.Name, "BlechB." + topFaceName(b.Shape, 20))
+        data = G.dataOf(part)
+        G.setClearance(data, "grob")
+        G.setHoleOverride(data, a.Name, "fein")
+        G.setHoleOverride(data, b.Name, "2")
+        G.rebuild(part)
+        names = dj.Name, pat.Name, data.Name
+        frames = [f.toMatrix() for f in DofCore.frames(dj)]
+        want = {
+            "de": ("Element", "Radial", "grob", ["fein", "2"]),
+            "en": ("Element", "Polar", "coarse", ["fine", "2"]),
+        }
+        for code in ("de", "en", "de"):  # vorher jeweils in der anderen Sprache gespeichert
+            doc.saveAs(path)
+            App.closeDocument(doc.Name)
+            language(code)
+            doc = App.openDocument(path)
+            dj, pat, data = [doc.getObject(n) for n in names]
+            shown = (dj.AxisMode, pat.PatternType, data.HoleClearance,
+                     [e.split("=")[1] for e in data.HoleOverrides])
+            check("Auswahlwerte in der Oberflächensprache ({})".format(code), shown == want[code], str(shown))
+            keys = (DofCore.axisMode(dj), DofPattern.patternType(pat), G.clearance(data),
+                    sorted(G.holeOverrides(data).values()))
+            check("Gleiche Bedeutung ({})".format(code), keys == ("Element", "Radial", "grob", ["2", "fein"]), str(keys))
+            check("Bohrungen und Achsen unverändert ({})".format(code),
+                  near(G.holeDiameter(data.Diameter, G.clearance(data)), 14.5)
+                  and near(G.holeDiameterFor(data, "BlechA"), 13) and near(G.holeDiameterFor(data, "BlechB"), 14)
+                  and all(near(x, y, 1e-6) for f, m in zip(DofCore.frames(dj), frames)
+                          for x, y in zip(f.toMatrix().A, m.A)))
+            check("Nach dem Öffnen nichts zu berechnen ({})".format(code),
+                  not [o.Name for o in (dj, pat, data) if "Touched" in o.State],
+                  str([(o.Name, o.State) for o in (dj, pat, data)]))
+    finally:
+        language(old)
+        App.closeDocument(doc.Name)
+
+
 def run():
     import AetLabel
 
     before = AetLabel.suffixes()
     setSuffixes(True)
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcOptions, testNcScope, testSelectPart):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcOptions, testNcScope, testSelectPart, testEnumLanguage):
         try:
             t()
         except Exception:

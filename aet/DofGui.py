@@ -570,7 +570,7 @@ class TaskDofJoint:
     def onAxisMode(self, idx):
         if self.busy or self.dj is None:
             return
-        self.dj.AxisMode = DofCore.AXIS_MODES[idx]
+        DofCore.setAxisMode(self.dj, DofCore.AXIS_MODES[idx])
         DofCore.captureCurrent(self.dj)
         self.apply()
 
@@ -683,7 +683,7 @@ class TaskDofJoint:
             )
         self.axisCombo.setEnabled(self.dj is not None)
         if self.dj is not None:
-            self.axisCombo.setCurrentIndex(DofCore.AXIS_MODES.index(self.dj.AxisMode))
+            self.axisCombo.setCurrentIndex(DofCore.AXIS_MODES.index(DofCore.axisMode(self.dj)))
 
     def _refreshDofs(self):
         try:

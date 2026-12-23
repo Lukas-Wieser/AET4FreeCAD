@@ -27,7 +27,7 @@ import FreeCAD as App
 import Part
 
 import AetLabel
-from AetI18n import tr, trf
+from AetI18n import enumKey, keyOf, localizeEnum, setEnumKey, tr, trf
 
 DATA_TYPE = "GarniturData"
 
@@ -164,6 +164,17 @@ def holeDiameter(diam, clearance="mittel"):
 # Lochspiel je Teil: Eintraege "Zielname=Wert" in data.HoleOverrides.
 # Wert: "fein" | "mittel" | "grob" (ISO 273) oder eine Zahl = Spiel in mm
 # (Bohrung = Nenndurchmesser + Spiel). Ohne Eintrag gilt HoleClearance.
+# Im Dokument stehen die Woerter in der Oberflaechensprache, holeOverrides()
+# liefert immer die deutschen Schluessel.
+
+
+def clearance(data):
+    """Lochspiel (HoleClearance) als Schluessel aus CLEARANCES."""
+    return enumKey(data, "HoleClearance", CLEARANCES)
+
+
+def setClearance(data, key):
+    setEnumKey(data, "HoleClearance", CLEARANCES, key)
 
 
 def holeOverrides(data):
@@ -171,7 +182,7 @@ def holeOverrides(data):
     for entry in getattr(data, "HoleOverrides", []) or []:
         if "=" in entry:
             k, v = entry.split("=", 1)
-            res[k] = v
+            res[k] = keyOf(v.strip(), CLEARANCES) or v
     return res
 
 
@@ -182,7 +193,19 @@ def setHoleOverride(data, target, value):
         ov.pop(target, None)
     else:
         ov[target] = str(value)
-    data.HoleOverrides = ["{}={}".format(k, v) for k, v in sorted(ov.items())]
+    data.HoleOverrides = ["{}={}".format(k, tr(v) if v in CLEARANCES else v) for k, v in sorted(ov.items())]
+
+
+def _localizeOverrides(data):
+    """Woerter in HoleOverrides in die Oberflaechensprache uebertragen."""
+    entries = list(data.HoleOverrides)
+    res = []
+    for e in entries:
+        name, sep, value = e.partition("=")
+        key = keyOf(value.strip(), CLEARANCES)
+        res.append(name + sep + tr(key) if key else e)
+    if res != entries:
+        data.HoleOverrides = res
 
 
 def diameterForValue(diam, value, default):
@@ -1051,9 +1074,11 @@ class GarniturData:
         if add("App::PropertyEnumeration", "HoleClearance", tr("Bohrung"), tr("Durchgangsloch nach ISO 273")):
             obj.HoleClearance = CLEARANCES
             obj.HoleClearance = "mittel"
+        localizeEnum(obj, "HoleClearance", CLEARANCES)
         add("App::PropertyLength", "HoleDiameter", tr("Bohrung"), tr("Bohrungsdurchmesser (Standard)"), 1)
         add("App::PropertyStringList", "HoleOverrides", tr("Bohrung"), tr("Lochspiel je Teil: Zielname=fein|mittel|grob oder Spiel in mm"),
         )
+        _localizeOverrides(obj)
         add("App::PropertyStringList", "ClampedTargets", tr("Prüfung"), tr("Geklemmte Teile (Zielobjekte)"), 2)
         add("App::PropertyStringList", "HoleMirrors", tr("Intern"), tr("Gespiegelte Teile mit Bohrung (Namen)"), 2)
         add("App::PropertyStringList", "HoleBims", tr("Intern"), tr("Bohrungen in BIM-Teilen (Namen)"), 2)
@@ -1835,7 +1860,7 @@ def _rebuild(part, refresh, measure):
     # vorhandene (noch nicht angepasste) Bohrungen: die Pruefstrahlen muessen
     # ausserhalb davon laufen, auch wenn die neue Bohrung kleiner wird (M12 -> M10)
     cutD = max(float(getattr(data, "CutDiameter", 0.0) or 0.0), data.HoleDiameter.Value, maxHoleDiameter(data))
-    holeD = holeDiameter(diam, data.HoleClearance)
+    holeD = holeDiameter(diam, clearance(data))
     data.HoleDiameter = holeD
 
     positions = boltPositions(data)

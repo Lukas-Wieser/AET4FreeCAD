@@ -721,7 +721,7 @@ class TaskGarnitur:
         self.clearance = QtWidgets.QComboBox()
         for c in G.CLEARANCES:
             self.clearance.addItem(tr(c), c)
-        self.clearance.setCurrentIndex(max(0, self.clearance.findData(d.HoleClearance)))
+        self.clearance.setCurrentIndex(max(0, self.clearance.findData(G.clearance(d))))
         g.addWidget(self.holes, 0, 0, 1, 2)
         g.addWidget(QtWidgets.QLabel(tr("Standard (ISO 273):")), 1, 0)
         g.addWidget(self.clearance, 1, 1)
@@ -814,7 +814,7 @@ class TaskGarnitur:
         d.HeadSide = self.head.types()
         d.NutSide = self.nut.types()
         d.MakeHoles = self.holes.isChecked()
-        d.HoleClearance = self.clearance.currentData()
+        G.setClearance(d, self.clearance.currentData())
         if d.PatternX != self.patX.text():
             d.PatternX = self.patX.text()
         if d.PatternY != self.patY.text():

@@ -18,10 +18,15 @@ import Part
 import UtilsAssembly
 import DofCore
 import AetLabel
-from AetI18n import tr, trf
+from AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
 
 PATTERN_TYPES = ["Rechteck", "Radial", "Spiegeln"]
 TYPE_LABEL = {"Rechteck": tr("Rechteck-Anordnung"), "Radial": tr("Radial-Anordnung"), "Spiegeln": tr("Spiegelung")}
+
+
+def patternType(pat):
+    """Eintrag aus PATTERN_TYPES (im Muster steht er in der Oberflaechensprache)."""
+    return enumKey(pat, "PatternType", PATTERN_TYPES)
 
 
 def _oldCopyLabel(label):
@@ -68,7 +73,7 @@ def instanceTransforms(pat):
     ps = UtilsAssembly.getGlobalPlacement(wholeRef(src))
     rinv = ps.Rotation.inverted()
     res = []
-    if pat.PatternType == "Rechteck":
+    if patternType(pat) == "Rechteck":
         d1 = App.Vector(pat.Dir1)
         d2 = App.Vector(pat.Dir2)
         d1 = d1.normalize() if d1.Length > 1e-12 else App.Vector(1, 0, 0)
@@ -79,7 +84,7 @@ def instanceTransforms(pat):
                     continue
                 g = d1 * (i * pat.Spacing1.Value) + d2 * (j * pat.Spacing2.Value)
                 res.append(App.Placement(rinv.multVec(g), App.Rotation()))
-    elif pat.PatternType == "Radial":
+    elif patternType(pat) == "Radial":
         n = max(1, pat.RadialCount)
         total = pat.RadialAngle.Value
         if abs(abs(total) - 360.0) < 1e-9:
@@ -462,7 +467,7 @@ def _isAutoPatternName(pat):
     src = AetLabel.strip(pat.Source)
     label = re.sub(r"(?<=\D)\d{3}$", "", pat.Label)
     names = {src, DofCore.baseName(src)}
-    names |= {"{} {}".format(TYPE_LABEL[pat.PatternType], n) for n in names}
+    names |= {"{} {}".format(TYPE_LABEL[patternType(pat)], n) for n in names}
     return pat.Label in names or label in names
 
 
@@ -486,7 +491,7 @@ def relabel(doc):
         DofCore.autoLabel(o, base)
     for pat in [x for x in doc.Objects if isPattern(x) and x.Source is not None]:
         if _isAutoPatternName(pat):
-            AetLabel.setName(pat, _patternName(pat.PatternType, pat.Source))
+            AetLabel.setName(pat, _patternName(patternType(pat), pat.Source))
     for m in [x for x in doc.Objects if isMirrorShape(x) and x.Source is not None]:
         AetLabel.setName(m, _mirrorName(m.Source))
         body = mirrorResult(m)
@@ -720,7 +725,7 @@ def syncPattern(pat):
         return
     ps = UtilsAssembly.getGlobalPlacement(wholeRef(src))
 
-    if pat.PatternType == "Spiegeln":
+    if patternType(pat) == "Spiegeln":
         m, rel = syncMirrorShape(pat)
         rels = [rel]
         target, lt = ensureMirrorBody(m), False
@@ -770,7 +775,7 @@ def syncPattern(pat):
             setattr(j, DofCore.tProp(a), True)
             setattr(j, DofCore.rProp(a), True)
             setattr(j, DofCore.vProp(a), getattr(rel.Base, a))
-        j.AxisMode = "Bauteil"
+        DofCore.setAxisMode(j, "Bauteil")
         j.LockedRotation = App.Placement(App.Vector(), rel.Rotation)
         DofCore.syncHelpers(j)
 
@@ -866,7 +871,7 @@ def copyMap(pat, copy):
     src = pat.Source
     fsrc = G.childFrame(G.parentFrameOf(src), src)
     fcopy = G.childFrame(G.parentFrameOf(copy), copy)
-    if pat.PatternType != "Spiegeln" or pat.MirrorShape is None:
+    if patternType(pat) != "Spiegeln" or pat.MirrorShape is None:
         t = fcopy * fsrc.inverse()
         return lambda plc: t * plc
 
@@ -900,8 +905,8 @@ def sourceKey(pat):
     Die Bindungen halten eine Kopie starr zum Original. Bewegt es sich (z. B.
     durch eine geaenderte Bindung), muss neu gespiegelt bzw. neu angeordnet
     werden: Ebene, Achse und Richtungen gehoeren zur Baugruppe."""
-    ptype = getattr(pat, "PatternType", "")
-    if ptype not in PATTERN_TYPES or pat.Source is None:
+    ptype = patternType(pat) if hasattr(pat, "PatternType") else ""
+    if not ptype or pat.Source is None:
         return ""
 
     def f(v, n=3):
@@ -946,7 +951,7 @@ def stalePatterns(doc):
     for o in doc.Objects:
         try:
             if isPatternObj(o) and hasattr(o, "SourceKey") and o.Copies and sourceKey(o) != o.SourceKey:
-                if o.PatternType == "Spiegeln" or _copiesOff(o):
+                if patternType(o) == "Spiegeln" or _copiesOff(o):
                     res.append(o)
         except Exception:
             continue
@@ -1052,6 +1057,7 @@ class DofPattern:
 
         if add("App::PropertyEnumeration", "PatternType", tr("Muster"), tr("Art des Musters")):
             obj.PatternType = PATTERN_TYPES
+        localizeEnum(obj, "PatternType", PATTERN_TYPES)
         add("App::PropertyLink", "Source", tr("Muster"), tr("Original-Bauteil"))
         if add("App::PropertyVector", "Dir1", tr("Rechteck"), tr("Richtung 1 (Baugruppe)")):
             obj.Dir1 = App.Vector(1, 0, 0)
@@ -1158,7 +1164,7 @@ def batchOf(pat):
         return [pat]
     others = [o for o in pat.Document.Objects
               if o is not pat and isPattern(o) and getattr(o, "Batch", "") == b
-              and o.PatternType == pat.PatternType and o.Source is not None]
+              and patternType(o) == patternType(pat) and o.Source is not None]
     return [pat] + others
 
 
@@ -1186,7 +1192,7 @@ def createPattern(assembly, source, ptype):
     group = UtilsAssembly.getJointGroup(assembly)
     pat = group.newObject("App::FeaturePython", "DofPattern")
     DofPattern(pat)
-    pat.PatternType = ptype
+    setEnumKey(pat, "PatternType", PATTERN_TYPES, ptype)
     AetLabel.setName(pat, _patternName(ptype, source))
     pat.Source = source
     # Part.getShape statt source.Shape: auch App::Part (z. B. Garnituren) hat dann eine Form

@@ -35,7 +35,7 @@ import JointObject
 import UtilsAssembly
 
 import AetLabel
-from AetI18n import tr, trf
+from AetI18n import enumKey, localizeEnum, setEnumKey, tr, trf
 
 AXES = ("x", "y", "z")
 UNIT = {
@@ -89,8 +89,17 @@ def refFrame(ref, axisMode="Bauteil"):
     return g
 
 
+def axisMode(dj):
+    """Eintrag aus AXIS_MODES (in der Bindung steht er in der Oberflaechensprache)."""
+    return enumKey(dj, "AxisMode", AXIS_MODES)
+
+
+def setAxisMode(dj, key):
+    setEnumKey(dj, "AxisMode", AXIS_MODES, key)
+
+
 def frames(dj):
-    return refFrame(dj.Reference1, dj.AxisMode), refFrame(dj.Reference2, dj.AxisMode)
+    return refFrame(dj.Reference1, axisMode(dj)), refFrame(dj.Reference2, axisMode(dj))
 
 
 def measured(dj):
@@ -571,6 +580,7 @@ class DofJoint:
         )
         if not obj.getEnumerationsOfProperty("AxisMode"):
             obj.AxisMode = AXIS_MODES
+        localizeEnum(obj, "AxisMode", AXIS_MODES)
         for a in AXES:
             add("App::PropertyBool", tProp(a), tr("Freiheitsgrade"), trf("Verschiebung entlang {} sperren", a.upper()))
         for a in AXES:
@@ -623,7 +633,7 @@ def createDofJoint(assembly, ref1, ref2):
     DofJoint(dj)
     dj.Reference1 = ref1
     dj.Reference2 = ref2
-    dj.AxisMode = "Bauteil"
+    setAxisMode(dj, "Bauteil")
     captureCurrent(dj, translations=True, rotation=True)
     if App.GuiUp:
         import DofGui

@@ -16,7 +16,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Werte, die per tr(variable) uebersetzt werden
-EXTRA = ["fein", "mittel", "grob"]
+EXTRA = ["fein", "mittel", "grob", "Bauteil", "Element", "Rechteck", "Radial", "Spiegeln"]
 
 
 def keys():

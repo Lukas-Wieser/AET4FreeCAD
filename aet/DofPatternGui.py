@@ -33,7 +33,7 @@ def startEditPattern(pat):
         return True
     assembly = DofCore.getAssembly(pat)
     if assembly is not None:
-        Gui.Control.showDialog(TaskPattern(assembly, pat.PatternType, pat))
+        Gui.Control.showDialog(TaskPattern(assembly, P.patternType(pat), pat))
     return True
 
 
@@ -133,7 +133,7 @@ def patternNode(pat, c, size):
     pts = [c]
     head = size * 0.25
     dot = size * 0.05
-    if pat.PatternType == "Rechteck":
+    if P.patternType(pat) == "Rechteck":
         dirs = []
         for d, n, s in ((pat.Dir1, pat.Count1, pat.Spacing1.Value), (pat.Dir2, pat.Count2, pat.Spacing2.Value)):
             d = App.Vector(d)
@@ -146,7 +146,7 @@ def patternNode(pat, c, size):
                 end = c + d * ((n - 1) * s)
                 sep.addChild(_solidLine([c, end], PLANE_COLOR, 3))
                 sep.addChild(_arrowHead(end, d * (1 if s > 0 else -1), head, PLANE_COLOR))
-    elif pat.PatternType == "Radial":
+    elif P.patternType(pat) == "Radial":
         axis = App.Vector(pat.AxisDir)
         axis = axis.normalize() if axis.Length > 1e-12 else App.Vector(0, 0, 1)
         a0 = App.Vector(pat.AxisBase)
@@ -206,7 +206,7 @@ class ViewProviderDofPattern:
                 c = asm.getGlobalPlacement().inverse().multVec(bb.Center)
             else:
                 c = bb.Center
-            if pat.PatternType != "Spiegeln":
+            if P.patternType(pat) != "Spiegeln":
                 top = coin.SoAnnotation()  # vor den Bauteilen, sonst in ihnen verdeckt
                 top.addChild(patternNode(pat, c, max(10.0, bb.DiagonalLength * 0.6)))
                 root.addChild(top)
@@ -232,7 +232,8 @@ class ViewProviderDofPattern:
         return "Standard"
 
     def getIcon(self):
-        return icon(ICON.get(getattr(self.Object, "PatternType", "Rechteck"), "PatternRect.svg"))
+        ptype = P.patternType(self.Object) if hasattr(self.Object, "PatternType") else "Rechteck"
+        return icon(ICON[ptype])
 
     def doubleClicked(self, vobj):
         return startEditPattern(vobj.Object)
