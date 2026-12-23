@@ -96,7 +96,7 @@ free rotations, together with their number.
 
 ## <img src="icons/SelectPart.svg" width="24"> Select whole parts
 
-Switch at the end of the Assembly toolbar. While it is on, a click in the 3D view
+Switch in the Assembly toolbar, first icon of the add-on. While it is on, a click in the 3D view
 selects the whole part of the assembly; Ctrl+click adds or removes parts. The
 setting is remembered. It only works in the Assembly workbench; while a task panel
 is open (e.g. when creating a joint), faces, edges and vertices stay selectable.

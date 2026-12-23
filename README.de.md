@@ -96,7 +96,7 @@ Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
 
 ## <img src="icons/SelectPart.svg" width="24"> Ganze Teile auswählen
 
-Schalter am Ende der Assembly-Leiste. Ist er an, wählt ein Klick in der 3D-Ansicht
+Schalter in der Assembly-Leiste, erstes Symbol des Add-ons. Ist er an, wählt ein Klick in der 3D-Ansicht
 das ganze Teil der Baugruppe aus, Strg+Klick nimmt Teile hinzu oder wieder weg.
 Die Einstellung bleibt gespeichert. Sie wirkt nur im Assembly-Arbeitsbereich; bei
 offenem Aufgabenfenster (z. B. beim Erstellen einer Bindung) bleiben Flächen,
