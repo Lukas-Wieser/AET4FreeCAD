@@ -6,7 +6,7 @@ import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtWidgets
+from PySide import QtCore, QtGui, QtWidgets
 
 import NcAssembly as A
 import NcExport as N
@@ -148,6 +148,40 @@ def _summary(res):
                count.get("unchanged", 0), count.get("assigned", 0), count.get("added", 0), count.get("renumbered", 0))
 
 
+class _Cancelled(Exception):
+    pass
+
+
+class _Progress:
+    """Ladebalken der Nummerierung; Abbrechen loest _Cancelled aus."""
+
+    def __init__(self, total):
+        self.total, self.done = max(1, total), 0
+        self.bar = QtWidgets.QProgressDialog(tr("Nummerierung läuft …"), tr("Abbrechen"), 0, self.total,
+                                             Gui.getMainWindow())
+        self.bar.setWindowTitle(tr("Nummerierung"))
+        self.bar.setWindowModality(QtCore.Qt.WindowModal)
+        self.bar.setMinimumWidth(360)
+        self.bar.setMinimumDuration(0)
+        self.bar.setAutoClose(False)
+        self.bar.setAutoReset(False)
+        self.bar.show()
+        QtWidgets.QApplication.processEvents()
+
+    def step(self, label):
+        """Vor jedem Teil bzw. jeder Baugruppe."""
+        self.bar.setLabelText(trf("Vergleiche '{}' ({} von {})", label, min(self.done + 1, self.total), self.total))
+        self.bar.setValue(min(self.done, self.total))
+        self.done += 1
+        QtWidgets.QApplication.processEvents()
+        if self.bar.wasCanceled():
+            raise _Cancelled()
+
+    def close(self):
+        self.bar.close()
+        self.bar.deleteLater()
+
+
 class TaskNcNumber:
     """Aufgabenfenster der Nummerierung: Modus und Vergleichskriterien wählen."""
 
@@ -156,25 +190,42 @@ class TaskNcNumber:
          tr("Unveränderte Teile behalten ihre Nummer, neue Teile gleich einem nummerierten Teil bekommen "
             "dessen Nummer, geänderte Teile werden angepasst.")),
         ("renew", tr("Alles neu nummerieren"),
-         tr("Alle ausgewählten Teile bekommen neue Nummern. Vorhandene Nummern dieser Teile gehen verloren.")),
+         tr("Die Teile bekommen neue Nummern, ihre vorhandenen gehen verloren. Nummern nicht ausgewählter "
+            "Teile bleiben; gleiche Teile übernehmen sie.")),
         ("keep", tr("Vorhandene Nummern belassen"),
          tr("Teile mit Nummer bleiben, wie sie sind. Teile ohne Nummer bekommen neue Nummern (untereinander "
             "gleiche dieselbe), auch wenn sie einem nummerierten Teil gleichen.")),
     )
 
     def __init__(self, objs):
-        self.asms, self.objs = _split(objs)
+        self.doc = App.ActiveDocument
+        self.sets = {"selection": _split(objs), "all": A.allObjects(self.doc)}
+        scope = "selection" if any(self.sets["selection"]) else "all"
+        self.asms, self.objs = self.sets[scope]
         o = _savedOptions()
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle(tr("Nummerierung"))
         self.form.setWindowIcon(QtGui.QIcon(icon("NcNumber.svg")))
         lay = QtWidgets.QVBoxLayout(self.form)
-        n = len(N.groupSelection(self.objs))
-        info = QtWidgets.QLabel(trf("{} Baugruppe(n) und {} Bauteil(e) ausgewählt. Gleiche Teile und gleiche Baugruppen "
-                                    "bekommen dieselbe Positionsnummer, die im Dokument gespeichert wird.",
-                                    len(self.asms), n))
+        info = QtWidgets.QLabel(tr("Gleiche Teile und gleiche Baugruppen bekommen dieselbe Positionsnummer, "
+                                   "die im Dokument gespeichert wird."))
         info.setWordWrap(True)
         lay.addWidget(info)
+
+        box = QtWidgets.QGroupBox(tr("Nummerieren"))
+        bl = QtWidgets.QVBoxLayout(box)
+        self.onlySel = QtWidgets.QRadioButton(tr("Nur ausgewählte Teile"))
+        self.onlySel.setToolTip(tr("Nur die Auswahl bekommt Nummern; verglichen wird mit dem ganzen Modell."))
+        self.all = QtWidgets.QRadioButton(tr("Alles (ganzes Modell)"))
+        self.onlySel.setEnabled(any(self.sets["selection"]))
+        self.onlySel.setChecked(scope == "selection")
+        self.all.setChecked(scope == "all")
+        bl.addWidget(self.onlySel)
+        bl.addWidget(self.all)
+        self.count = QtWidgets.QLabel()
+        self.count.setWordWrap(True)
+        bl.addWidget(self.count)
+        lay.addWidget(box)
 
         box = QtWidgets.QGroupBox(tr("Vorgehen"))
         bl = QtWidgets.QVBoxLayout(box)
@@ -234,6 +285,11 @@ class TaskNcNumber:
                                  "Alte NC-Dateien und Zeichnungen können dann dieselbe Nummer für ein anderes Teil zeigen."))
         self.reuse.setChecked(bool(o["reuse"]))
         g.addWidget(self.reuse, 2, 0, 1, 2)
+        self.label = QtWidgets.QCheckBox(tr("Nummer im Modellbaum an die Bezeichnung anfügen"))
+        self.label.setToolTip(tr("Zum Beispiel 'Blech [Pos 5]'. Ohne Haken werden angefügte Nummern wieder entfernt; "
+                                 "die Nummer steht immer in der Eigenschaft 'Aet Position'."))
+        self.label.setChecked(bool(o["label"]))
+        g.addWidget(self.label, 3, 0, 1, 2)
         lay.addWidget(box)
         box = QtWidgets.QGroupBox(tr("Baugruppen"))
         g = QtWidgets.QGridLayout(box)
@@ -247,11 +303,21 @@ class TaskNcNumber:
         note = QtWidgets.QLabel(tr("Garnituren und Schrauben bekommen keine Nummer und zählen beim Vergleich nicht."))
         note.setWordWrap(True)
         g.addWidget(note, 2, 0, 1, 2)
-        box.setEnabled(bool(self.asms))
+        self.asmBox = box
         lay.addWidget(box)
         lay.addStretch(1)
+        self.all.toggled.connect(self._scopeChanged)
+        self._scopeChanged()
+
+    def _scope(self):
+        return "all" if self.all.isChecked() else "selection"
+
+    def _scopeChanged(self, *_a):
+        self.asms, self.objs = self.sets[self._scope()]
+        self.count.setText("<span style='color:gray'>{}</span>".format(
+            trf("{} Baugruppe(n) und {} Bauteil(e)", len(self.asms), len(N.groupSelection(self.objs)))))
+        self.asmBox.setEnabled(bool(self.asms))
         self._modeText()
-        self.doc = App.ActiveDocument
 
     def _mode(self):
         return next((k for k, r in self.modes.items() if r.isChecked()), "compare")
@@ -260,14 +326,16 @@ class TaskNcNumber:
         k = self._mode()
         tip = next(t for key, _x, t in self.MODES if key == k)
         warn = k == "renew"
+        if hasattr(self, "all"):
+            warn = warn and self.all.isChecked()
         if hasattr(self, "reuse"):
             self.reuse.setEnabled(not warn)  # "alles neu" beginnt ohnehin bei der ersten Nummer
         self.modeInfo.setText("<span style='color:{}'>{}</span>".format("#e33" if warn else "gray", tip))
 
     def options(self):
         o = {k: c.isChecked() for k, c in self.checks.items()}
-        o.update(mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
-                 start=self.start.value(), reuse=self.reuse.isChecked(),
+        o.update(scope=self._scope(), mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
+                 start=self.start.value(), reuse=self.reuse.isChecked(), label=self.label.isChecked(),
                  asm_prefix=N.cleanText(self.asmPrefix.text(), 8, False), asm_parts=self.asmParts.isChecked())
         return N.options(o)
 
@@ -280,15 +348,27 @@ class TaskNcNumber:
         Gui.Control.closeDialog()
         doc = self.doc
         doc.openTransaction(tr("Nummerierung"))
+        progress = None
         try:
             asmRes, res = [], []
             inner = A.collect(self.asms)[1] if self.asms and o["asm_parts"] else []
-            if self.objs or inner:
-                res = N.numberParts(self.objs + inner, o, log=_log)
+            total = len(N.groupSelection(self.objs + inner))
             if self.asms:
-                asmRes = A.numberAssemblies(self.asms, o, log=_log)
+                total += len(A.collect(self.asms)[0])
+            progress = _Progress(total)
+            if self.objs or inner:
+                res = N.numberParts(self.objs + inner, o, log=_log, progress=progress.step)
+            if self.asms:
+                asmRes = A.numberAssemblies(self.asms, o, log=_log, progress=progress.step)
             doc.commitTransaction()
+            progress.close()
+        except _Cancelled:
+            doc.abortTransaction()
+            progress.close()
+            return True
         except Exception as e:
+            if progress:
+                progress.close()
             doc.abortTransaction()
             App.Console.PrintError("DSTV: {}\n".format(e))
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"), str(e))
@@ -321,13 +401,13 @@ class CommandNcNumber:
         }
 
     def IsActive(self):
-        return App.ActiveDocument is not None and bool(Gui.Selection.getSelection()) and not Gui.Control.activeDialog()
+        return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
         objs = Gui.Selection.getSelection()
-        if not any(_split(objs)):
+        if not any(_split(objs)) and not any(A.allObjects(App.ActiveDocument)):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"),
-                                          tr("Bitte Teile oder Baugruppen auswählen."))
+                                          tr("Keine Teile oder Baugruppen gefunden."))
             return
         Gui.Control.showDialog(TaskNcNumber(objs))
 

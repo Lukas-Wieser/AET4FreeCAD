@@ -2116,7 +2116,7 @@ FOLLOW_SOURCE = "AetFollowSource"  # Folge-Garnitur einer Kopie: Folge-Garnitur,
 
 def _mark(obj, name, value):
     if name not in obj.PropertiesList:  # Links reichen fremde Eigenschaften durch
-        obj.addProperty("App::PropertyString", name, "AET4FreeCAD", "intern")
+        obj.addProperty("App::PropertyString", name, "AET", "intern")
         obj.setEditorMode(name, 2)
     setattr(obj, name, value)
 

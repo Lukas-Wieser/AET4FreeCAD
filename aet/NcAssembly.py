@@ -81,7 +81,7 @@ def walk(assembly):
                 shape, place = G.localShape(obj), G.childFrame(frame, obj)
             if shape is None or shape.isNull() or not shape.Solids:
                 return
-            shape = shape.copy()
+            shape = shape.copy(False)  # nur neue Lage, Geometrie nicht verdoppeln
             shape.Placement = place.multiply(shape.Placement)
             leaves.append((obj, shape.Solids))
 
@@ -147,6 +147,31 @@ class _Assemblies:
         setattr(t, POS_DATA_PROP, json.dumps({"data": data, "options": opt}, separators=(",", ":")))
 
 
+def allObjects(doc):
+    """(Baugruppen, Teile) des ganzen Modells: die sichtbaren obersten Objekte, Ordner
+    aufgeloest; ohne Garnituren und Schrauben."""
+    inside = {c.Name for o in doc.Objects if o.hasExtension("App::GroupExtension") for c in o.Group}
+    asms, parts = [], []
+
+    def visit(o):
+        if _skip(o):
+            return
+        if o.isDerivedFrom("App::DocumentObjectGroup"):
+            for c in G.directChildren(o.Group):
+                visit(c)
+        elif isAssembly(o):
+            asms.append(o)
+        else:
+            shape = getattr(o, "Shape", None)
+            if shape is not None and not shape.isNull() and shape.Solids:
+                parts.append(o)
+
+    for o in doc.Objects:
+        if o.Name not in inside:
+            visit(o)
+    return asms, parts
+
+
 def collect(assemblies):
     """(alle Baugruppen samt Unterbaugruppen, alle Teile darin); je Original einmal."""
     asms, parts, seen = [], [], set()
@@ -168,7 +193,7 @@ def collect(assemblies):
     return asms, parts
 
 
-def numberAssemblies(assemblies, opts=None, log=None):
+def numberAssemblies(assemblies, opts=None, log=None, progress=None):
     """Baugruppen (samt Unterbaugruppen) nummerieren; Ergebnis wie NcExport.number()."""
     say = log or (lambda _m: None)
-    return N.number(_Assemblies(), collect(assemblies)[0], N.options(opts), say)
+    return N.number(_Assemblies(), collect(assemblies)[0], N.options(opts), say, progress)

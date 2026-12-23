@@ -21,6 +21,7 @@ import re
 import FreeCAD as App
 import Part
 
+import AetLabel
 import NcShape
 from AetI18n import tr, trf
 
@@ -145,7 +146,7 @@ def identifiers(obj):
     """(Auftrag/Zeichnung, Position) aus Dateiname des Dokuments und Name des Bauteils."""
     doc = obj.Document
     raw = os.path.splitext(os.path.basename(doc.FileName))[0] if doc.FileName else doc.Label
-    pos = baseObject(obj).Label or obj.Label
+    pos = AetLabel.strip(baseObject(obj).Label or obj.Label)
     return cleanText(raw, MAX_IDENT_LEN, False) or "PROJEKT", cleanText(pos, MAX_IDENT_LEN, False) or "POS1"
 
 
@@ -437,7 +438,8 @@ def nc1Text(obj, stem=None, qty=1, log=None, data=None, pos=None):
     order, label = identifiers(obj)
     pos = cleanText(pos, MAX_IDENT_LEN, False) if pos else label
     g = grade(obj, log)
-    infos = [obj.Label] if cleanText(obj.Label, MAX_IDENT_LEN, False) != pos else []
+    name = AetLabel.strip(obj.Label)
+    infos = [name] if cleanText(name, MAX_IDENT_LEN, False) != pos else []
     lines = header(stem or label, data, g, density(obj, g), qty, order, order, "1", pos, infos)
     lines += _contour("AK", data["ak"])
     for pts in data["ik"]:
@@ -505,6 +507,9 @@ DEFAULT_OPTIONS = {
     # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;
     # "keep": Nummern vorhandener Teile nie aendern, nur neue Teile nummerieren
     "mode": "compare",
+    "label": True,  # Nummer ans Ende der Bezeichnung (Modellbaum) anfuegen
+    # "selection": nur die ausgewaehlten Objekte nummerieren; "all": das ganze Modell
+    "scope": "selection",
 }
 
 
@@ -789,16 +794,30 @@ class _Parts:
         _store(obj, pos, data[0], data[1], {k: o[k] for k in ("size", "contour", "holes", "grade", "tol")})
 
 
-def numberParts(objs, opts=None, log=None):
+def numberParts(objs, opts=None, log=None, progress=None):
     """Positionsnummern an Teile vergeben und im Dokument speichern.
     objs: ausgewaehlte Teile (Links auf dasselbe Original zaehlen als ein Teil; eine
     Abwicklung zaehlt als ihr gekantetes Teil); siehe number()."""
     objs = [unfoldedPart(x) for x in objs]
     say = log or (lambda _m: None)
-    return number(_Parts(say), objs, options(opts), say)
+    return number(_Parts(say), objs, options(opts), say, progress)
 
 
-def number(kind, objs, o, say):
+def _labelPositions(doc, kind, show=True):
+    """Nummer ans Ende der Bezeichnung: beim Original und bei allen Links darauf.
+    show=False nimmt frueher angefuegte Nummern wieder weg."""
+    for x in doc.Objects:
+        t = kind.target(x)
+        if t is not x and x.TypeId not in ("App::Link", "App::LinkElement", "Assembly::AssemblyLink"):
+            continue
+        pos = getattr(t, kind.prop, "") if kind.prop in getattr(t, "PropertiesList", []) else ""
+        if pos:
+            label = AetLabel.withPos(x.Label, pos) if show else AetLabel.strip(x.Label)
+            if x.Label != label:
+                x.Label = label
+
+
+def number(kind, objs, o, say, progress=None):
     """Gemeinsamer Ablauf fuer Teile und Baugruppen.
     Modus (o["mode"]): "renew" vergibt alle Nummern der Auswahl neu (ab Startnummer);
     "keep" laesst Objekte mit Nummer unberuehrt und nummeriert nur die ohne Nummer, ohne sie
@@ -808,7 +827,10 @@ def number(kind, objs, o, say):
     - Neu: Nummer eines gleichen, schon nummerierten, sonst eine neue
       (hoechste je vergebene + 1, mindestens Startnummer; im Dokument in Meta gemerkt).
     Mit o["reuse"] stattdessen die kleinste freie Nummer ab der Startnummer.
-    Verglichen wird gegen alle nummerierten Objekte der Dokumente der Auswahl.
+    Verglichen wird gegen alle nummerierten Objekte der Dokumente der Auswahl; nur die
+    ausgewaehlten bekommen Nummern. "renew" verwirft die vorhandenen Nummern nur dann ganz,
+    wenn das ganze Modell nummeriert wird (o["scope"] == "all"); sonst bleiben die Nummern
+    der nicht ausgewaehlten belegt und gleiche Teile uebernehmen sie.
     Ergebnis: Liste von dict(obj, pos, status, error); status: unchanged, assigned (gleich wie ein
     nummeriertes), added (neu), renumbered (geaendert, neue Nummer), error."""
     # Auswahl nach Originalen zusammenfassen
@@ -824,6 +846,8 @@ def number(kind, objs, o, say):
 
     result, todo = [], []
     for ob in reps:
+        if progress:
+            progress(ob.Label)  # darf zum Abbrechen eine Ausnahme ausloesen
         try:
             data = kind.data(ob)
         except NcError as e:
@@ -839,12 +863,13 @@ def number(kind, objs, o, say):
 
     # Vergleichsbestand: alle nummerierten Objekte, die nicht gerade neu bewertet werden
     pool, highest = [], o["start"] - 1
-    if o["mode"] != "renew":  # hoechste je vergebene Nummer (auch von geloeschten)
+    fresh = o["mode"] == "renew" and o["scope"] == "all"  # ohne Altbestand
+    if not fresh:  # hoechste je vergebene Nummer (auch von geloeschten)
         for doc in docs.values():
             highest = max(highest, _maxEver(doc, kind.meta))
     changedKeys = {(kind.target(ob).Document.Name, kind.target(ob).Name) for ob, _d, _s in todo}
     used = set()  # belegte Nummern (fuer reuse)
-    for doc in ([] if o["mode"] == "renew" else docs.values()):
+    for doc in ([] if fresh else docs.values()):
         for x in doc.Objects:
             if kind.prop not in getattr(x, "PropertiesList", []) or not getattr(x, kind.prop, ""):
                 continue
@@ -879,6 +904,7 @@ def number(kind, objs, o, say):
         result.append({"obj": ob, "pos": pos, "status": status, "error": None})
     for doc in docs.values():
         _setMaxEver(doc, highest, kind.meta)
+        _labelPositions(doc, kind, o["label"])
     return result
 
 

@@ -15,6 +15,7 @@ import Part
 
 import UtilsAssembly
 import DofCore
+import AetLabel
 from AetI18n import tr, trf
 
 PATTERN_TYPES = ["Rechteck", "Radial", "Spiegeln"]
@@ -324,10 +325,10 @@ def ensureMirrorBody(m):
         return body
     doc = m.Document
     body = doc.addObject("Part::Feature", "DofMirrorBody")
-    body.addProperty("App::PropertyLink", MIRROR_OF, "Advanced Engineering Tools", tr("Spiegel-Objekt, das diese Form berechnet"))
+    body.addProperty("App::PropertyLink", MIRROR_OF, "AET", tr("Spiegel-Objekt, das diese Form berechnet"))
     body.setEditorMode(MIRROR_OF, 1)
     setattr(body, MIRROR_OF, m)
-    body.Label = m.Label
+    body.Label = AetLabel.strip(m.Label)
     if not m.Shape.isNull():
         body.Shape = m.Shape.copy()
     if App.GuiUp and body.ViewObject is not None:
@@ -445,7 +446,7 @@ installMirrorObserver()
 def _newMirrorShape(doc, linked):
     m = doc.addObject("Part::FeaturePython", "DofMirror")
     MirrorShape(m)
-    m.Label = trf("{} (gespiegelt)", linked.Label)
+    m.Label = trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
     m.Source = linked
     if App.GuiUp and m.ViewObject is not None:
         try:
@@ -574,7 +575,7 @@ def copyContainer(pat, assembly):
     except ImportError:
         pass
     g = assembly.newObject("App::DocumentObjectGroup", "Bauteilgruppe")
-    g.addProperty("App::PropertyString", PART_GROUP, "Advanced Engineering Tools", "intern")
+    g.addProperty("App::PropertyString", PART_GROUP, "AET", "intern")
     g.setEditorMode(PART_GROUP, 2)
     setattr(g, PART_GROUP, DofCore.baseName(src.Label))
     _move(src, assembly, g)
@@ -593,7 +594,7 @@ def syncGroupLabel(g):
     if g.Label != label:
         g.Label = label
     if not own:
-        g.addProperty("App::PropertyString", DofCore.AUTO_LABEL, "Advanced Engineering Tools", "intern")
+        g.addProperty("App::PropertyString", DofCore.AUTO_LABEL, "AET", "intern")
         g.setEditorMode(DofCore.AUTO_LABEL, 2)
     setattr(g, DofCore.AUTO_LABEL, g.Label)
 
@@ -1123,7 +1124,7 @@ def createPattern(assembly, source, ptype):
     pat = group.newObject("App::FeaturePython", "DofPattern")
     DofPattern(pat)
     pat.PatternType = ptype
-    pat.Label = "{} {}".format(TYPE_LABEL[ptype], source.Label)
+    pat.Label = "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
     pat.Source = source
     # Part.getShape statt source.Shape: auch App::Part (z. B. Garnituren) hat dann eine Form
     c = Part.getShape(source).BoundBox.Center

@@ -226,9 +226,12 @@ bei mehreren Teilen wird ein Ordner gewählt.
 
 ### <img src="icons/NcNumber.svg" width="20"> Nummerierung
 
-Bleche oder Baugruppen auswählen und **Nummerierung** aufrufen. Gleiche Teile
-bekommen dieselbe Positionsnummer (wie in Tekla). Sie wird im Dokument gespeichert,
-und der DSTV-NC-Export verwendet sie.
+**Nummerierung** aufrufen: für die Auswahl oder für das ganze Modell
+(verglichen wird immer mit dem ganzen Modell). Gleiche Teile
+bekommen dieselbe Positionsnummer (wie in Tekla). Sie steht als Eigenschaft
+*Aet Position* am Original und am Ende der Bezeichnung (*Befestigungsteil [Pos 5]*,
+abschaltbar). Der
+DSTV-NC-Export verwendet sie.
 
 ![Nummerierung](docs/images/nc-numbering.png)
 
