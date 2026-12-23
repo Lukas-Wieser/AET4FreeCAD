@@ -124,8 +124,38 @@ def testPages(doc, r):
         setattr(page, DrwSheet.LOCK, True)
         same, none = DrwMake.make(doc, job, r)
         check("{}: gesperrte Seite bleibt".format(job.name), same is page and none is None)
+    testClouds(doc, r)
     testFolder(doc, r, base)
     testDelete(doc)
+
+
+def testClouds(doc, r):
+    """Aenderungswolken nur bei geaendertem Bauteil; veraltete Seiten werden erkannt."""
+    def shape(length, radius):
+        s = Part.makeBox(length, 200, 10)
+        for x in (50, 250):
+            s = s.cut(Part.makeCylinder(radius, 30, V(x, 100, -5)))
+        return s
+
+    def clouds(p):
+        return sum(v.Name.startswith("Aenderungswolke") for v in p.Views)
+
+    obj = feature(doc, "Aenderung", shape(300, 9))
+    page = DrwMake.make(doc, DrwMake.jobs(doc, [obj])[0], r)[0]
+    page = DrwMake.make(doc, DrwMake.jobs(doc, [obj])[0], r)[0]
+    check("Ohne Aenderung keine Wolke", clouds(page) == 0 and DrwMake.outdated(page) == (None, None))
+    obj.Placement.Base = V(500, 0, 0)
+    check("Verschobenes Teil ist nicht veraltet", DrwMake.outdated(page) == (None, None))
+    obj.Shape = shape(400, 9)
+    check("Geaendertes Teil wird erkannt", DrwMake.outdated(page)[0] is not None)
+    page = DrwMake.make(doc, DrwMake.jobs(doc, [obj])[0], r)[0]
+    n = clouds(page)  # Gesamtlaenge, Randabstand rechts, Bezeichnung
+    check("Laenge geaendert: drei Wolken", n == 3, str(n))
+    page = DrwMake.make(doc, DrwMake.jobs(doc, [obj])[0], dict(r, decimals=2))[0]
+    check("Erneut ohne Aenderung bleiben sie", clouds(page) == n, str(clouds(page)))
+    page = DrwMake.make(doc, DrwMake.jobs(doc, [obj])[0], dict(r, clouds=False))[0]
+    check("Wolken abschaltbar", clouds(page) == 0)
+    doc.removeObject(obj.Name)
 
 
 def testFolder(doc, r, obj):

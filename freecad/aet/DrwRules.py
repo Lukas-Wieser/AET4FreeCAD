@@ -67,7 +67,9 @@ DEFAULTS = {
     "label_color": "#000000",  # Bezeichnung am Teil
     "caption_color": "#000000",  # Ansichtstitel
     "table_color": "#000000",  # Lochtabelle, Stueckliste
+    "cloud_color": "#e01b24",  # Aenderungswolken
     # Ausgabe
+    "clouds": True,  # Aenderungen beim erneuten Erzeugen mit einer Wolke markieren
     "pdf": True,
     "dxf": False,
 }

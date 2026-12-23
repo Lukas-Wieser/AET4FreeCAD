@@ -283,6 +283,9 @@ erzeugen** aufrufen. Je Teil und Baugruppe entsteht eine TechDraw-Seite im Ordne
 
 - **Bleche:** Außenmaße, Lochabstände, Bohrungen, Langlöcher, Ausschnitte und
   Radien, bei vielen Löchern eine Lochtabelle.
+- **Änderungen:** Beim erneuten Erzeugen werden geänderte Maße, Bohrungen und Texte mit
+  Änderungswolken markiert (abschaltbar). Wurde das Bauteil geändert, weist das Öffnen der
+  Seite darauf hin.
 - **Kantteile:** Abwicklung mit Biegelinien (Farbe einstellbar), Richtung, Winkel und Radius, dazu die
   gekanteten Ansichten. Verwendet wird die SheetMetal-Abwicklung des Teils; fehlt sie,
   kann sie dabei erstellt werden.

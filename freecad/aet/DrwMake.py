@@ -6,8 +6,10 @@ import os
 import re
 
 import FreeCAD as App
+import Part
 
 from . import DrwAssembly as DA
+from . import DrwChange as C
 from . import DrwData as D
 from . import DrwLayout as L
 from . import DrwSheet as S
@@ -102,6 +104,43 @@ def _safe(name):
     return re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name).strip(" .") or "Zeichnung"
 
 
+def _print(job):
+    """Abdruck der Form eines Auftrags, unabhaengig von der Lage des Teils."""
+    if job.kind == "asm":
+        shape = Part.getShape(A._linked(job.obj))
+    else:
+        shape = N.target(job.obj).Shape.copy()
+        shape.Placement = App.Placement()
+    return C.fingerprint(shape)
+
+
+def _remember(doc, job, sheet, old, r):
+    """(Stand der neuen Seite, Flaechen der Aenderungswolken). Verglichen wird mit dem Stand vor der
+    letzten Aenderung am Bauteil; Neu-Erzeugen ohne Aenderung laesst die Wolken also stehen,
+    und geaenderte Einstellungen allein ergeben keine."""
+    data = {"obj": job.obj.Name if job.obj.Document == doc else "", "kind": job.kind, "qty": job.qty,
+            "print": _print(job), "content": C.content(sheet)}
+    if old:
+        base = old["content"] if C.differs(data["print"], old["print"]) else old.get("base")
+        if base:
+            data["base"] = base
+    return data, C.changes(sheet, data["base"]) if r["clouds"] and "base" in data else []
+
+
+def outdated(page):
+    """(Auftrag, Abdruck), wenn sich das Bauteil seit dem Erzeugen der Seite geaendert hat, sonst
+    (None, None)."""
+    old = S.state(page)
+    obj = page.Document.getObject(old["obj"]) if old.get("obj") else None
+    if obj is None:
+        return None, None
+    job = Job(obj, old["kind"], old["qty"])
+    now = _print(job)
+    if job.key() != getattr(page, S.KEY) or not C.differs(now, old["print"]):
+        return None, None
+    return job, now
+
+
 def make(doc, job, r, progress=None):
     """Eine Zeichnung erzeugen. Ergebnis: (Seite, Drawing). Die alte Seite wird ersetzt;
     ist sie gesperrt, bleibt sie und es kommt (alte Seite, None)."""
@@ -126,7 +165,9 @@ def make(doc, job, r, progress=None):
                            "ein größeres Blatt oder kleinere Maßstäbe zulassen."))
     label = number if number == title else "{} {}".format(number, title)
     d.file = _safe(fill(r["file"], nr=number, pos=job.pos or job.name, name=job.name, bez=d.designation))
-    page = S.build(doc, sheet, r, S.values(d, r, number, title), job.key(), label)
+    data, clouds = _remember(doc, job, sheet, S.state(old) if old is not None else {}, r)
+    page = S.build(doc, sheet, r, S.values(d, r, number, title), job.key(), label, clouds)
+    S.setState(page, data)
     if old is not None:  # erst jetzt: schlaegt das Erzeugen fehl, bleibt die alte Zeichnung
         S.removePage(old)
         S.dropEmptyGroup(doc)

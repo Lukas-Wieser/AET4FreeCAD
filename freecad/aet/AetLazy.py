@@ -534,9 +534,10 @@ def _onPage():
     try:
         page = Gui.activeView().getPage()
         if "AetDrawingKey" in page.PropertiesList:
-            from . import DrwSheet
+            from . import DrwGui, DrwSheet
 
-            DrwSheet.refresh(page)
+            if not DrwGui.askOutdated(page):
+                DrwSheet.refresh(page)
     except Exception as e:
         App.Console.PrintLog("Advanced Engineering Tools (Zeichnungen): {}\n".format(e))
 

@@ -80,16 +80,19 @@ class Box:
 class PlacedDim:
     def __init__(self, kind, a, b, x, y, text=None):
         self.kind, self.a, self.b, self.x, self.y, self.text = kind, a, b, x, y, text
+        self.box = None  # Flaeche des Texts, wie bei den anderen Placed-Klassen
 
 
 class PlacedLabel:
     def __init__(self, label, x, y, kink=None):
         self.label, self.x, self.y, self.kink = label, x, y, kink
+        self.box = None
 
 
 class PlacedText:
     def __init__(self, text, x, y, angle=0.0, size=3.5, color=None):
         self.text, self.x, self.y, self.angle, self.size, self.color = text, x, y, angle, size, color
+        self.box = None
 
 
 class ViewLayout:
@@ -154,6 +157,7 @@ class ViewLayout:
                     break
             kind = "DistanceX" if abs(u[1]) < 1e-4 else "DistanceY" if abs(u[0]) < 1e-4 else "Distance"
             self.dims.append(PlacedDim(kind, d.a, d.b, x, y))
+            self.dims[-1].box = box
             self._claim(box)
 
     def _chains(self):
@@ -206,6 +210,7 @@ class ViewLayout:
                     self.dims.append(PlacedDim("DistanceX" if axis == 0 else "DistanceY", pts[a], pts[b],
                                                xy[0], xy[1], text if n > 1 else None))
                     box = Box.around(xy[0], xy[1], width if axis == 0 else size * 1.3, size * 1.3 if axis == 0 else width)
+                    self.dims[-1].box = box
                     self._claim(box, 1.5)
                     lo, hi = a * self.scale, b * self.scale
                     self.segs.append(((lo, pos), (hi, pos)) if axis == 0 else ((pos, lo), (pos, hi)))
@@ -249,6 +254,7 @@ class ViewLayout:
             _c, x, y, box = best
             self.texts.append(PlacedText(text, x, y, math.degrees(math.atan2(u[1], u[0])), size,
                                          self.r["bend_text_color"]))
+            self.texts[-1].box = box
             self._claim(box)
 
     def _cost(self, box, own=None):
@@ -335,6 +341,7 @@ class ViewLayout:
                             best = (cost, x, y, box, (kx, ky), spot, tail)
             _c, x, y, box, kink, spot, tail = best
             self.labels.append(PlacedLabel(lab.on(spot), x, y, kink))
+            self.labels[-1].box = box
             self.segs.append((tail, kink))
             self._claim(box)
 
@@ -422,6 +429,7 @@ class ViewLayout:
             leaders.append(((ax, ay), end))
             taken.append(box)
             self.labels.append(PlacedLabel(lab, x, y, end))
+            self.labels[-1].box = box
             self._claim(box)
 
     def margins(self):

@@ -530,5 +530,15 @@
  "Mittellinien": "Center lines",
  "Titel der Ansichten": "View titles",
  "Tabellen": "Tables",
- "Maße, Positionsnummern und Bezugslinien nehmen die Farben aus TechDraw > Farben.": "Dimensions, item numbers and leader lines use the colors from TechDraw > Colors."
+ "Maße, Positionsnummern und Bezugslinien nehmen die Farben aus TechDraw > Farben.": "Dimensions, item numbers and leader lines use the colors from TechDraw > Colors.",
+ "Änderungswolken": "Revision clouds",
+ "Änderungen beim erneuten Erzeugen mit Wolken markieren": "Mark changes with clouds when regenerating",
+ "Zeichnung veraltet": "Drawing outdated",
+ "Das Bauteil von '{}' wurde seit dem Erzeugen der Zeichnung geändert. Maße und Texte zeigen noch den alten Stand.": "The part of '{}' has been changed since the drawing was created. Dimensions and texts still show the old state.",
+ "Die Seite ist gesperrt (AetLocked) und wird nicht ersetzt.": "The page is locked (AetLocked) and will not be replaced.",
+ "Beim Neu-Erzeugen gehen Änderungen von Hand auf dieser Seite verloren.": "Regenerating discards manual changes on this page.",
+ "Neu erzeugen": "Regenerate",
+ "Zeichnung neu erzeugen": "Regenerate drawing",
+ "Änderungswolke": "Revision cloud",
+ "Inhalt der Zeichnung für den Vergleich beim erneuten Erzeugen": "Content of the drawing for comparison when regenerating"
 }

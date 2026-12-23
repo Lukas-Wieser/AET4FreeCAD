@@ -273,6 +273,8 @@ Sheet size and scale are chosen automatically.
 
 - **Plates:** overall sizes, hole spacing, holes, slots, cutouts and radii, with a hole
   table if there are many holes.
+- **Changes:** regenerating a drawing marks changed dimensions, holes and texts with revision
+  clouds (can be switched off). Opening a page tells you if the part has changed since.
 - **Bent parts:** flat pattern with bend lines (color adjustable), direction, angle and radius, plus the
   bent views. The part's SheetMetal unfold is used; if it is missing, it can be created
   on the way.

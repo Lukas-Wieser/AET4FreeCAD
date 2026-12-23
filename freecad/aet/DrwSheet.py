@@ -8,6 +8,7 @@ Erzeugen auf aus: eine Seite zeigt den Stand, zu dem sie erzeugt wurde, und wird
 Aenderungen neu erzeugt statt halb nachgefuehrt."""
 
 import datetime
+import json
 import math
 import os
 import re
@@ -20,12 +21,13 @@ import TechDraw
 from . import AetLabel
 from .AetI18n import ROOT, tr, trf
 from .DrwLayout import FRAME, TITLE, PlacedText
-from . import DrwRules
+from . import DrwChange, DrwRules
 from .DrwRules import SHEETS, num, rgb
 
 GROUP = "AetDrawings"
 KEY = "AetDrawingKey"
 LOCK = "AetLocked"
+STATE = "AetDrawingState"
 LINE = 0.25
 # Die genaue Verdeckungsrechnung von OpenCASCADE liefert bei manchen Teilen gar nichts, wenn
 # Flaechen exakt in Blickrichtung liegen (Kantbleche, Schrauben; FreeCAD 26.3). Eine kaum
@@ -583,6 +585,15 @@ class _Writer:
             if os.path.exists(t.SymbolFile):
                 t.SymbolIncluded = t.SymbolFile
 
+    def cloud(self, box):
+        svg, _w, _h = DrwChange.cloudSvg(box, self.r["cloud_color"])
+        sy = self.add("DrawViewSymbol", "Aenderungswolke")
+        sy.Label = tr("Änderungswolke")
+        sy.Symbol = svg
+        sy.ScaleType = "Custom"
+        sy.Scale = 1.0
+        sy.X, sy.Y = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+
     def table(self, table, x, y):
         sy = self.add("DrawViewSymbol", "Tabelle")
         sy.Symbol = tableSvg(table, self.r["table_color"])
@@ -592,11 +603,26 @@ class _Writer:
         return sy
 
 
-def build(doc, sheet, r, values, key, label):
-    """Seite anlegen. sheet: DrwLayout.Sheet; values: Felder des Schriftfelds."""
+def state(page):
+    """Gemerkter Stand einer Seite (siehe DrwMake._remember), {} bei Seiten aelterer Versionen."""
+    try:
+        return json.loads(getattr(page, STATE, "") or "{}")
+    except ValueError:
+        return {}
+
+
+def setState(page, data):
+    page.addProperty("App::PropertyString", STATE, "AET", tr("Inhalt der Zeichnung für den Vergleich beim erneuten Erzeugen"))
+    page.setPropertyStatus(STATE, "Hidden")
+    setattr(page, STATE, json.dumps(data, separators=(",", ":")))
+
+
+def build(doc, sheet, r, values, key, label, clouds=()):
+    """Seite anlegen. sheet: DrwLayout.Sheet; values: Felder des Schriftfelds; clouds: Flaechen
+    fuer Aenderungswolken."""
     page = doc.addObject("TechDraw::DrawPage", "AetZeichnung")
     try:
-        _fill(doc, page, sheet, r, values, key, label)
+        _fill(doc, page, sheet, r, values, key, label, clouds)
         orderViews(page)
     except Exception:
         removePage(page)  # keine halbe Seite zuruecklassen
@@ -604,7 +630,7 @@ def build(doc, sheet, r, values, key, label):
     return page
 
 
-def _fill(doc, page, sheet, r, values, key, label):
+def _fill(doc, page, sheet, r, values, key, label, clouds=()):
     AetLabel.setName(page, label)
     page.addProperty("App::PropertyString", KEY, "AET", tr("Bauteil, zu dem diese Zeichnung gehört"))
     page.addProperty("App::PropertyBool", LOCK, "AET", tr(
@@ -636,6 +662,8 @@ def _fill(doc, page, sheet, r, values, key, label):
         w.text(t)
     for t, x, y in sheet.tables:
         w.table(t, x, y)
+    for box in clouds:
+        w.cloud(box)
     doc.recompute()
     page.KeepUpdated = False
     page.purgeTouched()

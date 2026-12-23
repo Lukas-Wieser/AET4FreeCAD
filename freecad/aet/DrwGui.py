@@ -55,6 +55,7 @@ def _pages():
             ("project", tr("Projekt"), ""),
             ("author", tr("Erstellt von"), ""),
             ("tolerance", tr("Allgemeintoleranzen"), ""),
+            ("clouds", tr("Änderungen beim erneuten Erzeugen mit Wolken markieren"), ""),
             ("pdf", tr("PDF speichern"), ""),
             ("dxf", tr("DXF speichern (nur Ansichten und Maße)"), ""),
         ]),
@@ -104,6 +105,7 @@ def _pages():
             ("label_color", tr("Bezeichnung am Teil"), ""),
             ("caption_color", tr("Titel der Ansichten"), ""),
             ("table_color", tr("Tabellen"), ""),
+            ("cloud_color", tr("Änderungswolken"), ""),
         ]),
     ]
 
@@ -397,6 +399,47 @@ def _missingBlanks(todo):
         return True, []
     go, problems, _created = NG._createBlanks(missing, tr("Zeichnungen erzeugen"), tr("Ohne Abwicklung zeichnen"))
     return go, problems
+
+
+_asked = set()  # (Dokument, Seite, Abdruck), schon beantwortet
+
+
+def askOutdated(page):
+    """Seite geoeffnet, deren Bauteil sich seit dem Erzeugen geaendert hat: neu erzeugen? Die Masse
+    haengen an festen Punkten und wuerden zur neuen Form nicht passen. True, wenn ersetzt."""
+    job, now = M.outdated(page)
+    if job is None:
+        return False
+    doc, mark = page.Document, (page.Document.Name, page.Name, str(now))
+    if mark in _asked:
+        return False
+    _asked.add(mark)
+    title = tr("Zeichnung veraltet")
+    text = trf("Das Bauteil von '{}' wurde seit dem Erzeugen der Zeichnung geändert. Maße und Texte zeigen "
+               "noch den alten Stand.", page.Label)
+    App.Console.PrintWarning("AET: {}\n".format(text))
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, title, text, parent=Gui.getMainWindow())
+    if getattr(page, S.LOCK, False):
+        box.setInformativeText(tr("Die Seite ist gesperrt (AetLocked) und wird nicht ersetzt."))
+        box.exec()
+        return False
+    box.setInformativeText(tr("Beim Neu-Erzeugen gehen Änderungen von Hand auf dieser Seite verloren."))
+    renew = box.addButton(tr("Neu erzeugen"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+    later = box.addButton(tr("Später"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(later)
+    box.exec()
+    if box.clickedButton() != renew:
+        return False
+    doc.openTransaction(tr("Zeichnung neu erzeugen"))
+    try:
+        new, _d = M.make(doc, job, R.load())
+    except Exception as e:
+        doc.abortTransaction()
+        QtWidgets.QMessageBox.critical(Gui.getMainWindow(), title, str(e))
+        return False
+    doc.commitTransaction()
+    new.ViewObject.doubleClicked()
+    return True
 
 
 _kept = {}  # Dokument -> Reste, die der Nutzer behalten will
