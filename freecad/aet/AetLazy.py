@@ -7,7 +7,7 @@ Assembly-Importe, Beobachter, Nacharbeiten) werden erst geladen, wenn
 - ein Befehl des Add-ons ausgefuehrt wird,
 - der Assembly-Arbeitsbereich aktiviert wird,
 - ein Dokument mit Objekten des Add-ons geoeffnet wird oder
-- ein Aufgaben-Dialog offen ist (Rubrik "Cost" im Masse-Dialog).
+- der Masse-Dialog geoeffnet wird (Rubrik "Cost").
 
 Liegt das Add-on per Verknuepfung (Junction/Symlink) im Mod-Ordner, laedt
 FreeCAD beim Oeffnen eines Dokuments keine Module nachtraeglich (siehe
@@ -130,9 +130,7 @@ def eager():
 
 
 def _installMassCost():
-    from . import MassCost
-
-    MassCost.install()
+    from . import MassCost  # noqa: F401
 
 
 def installCost():
@@ -419,41 +417,68 @@ class _DocTrigger:
 
 
 def _onWorkbench(name):
+    watchTaskDialogs()  # beim Start gibt es die Aufgabenansicht noch nicht
     if name == "AssemblyWorkbench":
         ensure()
 
 
-def _costTick():
+def _onTaskDialog():
+    """Nach dem Oeffnen eines Aufgaben-Dialogs: Rubrik "Cost" im Masse-Dialog einfuegen."""
     import FreeCADGui as Gui
+    from PySide import QtWidgets
 
     try:
-        if Gui.Control.activeDialog():
-            if installCost():
-                _costTimer.stop()
+        page = Gui.getMainWindow().findChild(QtWidgets.QWidget, "physicalPropertiesPage")
+        if page is None and "cost" not in _done:
+            return
+        if installCost():
+            from . import MassCost
+
+            MassCost.update()
     except Exception as e:
-        App.Console.PrintLog("Advanced Engineering Tools (Cost): {}\n".format(e))
+        App.Console.PrintWarning("Advanced Engineering Tools (Cost): {}\n".format(e))
 
 
-_costTimer = None
+_taskFilter = None
+
+
+def watchTaskDialogs():
+    """Aufgaben-Dialoge per Ereignis erkennen. FreeCAD legt fuer jeden Dialog zuerst eine
+    neue Knopfleiste als Kind der Aufgabenansicht an (TaskView::showDialog)."""
+    global _taskFilter
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtWidgets
+
+    if _taskFilter is None:
+
+        class TaskFilter(QtCore.QObject):
+            def eventFilter(self, obj, event):
+                if event.type() == QtCore.QEvent.Type.ChildAdded:
+                    QtCore.QTimer.singleShot(0, _onTaskDialog)  # erst, wenn der Dialog aufgebaut ist
+                return False
+
+        _taskFilter = TaskFilter(Gui.getMainWindow())
+    for w in Gui.getMainWindow().findChildren(QtWidgets.QStackedWidget):
+        if w.metaObject().className() == "Gui::TaskView::TaskView":
+            w.installEventFilter(_taskFilter)  # ein schon eingehaengter Filter wird nicht doppelt aufgerufen
 
 
 def install():
     """Leichte Ausloeser anmelden (aus init_gui.py, nur mit GUI)."""
-    global _costTimer
     import FreeCADGui as Gui
-    from PySide import QtCore
 
     registerCommands()
     fix = _GroupFix()
     _triggers.append(fix)
     App.addDocumentObserver(fix)
+    watchTaskDialogs()
+    Gui.getMainWindow().workbenchActivated.connect(_onWorkbench)
     if isLinked():
         eager()
         return
     trig = _DocTrigger()
     _triggers.append(trig)
     App.addDocumentObserver(trig)
-    Gui.getMainWindow().workbenchActivated.connect(_onWorkbench)
     try:
         # Beim Start ist meist noch kein Arbeitsbereich aktiv.
         active = Gui.activeWorkbench()
@@ -461,8 +486,3 @@ def install():
         active = None
     if active is not None and active.__class__.__name__ == "AssemblyWorkbench":
         ensure()
-    # Rubrik "Cost" im Masse-Dialog: MassCost erst laden, wenn ein Aufgaben-Dialog offen ist
-    _costTimer = QtCore.QTimer(Gui.getMainWindow())
-    _costTimer.setInterval(500)
-    _costTimer.timeout.connect(_costTick)
-    _costTimer.start()

@@ -35,7 +35,6 @@ PARAM_PATH = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 OLD_PARAM_PATH = "User parameter:BaseApp/Preferences/Mod/FreeCAD-Assembly-Tools"
 BOX_NAME = "AssemblyToolsCostBox"
 
-_watcher = None
 
 
 def _tr(text):
@@ -600,30 +599,10 @@ def _remove_boxes():
             widget.deleteLater()
 
 
-class _Watcher(QtCore.QObject):
-    """Prueft bei offenem Aufgaben-Dialog, ob der Masse-Dialog da ist."""
-
-    def __init__(self):
-        super().__init__(Gui.getMainWindow())
-        self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(300)
-        self._timer.timeout.connect(self._tick)
-        self._timer.start()
-
-    def _tick(self):
-        try:
-            if _state["active"]:
-                # Rueckfallebene, falls das destroyed-Signal nicht ankam
-                mw = Gui.getMainWindow()
-                if mw.findChild(QtWidgets.QWidget, "physicalPropertiesPage") is None:
-                    _remove_boxes()
-            if Gui.Control.activeDialog():
-                _inject()
-        except Exception as e:
-            App.Console.PrintWarning("Advanced Engineering Tools (Cost): {}\n".format(e))
-
-
-def install():
-    global _watcher
-    if _watcher is None:
-        _watcher = _Watcher()
+def update():
+    """Rubrik "Cost" an den Masse-Dialog anpassen (AetLazy ruft das nach dem Oeffnen
+    eines Aufgaben-Dialogs auf)."""
+    if Gui.getMainWindow().findChild(QtWidgets.QWidget, "physicalPropertiesPage") is not None:
+        _inject()
+    elif _state["active"]:
+        _remove_boxes()  # Rueckfallebene, falls das destroyed-Signal nicht ankam
