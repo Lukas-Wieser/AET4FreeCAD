@@ -599,6 +599,18 @@ def syncGroupLabel(g):
     setattr(g, DofCore.AUTO_LABEL, g.Label)
 
 
+def updateCounts(obj, prop):
+    """Anzahl nachfuehren, wenn sich eine Bauteilgruppe oder ein Muster aendert,
+    z. B. weil eine Kopie von Hand geloescht wird. Laeuft in derselben
+    Transaktion, Rueckgaengig nimmt also beides zurueck."""
+    if prop == "Group" and isPartGroup(obj):
+        syncGroupLabel(obj)
+    elif prop == "Copies" and isPattern(obj) and getattr(obj, "Status", ""):
+        status = trf("{} Kopie(n)", len([c for c in obj.Copies if c is not None]))
+        if obj.Status != status:
+            obj.Status = status
+
+
 def dissolveGroupIfSingle(g):
     """Bauteilgruppe mit nur noch einem Teil aufloesen (letztes Muster geloescht)."""
     if not isPartGroup(g):

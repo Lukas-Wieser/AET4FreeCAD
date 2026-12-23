@@ -1087,6 +1087,18 @@ class _DeleteObserver:
     def __init__(self):
         self.pending = {}  # Dokument -> Namen der Bindungen
 
+    def slotChangedObject(self, obj, prop):
+        if prop not in ("Group", "Copies"):
+            return
+        try:
+            if getattr(obj.Document, "Restoring", False):
+                return
+            import DofPattern
+
+            DofPattern.updateCounts(obj, prop)
+        except Exception as e:
+            App.Console.PrintWarning("Advanced Engineering Tools: {}\n".format(e))
+
     def slotDeletedObject(self, obj):
         try:
             doc = obj.Document

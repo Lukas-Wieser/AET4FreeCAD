@@ -1109,7 +1109,17 @@ class _CleanupObserver:
             QtCore.QTimer.singleShot(200, lambda: self._run(name, report))
             return
         try:
-            n = G.cleanupOrphans(doc)
+            # eigene Transaktion: sonst stellt Rueckgaengig Bindungen auf Objekte
+            # wieder her, die hier entfernt wurden, und FreeCAD stuerzt ab. Laeuft
+            # schon eine (offener Dialog), gehoert das Aufraeumen dort hinein.
+            own = not doc.HasPendingTransaction
+            if own:
+                doc.openTransaction(tr("Garnitur aufräumen"))
+            try:
+                n = G.cleanupOrphans(doc)
+            finally:
+                if own:
+                    doc.commitTransaction()
             if n:
                 if report:
                     App.Console.PrintMessage(
