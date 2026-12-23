@@ -219,9 +219,10 @@ ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` un
 
 ## <img src="icons/NcExport.svg" width="24"> DSTV-NC-Export
 
-Ein oder mehrere Bleche oder eine Baugruppe auswählen und **DSTV-NC-Export** aufrufen (Menü *Datei*,
-Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine `.nc1`-Datei;
-bei mehreren Teilen wird ein Ordner gewählt.
+Ein oder mehrere Bleche oder eine Baugruppe auswählen und **DSTV-NC-Export** aufrufen
+(Menü *Datei*, Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine
+`.nc1`-Datei; bei mehreren Teilen wird ein Ordner gewählt. Die Datei heißt nach der
+Positionsnummer (z. B. `1006.nc1`), ohne Nummer nach dem Teil.
 
 - **Lage**: die Lage im Raum spielt keine Rolle. Die größte ebene Fläche ist die
   Ansicht, X liegt entlang der längeren Seite des kleinsten umschließenden

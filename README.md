@@ -213,8 +213,10 @@ is €. Set another one as the text parameter `Currency` under
 
 ## <img src="icons/NcExport.svg" width="24"> DSTV NC export
 
-Select one or more plates or an assembly and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
-`.nc1` file is written per part; for several parts you choose a folder.
+Select one or more plates or an assembly and run **DSTV NC export** (*File* menu,
+Assembly and Sheet Metal toolbars). One `.nc1` file is written per part; for several
+parts you choose a folder. The file is named after the position number (e.g.
+`1006.nc1`), otherwise after the part.
 
 - **Orientation**: the position in space does not matter. The largest flat face is
   the view, X runs along the longer side of the smallest enclosing rectangle and
