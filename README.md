@@ -1,4 +1,4 @@
-# <img src="icons/AET.svg" width="40"> Advanced Engineering Tools
+# Advanced Engineering Tools ![Logo](docs/images/icons/AET.svg)
 
 **English** · [Deutsch](README.de.md)
 
@@ -8,17 +8,17 @@ cost calculation in the *Mass Properties* dialog.
 
 | | Tool | Function |
 |---|---|---|
-| <img src="icons/DofJoint.svg" width="32"> | **DoF Joint** | Lock each degree of freedom individually, similar to Inventor |
-| <img src="icons/ShowDof.svg" width="32"> | **Show degrees of freedom** | Show the remaining degrees of freedom of a part |
-| <img src="icons/PatternRect.svg" width="32"> | **Rectangular pattern** | Copy one or more parts in one or two directions |
-| <img src="icons/PatternRadial.svg" width="32"> | **Polar pattern** | Copy one or more parts around an axis |
-| <img src="icons/Mirror.svg" width="32"> | **Mirror** | Mirror one or more parts at a plane |
-| <img src="icons/Garnitur.svg" width="32"> | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
-| <img src="icons/DIN660.svg" width="32"> | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
-| <img src="icons/Cost.svg" width="32"> | **Cost** | Material cost in the *Mass Properties* dialog |
-| <img src="icons/NcExport.svg" width="32"> | **DSTV NC export** | Plates as DSTV NC file (.nc1) for cutting and drilling machines, bent sheets via their unfold |
-| <img src="icons/NcNumber.svg" width="32"> | **Numbering** | Position numbers for equal parts and assemblies (geometry comparison), used by the NC export |
-| <img src="icons/SelectPart.svg" width="32"> | **Select whole parts** | Switch: a click selects the whole part instead of a face, edge or vertex |
+| ![DoF Joint](docs/images/icons/DofJoint.svg) | **DoF Joint** | Lock each degree of freedom individually, similar to Inventor |
+| ![Show degrees of freedom](docs/images/icons/ShowDof.svg) | **Show degrees of freedom** | Show the remaining degrees of freedom of a part |
+| ![Rectangular pattern](docs/images/icons/PatternRect.svg) | **Rectangular pattern** | Copy one or more parts in one or two directions |
+| ![Polar pattern](docs/images/icons/PatternRadial.svg) | **Polar pattern** | Copy one or more parts around an axis |
+| ![Mirror](docs/images/icons/Mirror.svg) | **Mirror** | Mirror one or more parts at a plane |
+| ![Bolt assembly](docs/images/icons/Garnitur.svg) | **Bolt assembly** | Bolt, washers and nut(s) with automatic length and holes |
+| ![Rivets](docs/images/icons/DIN660.svg) | **Rivets** | Round head rivets DIN 660 and blind rivets ISO 15977 / 15978 in the Fasteners Workbench |
+| ![Cost](docs/images/icons/Cost.svg) | **Cost** | Material cost in the *Mass Properties* dialog |
+| ![DSTV NC export](docs/images/icons/NcExport.svg) | **DSTV NC export** | Plates as DSTV NC file (.nc1) for cutting and drilling machines, bent sheets via their unfold |
+| ![Numbering](docs/images/icons/NcNumber.svg) | **Numbering** | Position numbers for equal parts and assemblies (geometry comparison), used by the NC export |
+| ![Select whole parts](docs/images/icons/SelectPart.svg) | **Select whole parts** | Switch: a click selects the whole part instead of a face, edge or vertex |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
 Its files are not changed; Advanced Engineering Tools hooks in when it is loaded.
@@ -52,8 +52,7 @@ otherwise their joints, patterns and bolt assemblies do not work:
 `python tools/migrate_document.py model.FCStd`, or run the script as a macro in
 FreeCAD. The original is kept as a copy.
 
-<details>
-<summary>Manual (for development)</summary>
+### Manual (for development)
 
 Link the folder into the Mod folder and restart FreeCAD:
 
@@ -62,7 +61,6 @@ New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -
 ```
 
 Tests without GUI: `freecadcmd.exe tests\test_garnitur.py`
-</details>
 
 Where the commands appear:
 
@@ -78,7 +76,7 @@ Where the commands appear:
   - *Insert bolt assembly* in the *FS Commands* toolbar and the *Fasteners* menu
   - rivets as their own group *Rivets*
 
-## <img src="icons/DofJoint.svg" width="24"> DoF Joint
+## DoF Joint ![DoF Joint](docs/images/icons/DofJoint.svg)
 
 ![DoF Joint](docs/images/en/dof-joint.png)
 
@@ -96,19 +94,19 @@ selected, the assembly does not become overconstrained. Mid planes and origins
 can be used directly as references, so a part can for example stay centred even
 when dimensions change.
 
-## <img src="icons/ShowDof.svg" width="24"> Show degrees of freedom
+## Show degrees of freedom ![Show degrees of freedom](docs/images/icons/ShowDof.svg)
 
 Switch it on and select a part. Blue arrows show free translations, orange rings
 free rotations, together with their number.
 
-## <img src="icons/SelectPart.svg" width="24"> Select whole parts
+## Select whole parts ![Select whole parts](docs/images/icons/SelectPart.svg)
 
 Switch in the Assembly toolbar, first icon of the add-on. While it is on, a click in
 the 3D view selects the whole part of the assembly; Ctrl+click adds or removes parts.
 The setting is remembered. It only works in the Assembly workbench; while a task
 panel is open (e.g. when creating a joint), faces, edges and vertices stay selectable.
 
-## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Patterns and mirror
+## Patterns and mirror ![Rectangular pattern](docs/images/icons/PatternRect.svg) ![Polar pattern](docs/images/icons/PatternRadial.svg) ![Mirror](docs/images/icons/Mirror.svg)
 
 ![Rectangular pattern](docs/images/en/pattern.png)
 
@@ -148,7 +146,7 @@ view displays arrows in both directions with a dot per copy for the rectangular
 pattern, the axis, an arc and dots for the polar pattern, and a semi-transparent
 mirror plane for the mirror.
 
-## <img src="icons/Garnitur.svg" width="24"> Bolt assembly
+## Bolt assembly ![Bolt assembly](docs/images/icons/Garnitur.svg)
 
 ![Placing a bolt assembly](docs/images/en/bolt-assembly.png)
 
@@ -179,7 +177,7 @@ automatically and the holes are cut into the clamped parts.
 
 ![Bolt assemblies are patterned and mirrored too](docs/images/en/bolt-assembly-pattern.png)
 
-## <img src="icons/DIN660.svg" width="24"> Rivets
+## Rivets ![Rivets](docs/images/icons/DIN660.svg)
 
 The Fasteners Workbench gets the group **Rivets**:
 
@@ -198,7 +196,7 @@ The Fasteners Workbench gets the group **Rivets**:
 - The dimensions are nominal values from common tables; check them against the
   standard or data sheet for critical applications. They are in `data/rivets/*.csv`.
 
-## <img src="icons/Cost.svg" width="24"> Cost in "Mass Properties"
+## Cost in "Mass Properties" ![Cost](docs/images/icons/Cost.svg)
 
 ![Cost section](docs/images/en/cost.png)
 
@@ -216,7 +214,7 @@ is €. Set another one as the text parameter `Currency` under
 `BaseApp/Preferences/Mod/AET4FreeCAD` (the old path
 `.../Mod/FreeCAD-Assembly-Tools` is still read).
 
-## <img src="icons/NcExport.svg" width="24"> DSTV NC export
+## DSTV NC export ![DSTV NC export](docs/images/icons/NcExport.svg)
 
 Select one or more plates or an assembly and run **DSTV NC export** (*File* menu,
 Assembly and Sheet Metal toolbars). One `.nc1` file is written per part; for several
@@ -244,7 +242,7 @@ parts you choose a folder. The file is named after the position number (e.g.
   create it (K-factor as in existing unfolds).
 - Steps, chamfers and countersinks are rejected.
 
-### <img src="icons/NcNumber.svg" width="20"> Numbering
+### Numbering ![Numbering](docs/images/icons/NcNumber.svg)
 
 Run **Numbering** for the selection or for the whole model (parts are always
 compared with the whole model). Equal parts get the same position number (as in
@@ -266,7 +264,8 @@ label (*Tab [1003]*, can be switched off). The DSTV NC export uses it.
 
 ## Support the project
 
-If this project is useful to you, you can support its development: 
+If this project is useful to you, you can support its development:
+[Buy me a coffee](https://buymeacoffee.com/lukas.wieser)
 
 <a href="https://buymeacoffee.com/lukas.wieser"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: support this project" height="48"></a>
 

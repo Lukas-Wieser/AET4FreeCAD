@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+  <!-- Zwei gleiche Bleche mit Nummer 1, ein anderes mit Nummer 2 -->
+  <path d="M 4 4 L 30 4 L 30 24 L 4 24 Z" fill="#8aa4c8" stroke="#2c3e57" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="12" cy="14" r="3.2" fill="#ffffff" stroke="#2c3e57" stroke-width="1.6"/>
+  <path d="M 4 36 L 30 36 L 30 56 L 4 56 Z" fill="#8aa4c8" stroke="#2c3e57" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="12" cy="46" r="3.2" fill="#ffffff" stroke="#2c3e57" stroke-width="1.6"/>
+  <path d="M 36 20 L 60 20 L 60 44 L 36 44 Z" fill="#c8b48a" stroke="#57452c" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="54" cy="38" r="3.2" fill="#ffffff" stroke="#57452c" stroke-width="1.6"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#ffffff">
+    <rect x="18" y="8" width="14" height="14" rx="3" fill="#2f8f4e" stroke="#1b5a30" stroke-width="1.5"/>
+    <text x="25" y="19.5">1</text>
+    <rect x="18" y="40" width="14" height="14" rx="3" fill="#2f8f4e" stroke="#1b5a30" stroke-width="1.5"/>
+    <text x="25" y="51.5">1</text>
+    <rect x="40" y="24" width="14" height="14" rx="3" fill="#c0762b" stroke="#7a4a18" stroke-width="1.5"/>
+    <text x="47" y="35.5">2</text>
+  </g>
+</svg>
