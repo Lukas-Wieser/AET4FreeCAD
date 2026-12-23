@@ -61,14 +61,8 @@ def _targets(groups):
     if not folder:
         return None
     _remember(folder)
-    out, used = [], set()
-    for obj, qty in groups:
-        pos = N.fileStem(obj)
-        name, i = pos, 2
-        while name.lower() in used:
-            name, i = "{}_{}".format(pos, i), i + 1
-        used.add(name.lower())
-        out.append((obj, qty, os.path.join(folder, name + ".nc1")))
+    stems = N.fileStems([o for o, _q in groups])
+    out = [(o, q, os.path.join(folder, s + ".nc1")) for (o, q), s in zip(groups, stems)]
     existing = [p for _o, _q, p in out if os.path.exists(p)]
     if existing:
         btn = QtWidgets.QMessageBox.StandardButton
@@ -161,6 +155,15 @@ def export(objs):
     if unnumbered:
         warnings.append(tr("Teile ohne Positionsnummer (vorher „Nummerierung“ ausführen, damit gleiche Teile "
                            "eine gemeinsame Datei bekommen):") + "\n" + _list(unnumbered))
+    same = N.sameNames([o for o, _q, _d in jobs])
+    if same:
+        warnings.append(tr("Gleicher Name, aber eigene Teile. Ob sie verschieden sind, wird nicht geprüft. "
+                           "Sie bekommen getrennte Dateien:") + "\n" + _list(same))
+    shared = N.sharedNumbers(parts)
+    if shared:
+        warnings.append(tr("Dieselbe Positionsnummer in mehreren FreeCAD-Dateien. Sie ergibt eine gemeinsame NC-Datei; "
+                           "wurden die Dateien getrennt nummeriert, bitte zuerst alle zusammen neu nummerieren:")
+                        + "\n" + _list(shared))
     if missing:
         names = _list(N.describe(missing))
         if not asked:
