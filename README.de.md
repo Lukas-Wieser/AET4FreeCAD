@@ -1,4 +1,4 @@
-# <img src="icons/AET.svg" width="40"> Advanced Engineering Tools
+# Advanced Engineering Tools ![Logo](docs/images/icons/AET.svg)
 
 [English](README.md) · **Deutsch**
 
@@ -8,17 +8,17 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 
 | | Werkzeug | Funktion |
 |---|---|---|
-| <img src="icons/DofJoint.svg" width="32"> | **DoF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
-| <img src="icons/ShowDof.svg" width="32"> | **Freiheitsgrade anzeigen** | Verbleibende Freiheitsgrade eines Bauteils anzeigen |
-| <img src="icons/PatternRect.svg" width="32"> | **Rechteck-Anordnung** | Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen |
-| <img src="icons/PatternRadial.svg" width="32"> | **Radial-Anordnung** | Ein oder mehrere Bauteile um eine Achse vervielfältigen |
-| <img src="icons/Mirror.svg" width="32"> | **Spiegeln** | Ein oder mehrere Bauteile an einer Ebene spiegeln |
-| <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
-| <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
-| <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
-| <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen, Kantbleche über ihre Abwicklung |
-| <img src="icons/NcNumber.svg" width="32"> | **Nummerierung** | Positionsnummern für gleiche Teile und Baugruppen (Geometrievergleich), vom NC-Export verwendet |
-| <img src="icons/SelectPart.svg" width="32"> | **Ganze Teile auswählen** | Schalter: ein Klick wählt das ganze Teil statt Fläche, Kante oder Ecke |
+| ![DoF-Bindung](docs/images/icons/DofJoint.svg) | **DoF-Bindung** | Jeden Freiheitsgrad einzeln sperren, ähnlich wie in Inventor |
+| ![Freiheitsgrade anzeigen](docs/images/icons/ShowDof.svg) | **Freiheitsgrade anzeigen** | Verbleibende Freiheitsgrade eines Bauteils anzeigen |
+| ![Rechteck-Anordnung](docs/images/icons/PatternRect.svg) | **Rechteck-Anordnung** | Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen |
+| ![Radial-Anordnung](docs/images/icons/PatternRadial.svg) | **Radial-Anordnung** | Ein oder mehrere Bauteile um eine Achse vervielfältigen |
+| ![Spiegeln](docs/images/icons/Mirror.svg) | **Spiegeln** | Ein oder mehrere Bauteile an einer Ebene spiegeln |
+| ![Garnitur](docs/images/icons/Garnitur.svg) | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
+| ![Nieten](docs/images/icons/DIN660.svg) | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
+| ![Kosten](docs/images/icons/Cost.svg) | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
+| ![DSTV-NC-Export](docs/images/icons/NcExport.svg) | **DSTV-NC-Export** | Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen, Kantbleche über ihre Abwicklung |
+| ![Nummerierung](docs/images/icons/NcNumber.svg) | **Nummerierung** | Positionsnummern für gleiche Teile und Baugruppen (Geometrievergleich), vom NC-Export verwendet |
+| ![Ganze Teile auswählen](docs/images/icons/SelectPart.svg) | **Ganze Teile auswählen** | Schalter: ein Klick wählt das ganze Teil statt Fläche, Kante oder Ecke |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
 Deren Dateien werden nicht verändert; Advanced Engineering Tools hängt sich beim Laden ein.
@@ -53,8 +53,7 @@ Bindungen, Anordnungen und Garnituren darin ohne Funktion:
 `python tools/migrate_document.py Modell.FCStd`, oder das Skript in FreeCAD als Makro
 ausführen. Das Original bleibt als Kopie erhalten.
 
-<details>
-<summary>Manuell (für die Entwicklung)</summary>
+### Manuell (für die Entwicklung)
 
 Den Ordner als Verknüpfung in den Mod-Ordner einbinden und FreeCAD neu starten:
 
@@ -63,7 +62,6 @@ New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -
 ```
 
 Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py`
-</details>
 
 Wo die Befehle erscheinen:
 
@@ -80,7 +78,7 @@ Wo die Befehle erscheinen:
   - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
   - Nieten als eigene Gruppe *Nieten*
 
-## <img src="icons/DofJoint.svg" width="24"> DoF-Bindung
+## DoF-Bindung ![DoF-Bindung](docs/images/icons/DofJoint.svg)
 
 ![DoF-Bindung](docs/images/dof-bindung.png)
 
@@ -97,12 +95,12 @@ Weil schon gesperrte Freiheitsgrade grau und nicht wählbar sind, entsteht keine
 Überbestimmung. Mittelebenen und Ursprünge lassen sich direkt als Bezug nutzen.
 Ein Teil kann so zum Beispiel mittig bleiben, auch wenn sich die Maße ändern.
 
-## <img src="icons/ShowDof.svg" width="24"> Freiheitsgrade anzeigen
+## Freiheitsgrade anzeigen ![Freiheitsgrade anzeigen](docs/images/icons/ShowDof.svg)
 
 Einschalten und ein Bauteil auswählen. Blaue Pfeile zeigen freie
 Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
 
-## <img src="icons/SelectPart.svg" width="24"> Ganze Teile auswählen
+## Ganze Teile auswählen ![Ganze Teile auswählen](docs/images/icons/SelectPart.svg)
 
 Schalter in der Assembly-Leiste, erstes Symbol des Add-ons. Ist er an, wählt ein
 Klick in der 3D-Ansicht das ganze Teil der Baugruppe aus, Strg+Klick nimmt Teile
@@ -111,7 +109,7 @@ Die Einstellung bleibt gespeichert. Sie wirkt nur im Assembly-Arbeitsbereich; be
 offenem Aufgabenfenster (z. B. beim Erstellen einer Bindung) bleiben Flächen,
 Kanten und Ecken wählbar.
 
-## <img src="icons/PatternRect.svg" width="24"> <img src="icons/PatternRadial.svg" width="24"> <img src="icons/Mirror.svg" width="24"> Anordnen und Spiegeln
+## Anordnen und Spiegeln ![Rechteck-Anordnung](docs/images/icons/PatternRect.svg) ![Radial-Anordnung](docs/images/icons/PatternRadial.svg) ![Spiegeln](docs/images/icons/Mirror.svg)
 
 ![Rechteck-Anordnung](docs/images/anordnen.png)
 
@@ -152,7 +150,7 @@ Eingeblendet zeigt die 3D-Ansicht bei der Rechteck-Anordnung Pfeile in beide
 Richtungen mit einem Punkt je Kopie. Die Radial-Anordnung zeigt Achse, Bogen
 und Punkte, die Spiegelung eine halbtransparente Spiegelebene.
 
-## <img src="icons/Garnitur.svg" width="24"> Garnitur
+## Garnitur ![Garnitur](docs/images/icons/Garnitur.svg)
 
 ![Garnitur platzieren](docs/images/garnitur.png)
 
@@ -185,7 +183,7 @@ automatisch ermittelt, die Bohrungen werden in die geklemmten Teile geschnitten.
 
 ![Garnituren werden mit angeordnet und gespiegelt](docs/images/garnitur-anordnen.png)
 
-## <img src="icons/DIN660.svg" width="24"> Nieten
+## Nieten ![Nieten](docs/images/icons/DIN660.svg)
 
 In der Fasteners Workbench gibt es die Gruppe **Nieten**:
 
@@ -204,7 +202,7 @@ In der Fasteners Workbench gibt es die Gruppe **Nieten**:
 - Die Maße sind Nennwerte aus gängigen Tabellen; für kritische Anwendungen mit der
   Norm bzw. dem Datenblatt abgleichen. Sie stehen in `data/rivets/*.csv`.
 
-## <img src="icons/Cost.svg" width="24"> Kosten in „Masseeigenschaften“
+## Kosten in „Masseeigenschaften“ ![Kosten](docs/images/icons/Cost.svg)
 
 ![Kosten-Rubrik](docs/images/kosten.png)
 
@@ -222,7 +220,7 @@ ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` un
 `BaseApp/Preferences/Mod/AET4FreeCAD` ein (der alte Pfad
 `.../Mod/FreeCAD-Assembly-Tools` wird weiterhin gelesen).
 
-## <img src="icons/NcExport.svg" width="24"> DSTV-NC-Export
+## DSTV-NC-Export ![DSTV-NC-Export](docs/images/icons/NcExport.svg)
 
 Ein oder mehrere Bleche oder eine Baugruppe auswählen und **DSTV-NC-Export** aufrufen
 (Menü *Datei*, Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine
@@ -253,7 +251,7 @@ Positionsnummer (z. B. `1006.nc1`), ohne Nummer nach dem Teil.
   Stückzahl.
 - Stufen, Fasen und Senkungen werden abgelehnt.
 
-### <img src="icons/NcNumber.svg" width="20"> Nummerierung
+### Nummerierung ![Nummerierung](docs/images/icons/NcNumber.svg)
 
 **Nummerierung** aufrufen: für die Auswahl oder für das ganze Modell (verglichen wird
 immer mit dem ganzen Modell). Gleiche Teile bekommen dieselbe Positionsnummer (wie in
