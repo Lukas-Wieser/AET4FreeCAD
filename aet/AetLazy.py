@@ -299,7 +299,7 @@ def registerNcExport():
                 tr("Gleiche Teile und Baugruppen (nach Geometrievergleich) mit derselben Positionsnummer "
                    "versehen; der DSTV-NC-Export verwendet die Nummern."),
                 _ncNumber,
-                active="selection",
+                active="document",
             ),
         )
     except Exception as e:

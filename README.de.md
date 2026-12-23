@@ -16,8 +16,8 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | <img src="icons/Garnitur.svg" width="32"> | **Garnitur** | Schraube, Scheiben und Mutter(n) mit automatischer Länge und Bohrungen |
 | <img src="icons/DIN660.svg" width="32"> | **Nieten** | Halbrundniete DIN 660 und Blindniete ISO 15977 / 15978 in der Fasteners Workbench |
 | <img src="icons/Cost.svg" width="32"> | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
-| <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Ebene Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen |
-| <img src="icons/NcNumber.svg" width="32"> | **Nummerierung** | Positionsnummern für gleiche Bleche (Geometrievergleich), vom NC-Export verwendet |
+| <img src="icons/NcExport.svg" width="32"> | **DSTV-NC-Export** | Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen, Kantbleche über ihre Abwicklung |
+| <img src="icons/NcNumber.svg" width="32"> | **Nummerierung** | Positionsnummern für gleiche Teile und Baugruppen (Geometrievergleich), vom NC-Export verwendet |
 | <img src="icons/SelectPart.svg" width="32"> | **Ganze Teile auswählen** | Schalter: ein Klick wählt das ganze Teil statt Fläche, Kante oder Ecke |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
@@ -63,11 +63,14 @@ Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py`
 Wo die Befehle erscheinen:
 
 - Arbeitsbereich **Assembly**:
-  - Werkzeugleiste *Assembly Joints* und Aufgaben-Dialog unter *Randbedingungen*:
-    DoF-Bindung, Freiheitsgrade anzeigen
-  - Werkzeugleiste *Assembly* und Aufgaben-Dialog unter *Einfügen*:
-    Rechteck-Anordnung, Radial-Anordnung, Spiegeln
-  - alle im Menü *Assembly*, dazu *Garnitur einfügen*
+  - am Ende der Werkzeugleiste *Assembly Joints*, nach dem Trennstrich: Ganze Teile
+    auswählen, DoF-Bindung, Freiheitsgrade anzeigen, Rechteck- und Radial-Anordnung,
+    Spiegeln, Nummerierung, DSTV-NC-Export
+  - Aufgaben-Dialog: DoF-Befehle unter *Randbedingungen*, Anordnungen und Spiegeln
+    unter *Einfügen*
+  - Menü *Assembly*: alle außer Nummerierung und NC-Export, dazu *Garnitur einfügen*
+- Menü **Datei**: Nummerierung und DSTV-NC-Export; beide auch in der Werkzeugleiste
+  von *Sheet Metal*
 - Arbeitsbereich **Fasteners**:
   - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
   - Nieten als eigene Gruppe *Nieten*
@@ -96,8 +99,9 @@ Verschiebungen, orange Ringe freie Drehungen, dazu kommt die Anzahl.
 
 ## <img src="icons/SelectPart.svg" width="24"> Ganze Teile auswählen
 
-Schalter in der Assembly-Leiste, erstes Symbol des Add-ons. Ist er an, wählt ein Klick in der 3D-Ansicht
-das ganze Teil der Baugruppe aus, Strg+Klick nimmt Teile hinzu oder wieder weg.
+Schalter in der Assembly-Leiste, erstes Symbol des Add-ons. Ist er an, wählt ein
+Klick in der 3D-Ansicht das ganze Teil der Baugruppe aus, Strg+Klick nimmt Teile
+hinzu oder wieder weg.
 Die Einstellung bleibt gespeichert. Sie wirkt nur im Assembly-Arbeitsbereich; bei
 offenem Aufgabenfenster (z. B. beim Erstellen einer Bindung) bleiben Flächen,
 Kanten und Ecken wählbar.
@@ -118,17 +122,17 @@ gespiegelt.
 - **Radial**: Drehachse, Anzahl und Gesamtwinkel
 - **Spiegeln**: Spiegelebene. Sind die Bauteile gewählt, wartet der Dialog auf
   die Spiegelebene (ebene Fläche oder Ebene); bis dahin zeigt die Vorschau die
-  Ebene durch die Mitte. Es entsteht ein eigener gespiegelter Körper. Bewegt
-  sich das Original (z. B. durch eine geänderte Bindung), wird nach dem
-  Neuberechnen automatisch neu gespiegelt.
+  Ebene durch die Mitte. Es entsteht ein eigener gespiegelter Körper.
+
+Bewegt sich das Original (z. B. durch eine geänderte Bindung), werden Anordnungen und
+Spiegelungen nach dem Neuberechnen automatisch nachgezogen.
 
 ![Spiegeln](docs/images/spiegeln.png)
 
 Jede Kopie ist ein eigenes Bauteil, also ein Link auf das Original, und ist fest
 an das Original gebunden. Jedes Bauteil bekommt im Baum ein eigenes Muster. Ein
-Doppelklick auf das Muster öffnet die Einstellungen – zusammen mit den Mustern
-aller Bauteile, die gemeinsam angelegt wurden –
-wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
+Doppelklick auf das Muster öffnet die Einstellungen wieder, zusammen mit den Mustern
+aller Bauteile, die gemeinsam angelegt wurden. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
 
 **Im Baum** liegen Original und Kopien in einer Gruppe, z. B. *Fußwinkel (4×)*;
 die Kopien heißen wie das Original. Wird das letzte Muster gelöscht, löst sich
@@ -215,10 +219,10 @@ ist standardmäßig €. Eine andere stellst du als Text-Parameter `Currency` un
 
 ## <img src="icons/NcExport.svg" width="24"> DSTV-NC-Export
 
-Ein oder mehrere ebene Bleche auswählen (auch Links in einer Baugruppe oder
-SheetMetal-Abwicklungen) und **DSTV-NC-Export** aufrufen (Menü *Datei*,
-Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine `.nc1`-Datei;
-bei mehreren Teilen wird ein Ordner gewählt.
+Ein oder mehrere Bleche oder eine Baugruppe auswählen und **DSTV-NC-Export** aufrufen
+(Menü *Datei*, Werkzeugleisten Assembly und Sheet Metal). Je Bauteil entsteht eine
+`.nc1`-Datei; bei mehreren Teilen wird ein Ordner gewählt. Die Datei heißt nach der
+Positionsnummer (z. B. `1006.nc1`), ohne Nummer nach dem Teil.
 
 - **Lage**: die Lage im Raum spielt keine Rolle. Die größte ebene Fläche ist die
   Ansicht, X liegt entlang der längeren Seite des kleinsten umschließenden
@@ -229,11 +233,10 @@ bei mehreren Teilen wird ein Ordner gewählt.
   Uhrzeigersinn, höchstens 180° je Bogen), andere Kurven als Polygon.
 - **Baugruppen**: Ist eine ausgewählt, werden ihre Teile mit Stückzahl ausgegeben
   (ohne Garnituren, Schrauben und Unsichtbares), nicht die Baugruppe selbst.
-- **Ohne Positionsnummer**: Vor dem Schreiben kommt eine Warnung, der Export lässt sich
-  abbrechen.
+- **Ohne Positionsnummer**: Vor dem Schreiben kommt eine Warnung.
 - **Kantbleche**: Gibt es im Modell eine SheetMetal-Abwicklung, wird sie ausgegeben
-  (bei gespiegelten Teilen die des Originals). Fehlt sie, fragt der
-  Export, ob SheetMetal sie erstellen soll (K-Faktor wie bei vorhandenen).
+  (bei gespiegelten Teilen die des Originals). Fehlt sie, fragt der Export, ob
+  SheetMetal sie erstellen soll (K-Faktor wie bei vorhandenen).
 - **Bohrungen (BO)**: runde Durchgangsbohrungen. Sacklöcher werden gemeldet und
   nicht ausgegeben.
 - **Werkstoff**: Eigenschaft *Werkstoff*, *SteelGrade* oder *Grade*, sonst das am
@@ -246,12 +249,10 @@ bei mehreren Teilen wird ein Ordner gewählt.
 
 ### <img src="icons/NcNumber.svg" width="20"> Nummerierung
 
-**Nummerierung** aufrufen: für die Auswahl oder für das ganze Modell
-(verglichen wird immer mit dem ganzen Modell). Gleiche Teile
-bekommen dieselbe Positionsnummer (wie in Tekla). Sie steht als Eigenschaft
-*Aet Position* am Original und am Ende der Bezeichnung (*Befestigungsteil [5]*,
-abschaltbar). Der
-DSTV-NC-Export verwendet sie.
+**Nummerierung** aufrufen: für die Auswahl oder für das ganze Modell (verglichen wird
+immer mit dem ganzen Modell). Gleiche Teile bekommen dieselbe Positionsnummer (wie in
+Tekla). Sie steht als Eigenschaft *Aet Position* am Original und am Ende der
+Bezeichnung (*Lasche [1003]*, abschaltbar). Der DSTV-NC-Export verwendet sie.
 
 ![Nummerierung](docs/images/nc-numbering.png)
 
@@ -259,13 +260,13 @@ DSTV-NC-Export verwendet sie.
   nummerieren oder vorhandene Nummern belassen.
 - **Gleiche Teile:** Abmessungen, Konturen, Bohrungen und Werkstoff (wählbar, mit
   Toleranz). Gedrehte oder gewendete Bleche sind dasselbe Teil.
-- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …, Vorsatz und Startnummer einstellbar).
-  Garnituren und Schrauben werden nicht nummeriert.
+- **Nummern:** Teile ab 1001, Baugruppen (*Assembly* oder *Part*) ab B1; Startnummer
+  und Vorsatz sind einstellbar. Frei gewordene Nummern werden nur mit der
+  entsprechenden Option wieder vergeben.
+- Garnituren und Schrauben werden nicht nummeriert.
 - **Gekantete Teile und Profile** werden über den ganzen Körper verglichen;
   gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine
-  Abwicklung hat die Nummer ihres Teils. Der NC-Export gibt
-  für Kantteile die Abwicklung aus.
-- Teilenummern beginnen bei 1001 (einstellbar). Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
+  Abwicklung hat die Nummer ihres Teils.
 
 ## Grenzen
 
