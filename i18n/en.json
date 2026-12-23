@@ -369,5 +369,5 @@
  "Namen der Kopien anpassen": "Adjust names of copies",
  "Allgemein": "General",
  "Zusätze an die Namen von Kopien anhängen": "Add suffixes to the names of copies",
- "Aus: angeordnete und gespiegelte Teile heißen wie das Original.\nEin: sie werden nummeriert (z. B. 'Lasche 002'), Spiegelformen bekommen '(gespiegelt)'.": "Off: patterned and mirrored parts have the same name as the original.\nOn: they are numbered (e.g. 'Plate 002'), mirrored shapes get '(mirrored)'."
+ "Aus: Kopien, Spiegelungen und Anordnungen heißen wie das Original.\nEin: z. B. 'Lasche 002', 'Spiegelung Lasche' oder 'Garnitur 4×M6x16 001'.": "Off: copies, mirrors and patterns have the same name as the original.\nOn: e.g. 'Plate 002', 'Mirror Plate' or 'Bolt assembly 4×M6x16 001'."
 }

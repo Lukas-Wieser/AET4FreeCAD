@@ -38,8 +38,8 @@ class PreferencePage:
         self.suffixes = QtWidgets.QCheckBox(tr("Zusätze an die Namen von Kopien anhängen"))
         layout.addWidget(self.suffixes)
         hint = QtWidgets.QLabel(tr(
-            "Aus: angeordnete und gespiegelte Teile heißen wie das Original.\n"
-            "Ein: sie werden nummeriert (z. B. 'Lasche 002'), Spiegelformen bekommen '(gespiegelt)'."))
+            "Aus: Kopien, Spiegelungen und Anordnungen heißen wie das Original.\n"
+            "Ein: z. B. 'Lasche 002', 'Spiegelung Lasche' oder 'Garnitur 4×M6x16 001'."))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         layout.addStretch()

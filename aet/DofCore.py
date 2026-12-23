@@ -240,7 +240,7 @@ def syncHelpers(dj):
             h = createHelper(dj, role)
         if h.JointType != roleJointType(role):
             h.JointType = roleJointType(role)
-        h.Label = "{} [{}]".format(dj.Label, roleLabel(role))
+        AetLabel.setName(h, "{} [{}]".format(dj.Label, roleLabel(role)))
         if list(h.Reference1 or []) != ref1 or list(h.Reference2 or []) != ref2:
             h.Reference1 = ref1
             h.Reference2 = ref2
@@ -300,8 +300,8 @@ def autoLabel(obj, base, new=False, legacy=None):
     pos, name = AetLabel.suffix(obj.Label), AetLabel.strip(obj.Label)  # Positionsnummer bleibt
     numbered = AetLabel.suffixes()
     if stored is not None:
-        # ohne Zusaetze gilt auch die von Hand entfernte Nummer als automatisch
-        if name != stored and (numbered or name != baseName(stored)):
+        # auch mit von Hand entfernter Nummer automatisch
+        if name not in (stored, baseName(stored)):
             return
     elif not new and not (legacy and legacy(name)):
         return

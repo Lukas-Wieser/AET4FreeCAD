@@ -26,6 +26,7 @@ import math
 import FreeCAD as App
 import Part
 
+import AetLabel
 from AetI18n import tr, trf
 
 DATA_TYPE = "GarniturData"
@@ -1964,11 +1965,9 @@ def _rebuild(part, refresh, measure):
     hold = doc.getObject(data.HoldJoint) if data.HoldJoint else None
     comp = componentOf(data)
     if hold is not None and comp is not None:
-        label = "{} → {}".format(part.Label, comp.Label)
-        if hold.Label != label:
-            hold.Label = label
+        AetLabel.setName(hold, "{} → {}".format(part.Label, comp.Label))
     for f in FstHole._features(data):  # Bezeichnung der Bohrungen nachfuehren
-        f.Label = tr("Bohrung ({})").format(part.Label)
+        AetLabel.setName(f, tr("Bohrung ({})").format(part.Label))
     data.Status = "; ".join(msgs) if msgs else tr("Klemmlänge {:.1f} mm, {} Teil(e)").format(
         clamp, len(data.ClampedParts)
     )
@@ -2096,7 +2095,7 @@ def _syncHoldJoint(part, data):
         except Exception as e:
             App.Console.PrintWarning(tr("Garnitur: Bindung nicht erstellt: {}\n").format(e))
             return
-        dj.Label = "{} → {}".format(part.Label, comp.Label)
+        AetLabel.setName(dj, "{} → {}".format(part.Label, comp.Label))
         _mark(dj, HOLD_MARK, part.Name)
         data.HoldJoint = dj.Name
         for a in DofCore.AXES:

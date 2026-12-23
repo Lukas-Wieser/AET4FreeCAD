@@ -10,6 +10,8 @@ und bei jeder Aktualisierung in das Koordinatensystem des Originals umgerechnet.
 """
 
 
+import re
+
 import FreeCAD as App
 import Part
 
@@ -449,6 +451,21 @@ def _mirrorName(linked):
     return DofCore.baseName(linked.Label)
 
 
+def _patternName(ptype, source):
+    if AetLabel.suffixes():
+        return "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
+    return DofCore.baseName(source.Label)
+
+
+def _isAutoPatternName(pat):
+    """Name aus createPattern (mit oder ohne Zusatz), evtl. mit Nummer von FreeCAD."""
+    src = AetLabel.strip(pat.Source.Label)
+    label = re.sub(r"(?<=\D)\d{3}$", "", pat.Label)
+    names = {src, DofCore.baseName(src)}
+    names |= {"{} {}".format(TYPE_LABEL[pat.PatternType], n) for n in names}
+    return pat.Label in names or label in names
+
+
 def relabel(doc):
     """Automatische Bezeichnungen an die Einstellung 'Zusaetze an Kopien' anpassen.
     Selbst vergebene Namen bleiben."""
@@ -458,7 +475,7 @@ def relabel(doc):
         if prop not in o.PropertiesList or isPartGroup(o):
             continue
         name, stored = AetLabel.strip(o.Label), o.getPropertyByName(prop)
-        if name == stored or (not AetLabel.suffixes() and name == DofCore.baseName(stored)):
+        if name in (stored, DofCore.baseName(stored)):
             items.append((o, DofCore.baseName(stored)))
     # erst neutrale Namen, damit die Nummern wieder in Anlagereihenfolge vergeben werden
     for o, _base in items:
@@ -467,6 +484,9 @@ def relabel(doc):
         setattr(o, prop, tmp)
     for o, base in items:
         DofCore.autoLabel(o, base)
+    for pat in [x for x in doc.Objects if isPattern(x) and x.Source is not None]:
+        if _isAutoPatternName(pat):
+            AetLabel.setName(pat, _patternName(pat.PatternType, pat.Source))
     for m in [x for x in doc.Objects if isMirrorShape(x) and x.Source is not None]:
         AetLabel.setName(m, _mirrorName(m.Source))
         body = mirrorResult(m)
@@ -745,7 +765,7 @@ def syncPattern(pat):
                 joints[k] = j
             else:
                 joints.append(j)
-        j.Label = trf("{} → Kopie {}", pat.Label, k + 1)
+        AetLabel.setName(j, trf("{} → Kopie {}", pat.Label, k + 1))
         for a in DofCore.AXES:
             setattr(j, DofCore.tProp(a), True)
             setattr(j, DofCore.rProp(a), True)
@@ -1012,7 +1032,7 @@ def syncFollowers(pat, helpers=True):
                 setattr(dj, DofCore.tProp(a), True)
                 setattr(dj, DofCore.rProp(a), True)
             G._mark(f, G.FOLLOW_JOINT, dj.Name)
-        dj.Label = "{} → {}".format(f.Label, c.Label)
+        AetLabel.setName(dj, "{} → {}".format(f.Label, c.Label))
         DofCore.captureCurrent(dj)
         if helpers:  # braucht die fertige Form der Garnitur (Ecken)
             DofCore.syncHelpers(dj)
@@ -1167,7 +1187,7 @@ def createPattern(assembly, source, ptype):
     pat = group.newObject("App::FeaturePython", "DofPattern")
     DofPattern(pat)
     pat.PatternType = ptype
-    pat.Label = "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
+    AetLabel.setName(pat, _patternName(ptype, source))
     pat.Source = source
     # Part.getShape statt source.Shape: auch App::Part (z. B. Garnituren) hat dann eine Form
     c = Part.getShape(source).BoundBox.Center

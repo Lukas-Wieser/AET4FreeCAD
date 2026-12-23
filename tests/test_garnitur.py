@@ -467,9 +467,12 @@ def setSuffixes(on):
 
 def testNoSuffixes():
     """Vorgabe: Kopien heissen wie das Teil; Umschalten passt offene Dokumente an."""
+    import re
+
     import JointObject
     import DofPattern
     import AetLabel
+    import FstHole
 
     App.ParamGet(AetLabel.PARAM).RemBool(AetLabel.SUFFIXES)
     dup = App.ParamGet("User parameter:BaseApp/Preferences/Document")
@@ -499,6 +502,7 @@ def testNoSuffixes():
     check("Ohne Zusaetze: Garnituren ohne Nummer",
           names(bolts) == [bolt] * 4 and bolt.startswith("Garnitur 1×M") and not bolt[-3:].isdigit(), str(names(bolts)))
     check("Ohne Zusaetze: Spiegelform ohne '(gespiegelt)'", mir.MirrorShape.Label == "Lasche", mir.MirrorShape.Label)
+    check("Ohne Zusaetze: Muster heissen wie das Teil", names([pat, mir]) == ["Lasche"] * 2, str(names([pat, mir])))
     check("FreeCAD-Einstellung 'doppelte Bezeichnungen' bleibt unveraendert",
           not dup.GetBool("DuplicateLabels", False))
     import AetPrefs
@@ -510,7 +514,10 @@ def testNoSuffixes():
           and names(bolts) == ["{} {:03d}".format(bolt, i) for i in range(1, 5)]
           and part.Label == bolt + " 001" and mir.MirrorShape.Label == "Lasche (gespiegelt)",
           str(names(copies) + names(bolts) + [mir.MirrorShape.Label]))
+    check("Zusaetze ein: Muster mit Art im Namen",
+          names([pat, mir]) == ["Rechteck-Anordnung Lasche", "Spiegelung Lasche"], str(names([pat, mir])))
     AetPrefs.apply(False)
+    check("Zusaetze aus: Muster wieder ohne", names([pat, mir]) == ["Lasche"] * 2, str(names([pat, mir])))
     check("Zusaetze aus: offenes Dokument wieder ohne",
           names(copies) == ["Lasche"] * 3 and names(bolts) == [bolt] * 4, str(names(copies) + names(bolts)))
     doc.undo()
@@ -521,6 +528,34 @@ def testNoSuffixes():
     c.AetAutoLabel = "Lasche 002"
     DofPattern.syncPattern(pat)
     check("Von Hand entfernte Nummer gilt als automatisch", c.Label == "Lasche" and c.AetAutoLabel == "Lasche", c.Label)
+    # Nummern von Hand entfernt, Merker noch mit Nummer: Name folgt weiter Durchmesser, Anzahl, Laenge
+    dup.SetBool("DuplicateLabels", True)
+    data = G.dataOf(part)
+    for i, o in enumerate(bolts, 1):
+        o.AetAutoLabel = "{} {:03d}".format(bolt, i)
+    data.Diameter = "M8"
+    G.rebuild(part)
+    DofPattern.syncPattern(pat)
+    DofPattern.syncPattern(mir)
+    m8 = part.Label
+    check("Garnitur ohne Nummer folgt dem Durchmesser (auch Kopien)",
+          m8.startswith("Garnitur 1×M8x") and names(bolts) == [m8] * 4, str(names(bolts)))
+    data.PatternX = "30"
+    G.rebuild(part)
+    check("Garnitur ohne Nummer folgt der Anzahl", part.Label.startswith("Garnitur 2×M8x"), part.Label)
+    plateBody(doc, "Unten", -20, 20, size=(100, 60), parent=asm)
+    doc.recompute()
+    G.rebuild(part)
+    long = part.Label
+    check("Garnitur ohne Nummer folgt der Laenge",
+          long.startswith("Garnitur 2×M8x") and long != m8.replace("1×", "2×"), "{} -> {}".format(m8, long))
+    holds = [o.Label for o in doc.Objects if "→" in o.Label] + [f.Label for f in FstHole._features(data)]
+    check("Bindungen und Bohrungen ohne Nummer von FreeCAD",
+          not any(re.search(r"\d{3}( \[|\)?$)", l) for l in holds), str(holds))
+    part.Label = "Tischbein"
+    data.Diameter = "M10"
+    G.rebuild(part)
+    check("Garnitur mit eigenem Namen bleibt", part.Label == "Tischbein", part.Label)
     dup.SetBool("DuplicateLabels", before)
     App.closeDocument(doc.Name)
 
