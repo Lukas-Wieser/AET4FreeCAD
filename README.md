@@ -219,9 +219,10 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 
 ### <img src="icons/NcNumber.svg" width="20"> Numbering
 
-Select plates or assemblies and run **Numbering**. Equal parts get the same
-position number (as in Tekla). It is stored in the document and used by the DSTV
-NC export.
+Run **Numbering** for the selection or for the whole model (parts are always
+compared with the whole model). Equal parts get the same
+position number (as in Tekla). It is stored as property *Aet Position* on
+the original and appended to the label (*Bracket [Pos 5]*, can be switched off). The DSTV NC export uses it.
 
 ![Numbering](docs/images/en/nc-numbering.png)
 

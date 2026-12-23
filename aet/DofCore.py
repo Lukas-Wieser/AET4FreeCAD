@@ -34,6 +34,7 @@ import Part
 import JointObject
 import UtilsAssembly
 
+import AetLabel
 from AetI18n import tr, trf
 
 AXES = ("x", "y", "z")
@@ -263,8 +264,9 @@ _NUMBERED = re.compile(r"^(.*?)\s*(\d{3})$")
 
 def baseName(label):
     """'Fußwinkel 002' -> 'Fußwinkel' (Bezeichnung ohne laufende Nummer)."""
-    m = _NUMBERED.match(label or "")
-    return m.group(1) if m else (label or "")
+    label = AetLabel.strip(label)
+    m = _NUMBERED.match(label)
+    return m.group(1) if m else label
 
 
 def _usedNumbers(doc, base, skip):
@@ -272,10 +274,11 @@ def _usedNumbers(doc, base, skip):
     for o in doc.Objects:
         if o is skip:
             continue
-        if o.Label == base:
+        name = AetLabel.strip(o.Label)
+        if name == base:
             used.add(1)  # 'Fußwinkel' belegt die 001
             continue
-        m = _NUMBERED.match(o.Label)
+        m = _NUMBERED.match(name)
         if m and m.group(1) == base:
             used.add(int(m.group(2)))
     return used
@@ -291,25 +294,26 @@ def autoLabel(obj, base, new=False, legacy=None):
     # eigene Eigenschaft: ein Link reicht die seines Ziels durch
     own = AUTO_LABEL in obj.PropertiesList
     stored = obj.getPropertyByName(AUTO_LABEL) if own else None
+    pos, name = AetLabel.suffix(obj.Label), AetLabel.strip(obj.Label)  # Positionsnummer bleibt
     if stored is not None:
-        if obj.Label != stored:
+        if name != stored:
             return
-    elif not new and not (legacy and legacy(obj.Label)):
+    elif not new and not (legacy and legacy(name)):
         return
     used = _usedNumbers(obj.Document, base, obj)
-    m = _NUMBERED.match(obj.Label) if not new else None
+    m = _NUMBERED.match(name) if not new else None
     n = int(m.group(2)) if m else 0
     if n < 1 or n in used:
         n = 1
         while n in used:
             n += 1
     label = "{} {:03d}".format(base, n)
-    if obj.Label != label:
-        obj.Label = label
+    if obj.Label != label + pos:
+        obj.Label = label + pos
     if not own:
-        obj.addProperty("App::PropertyString", AUTO_LABEL, "Advanced Engineering Tools", "intern")
+        obj.addProperty("App::PropertyString", AUTO_LABEL, "AET", "intern")
         obj.setEditorMode(AUTO_LABEL, 2)
-    setattr(obj, AUTO_LABEL, obj.Label)
+    setattr(obj, AUTO_LABEL, AetLabel.strip(obj.Label))
 
 
 def hideInTree(obj):

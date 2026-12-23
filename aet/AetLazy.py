@@ -326,6 +326,46 @@ def registerInFasteners(fc):
 # ---------------------------------------------------------------------------
 
 
+# Rubriken in der Eigenschaften-Ansicht, die frueher verwendet wurden (jetzt "AET")
+OLD_GROUPS = ("AET4FreeCAD", "Advanced Engineering Tools")
+
+
+def unifyGroups(doc):
+    """Eigenschaften aus alten Dokumenten in die Rubrik "AET" verschieben."""
+    for o in doc.Objects:
+        for name in o.PropertiesList:
+            try:
+                if o.getGroupOfProperty(name) in OLD_GROUPS:
+                    o.setGroupOfProperty(name, "AET")
+            except Exception:
+                pass  # Links reichen die Eigenschaften ihres Ziels durch (dort umgestellt)
+
+
+class _GroupFix:
+    """Stellt beim Oeffnen alte Rubriken um (auch bei Verknuepfung ohne _DocTrigger)."""
+
+    def slotCreatedDocument(self, doc):
+        # slotFinishRestoreDocument erreicht Python nicht: _run wartet, bis geladen ist
+        self._later(doc.Name, 0)
+
+    def _later(self, name, ms):
+        from PySide import QtCore
+
+        QtCore.QTimer.singleShot(ms, lambda: self._run(name))
+
+    def _run(self, name):
+        try:
+            if name not in App.listDocuments():
+                return
+            doc = App.getDocument(name)
+            if getattr(doc, "Restoring", False):
+                self._later(name, 200)
+                return
+            unifyGroups(doc)
+        except Exception as e:
+            App.Console.PrintLog("Advanced Engineering Tools (Rubrik): {}\n".format(e))
+
+
 class _DocTrigger:
     """Laedt das Add-on ganz, sobald ein Dokument mit seinen Objekten geoeffnet wird."""
 
@@ -365,6 +405,9 @@ def install():
     from PySide import QtCore
 
     registerCommands()
+    fix = _GroupFix()
+    _triggers.append(fix)
+    App.addDocumentObserver(fix)
     if isLinked():
         eager()
         return

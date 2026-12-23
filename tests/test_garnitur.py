@@ -1364,7 +1364,7 @@ def testNcExport():
     used = {N.positionOf(o) for o in doc.Objects if o.Name != "N_R"}
     check("Nummerierung: Option 'freie Nummern wieder vergeben' nimmt die kleinste freie",
           free == min((str(i) for i in range(1, 20) if str(i) not in used), key=int) and int(free) < 9, free)
-    r9 = N.numberParts(sel, {"mode": "renew", "prefix": "P", "start": 10})
+    r9 = N.numberParts(sel, {"mode": "renew", "prefix": "P", "start": 10, "scope": "all"})
     p9 = {r["obj"].Name: r["pos"] for r in r9}
     check("Nummerierung: Modus 'neu' mit Vorsatz und Startnummer",
           p9 == {"N_A": "P10", "N_B": "P10", "N_C": "P11", "N_D": "P12"}, str(p9))
@@ -1446,6 +1446,51 @@ def testNcExport():
     check("Nummerierung: Abwicklung hat die Nummer ihres gekanteten Teils",
           N.positionOf(unf) == pw["W1"] and N.numberParts([unf])[0]["pos"] == pw["W1"]
           and "AetPosition" not in unf.PropertiesList)
+    # Nummer am Ende der Bezeichnung (Original und Links), ersetzt statt verdoppelt
+    orig = feat("Halter", Part.makeBox(80, 40, 6).cut(Part.makeCylinder(3, 6, App.Vector(13, 11, 0))))
+    lnk = doc.addObject("App::Link", "HalterLink")
+    lnk.LinkedObject = orig
+    lnk.Label = "Halter 002"
+    doc.recompute()
+    p1_ = N.numberParts([lnk])[0]["pos"]
+    check("Nummerierung: Position am Ende der Bezeichnung (Original und Link)",
+          orig.Label == "Halter [Pos {}]".format(p1_) and lnk.Label == "Halter 002 [Pos {}]".format(p1_),
+          orig.Label + " | " + lnk.Label)
+    p2_ = N.numberParts([lnk], {"mode": "renew", "start": 40})[0]["pos"]
+    check("Nummerierung: neue Nummer ersetzt die alte in der Bezeichnung",
+          p2_ == "40" and orig.Label == "Halter [Pos 40]" and lnk.Label == "Halter 002 [Pos 40]", lnk.Label)
+    import DofCore
+
+    DofCore.autoLabel(lnk, "Halter", new=True)
+    used = lnk.Label
+    DofCore.autoLabel(lnk, "Halter")
+    check("Nummerierung: automatische Kopien-Namen behalten die Position",
+          DofCore.baseName(lnk.Label) == "Halter" and lnk.Label.endswith("[Pos 40]") and lnk.Label == used, lnk.Label)
+    check("Nummerierung: Dateiname des NC-Exports ohne Positionszusatz", N.identifiers(lnk)[1] == "Halter", N.identifiers(lnk)[1])
+    App.closeDocument(doc.Name)
+
+
+def testPropertyGroups():
+    """Alte Rubriken (AET4FreeCAD ...) werden beim Laden zu "AET"."""
+    import AetLazy
+
+    doc = App.newDocument("Rubrik")
+    o = doc.addObject("App::FeaturePython", "O")
+    o.addProperty("App::PropertyString", "AetMirror", "AET4FreeCAD", "intern")
+    o.addProperty("App::PropertyString", "AetAutoLabel", "Advanced Engineering Tools", "intern")
+    o.addProperty("App::PropertyString", "Eigene", "Meine", "")
+    o.AetMirror = "x"
+    lk = doc.addObject("App::Link", "L")
+    lk.LinkedObject = o
+    AetLazy.unifyGroups(doc)
+    path = os.path.join(tempfile.mkdtemp(), "rubrik.FCStd")
+    doc.saveAs(path)
+    App.closeDocument(doc.Name)
+    doc = App.openDocument(path)
+    o = doc.getObject("O")
+    groups = [o.getGroupOfProperty(n) for n in ("AetMirror", "AetAutoLabel", "Eigene")]
+    check("Rubriken: alte Namen werden zu AET, fremde bleiben (auch nach Speichern)",
+          groups == ["AET", "AET", "Meine"] and o.AetMirror == "x", str(groups))
     App.closeDocument(doc.Name)
 
 
@@ -1523,6 +1568,47 @@ def testNcAssembly():
     App.closeDocument(doc.Name)
 
 
+def testNcScope():
+    """Nur Auswahl oder ganzes Modell nummerieren; verglichen wird mit dem ganzen Modell."""
+    import NcAssembly as A
+    import NcExport as N
+
+    doc = App.newDocument("NcScope")
+
+    def plate(name, size):
+        f = doc.addObject("Part::Feature", name)
+        f.Shape = Part.makeBox(size, 50, 10)
+        return f
+
+    p1, p2, p3 = plate("S1", 100), plate("S2", 100), plate("S3", 200)
+    folder = doc.addObject("App::DocumentObjectGroup", "Ordner")
+    folder.addObject(p3)
+    doc.recompute()
+    asms, parts = A.allObjects(doc)
+    check("Alles: oberste Objekte samt Ordnerinhalt, je einmal",
+          not asms and sorted(o.Name for o in parts) == ["S1", "S2", "S3"], str([o.Name for o in parts]))
+    N.numberParts([p3, p1])
+    check("Auswahl: nicht ausgewählte Teile bleiben ohne Nummer",
+          N.positionOf(p2) is None and N.positionOf(p1) and N.positionOf(p3))
+    before = N.positionOf(p1)
+    res = N.numberParts([p2], {"mode": "renew"})
+    check("Auswahl, neu nummerieren: gleiches nicht ausgewähltes Teil gibt die Nummer vor",
+          res[0]["pos"] == before and N.positionOf(p1) == before, str(res[0]["pos"]))
+    p4 = plate("S4", 300)
+    doc.recompute()
+    pos = N.numberParts([p4], {"mode": "renew"})[0]["pos"]
+    check("Auswahl, neu nummerieren: keine Nummer doppelt",
+          pos not in (before, N.positionOf(p3)), pos)
+    N.numberParts(A.allObjects(doc)[1], {"mode": "renew", "scope": "all"})
+    shown = p1.Label
+    N.numberParts([p1], {"label": False})
+    check("Nummer an der Bezeichnung abschaltbar (wird wieder entfernt, Eigenschaft bleibt)",
+          shown == "S1 [Pos 1]" and p1.Label == "S1" and N.positionOf(p1) == "1", shown + " / " + p1.Label)
+    check("Alles neu: beginnt wieder bei 1",
+          sorted({N.positionOf(o) for o in (p1, p2, p3, p4)}) == ["1", "2", "3"])
+    App.closeDocument(doc.Name)
+
+
 def testImportWithOpenDoc():
     """Regression: DofCore importieren, waehrend schon ein Dokument mit Objekten offen ist
     (Lazy Loading). installObserver() lief frueher vor der Definition von isHelper."""
@@ -1551,7 +1637,7 @@ def testImportWithOpenDoc():
 
 
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testNcAssembly):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope):
         try:
             t()
         except Exception:

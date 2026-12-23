@@ -14,17 +14,20 @@ import FreeCAD as App
 def signature(solids):
     """solids: [(Koerper, Werkstoff)] -> {"points": [[x, y, z, Volumen, Flaeche, Werkstoff]]}
     um den Gesamtschwerpunkt; None ohne Volumen."""
-    total = sum(s.Volume for s, _g in solids)
+    # Volumen je Koerper nur einmal abfragen: OpenCascade rechnet es bei jedem Zugriff neu
+    vols = [s.Volume for s, _g in solids]
+    total = sum(vols)
     if not solids or total <= 0:
         return None
     c = App.Vector()
-    for s, _g in solids:
-        c += s.CenterOfMass * (s.Volume / total)
+    centers = [s.CenterOfMass for s, _g in solids]
+    for v, cm in zip(vols, centers):
+        c += cm * (v / total)
     pts = []
-    for s, g in solids:
-        for p, area in [(s.CenterOfMass, 0.0)] + [(f.CenterOfMass, f.Area) for f in s.Faces]:
+    for (s, g), v, cm in zip(solids, vols, centers):
+        for p, area in [(cm, 0.0)] + [(f.CenterOfMass, f.Area) for f in s.Faces]:
             d = p - c
-            pts.append([round(d.x, 3), round(d.y, 3), round(d.z, 3), round(s.Volume, 2), round(area, 2), g])
+            pts.append([round(d.x, 3), round(d.y, 3), round(d.z, 3), round(v, 2), round(area, 2), g])
     return {"points": pts}
 
 
