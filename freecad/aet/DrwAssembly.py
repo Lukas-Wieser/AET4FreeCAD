@@ -210,29 +210,36 @@ def _frame(asm, items, welded):
     return ex, ez
 
 
-def _anchor(item, view, shapes, size):
-    """Gut sichtbarer Punkt des Teils in der Ansicht (3D) oder None, wenn es verdeckt ist."""
+def _anchors(item, view, shapes, size, most=5):
+    """Gut sichtbare Punkte des Teils in der Ansicht (3D), der beste zuerst; leer, wenn verdeckt."""
     best = None
+
+    def points(f):
+        u0, u1, v0, v1 = f.ParameterRange
+        for a, b in ((0.5, 0.5), (0.25, 0.25), (0.75, 0.75), (0.25, 0.75), (0.75, 0.25), (0.08, 0.5), (0.92, 0.5),
+                     (0.35, 0.5), (0.65, 0.5), (0.5, 0.35), (0.5, 0.65)):
+            p = f.valueAt(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)
+            if f.isInside(p, 1e-3, True):
+                facing = f.normalAt(*f.Surface.parameter(p)).dot(view.direction)
+                if facing >= 0.2:
+                    yield facing * math.sqrt(f.Area), p
+
     for f in sorted(item.shape.Faces, key=lambda f: -f.Area)[:12]:
         try:
-            u0, u1, v0, v1 = f.ParameterRange
-            pts = [f.valueAt(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)
-                   for a, b in ((0.5, 0.5), (0.25, 0.25), (0.75, 0.75), (0.25, 0.75), (0.75, 0.25), (0.08, 0.5), (0.92, 0.5))]
+            for score, p in points(f):
+                if (best is None or score > best[0]) and visible(p, view.direction, shapes, size):
+                    best = (score, p, f)
         except Exception:
             continue
-        for p in pts:
-            if not f.isInside(p, 1e-3, True):
-                continue
-            uv = f.Surface.parameter(p)
-            facing = f.normalAt(*uv).dot(view.direction)
-            if facing < 0.2:
-                continue
-            score = facing * math.sqrt(f.Area)
-            if best is not None and score <= best[0]:
-                continue
-            if visible(p, view.direction, shapes, size):
-                best = (score, p)
-    return best[1] if best else None
+    if best is None:
+        return []
+    out = [best[1]]
+    for _score, p in points(best[2]):  # weitere Stellen derselben Flaeche
+        if len(out) >= most:
+            break
+        if all(p.distanceToPoint(q) > 1e-6 for q in out) and visible(p, view.direction, shapes, size):
+            out.append(p)
+    return out
 
 
 def visible(p, d, shapes, size):
@@ -337,15 +344,14 @@ def _balloons(views, rows, groups, shapes, size, r):
         if item.kind == "fast":
             continue
         text = fill(r["balloon"], pos=item.pos() or row[2], stk=row[1], name=row[2], bez=row[3])
-        done = False
         for view in views:
-            for i in groups[item.key()]:
-                p = _anchor(i, view, shapes, size)
-                if p is not None:
-                    view.labels.append(D.Label("pos", view.to2d(p), text))
-                    done = True
+            spots = []
+            for i in groups[item.key()][:8]:  # gleiche Teile: die Aufteilung sucht das guenstigste aus
+                spots += [(view.to2d(p), None) for p in _anchors(i, view, shapes, size)]
+                if len(spots) >= 10:
                     break
-            if done:
+            if spots:
+                view.labels.append(D.Label("pos", spots[0][0], text, spots=spots))
                 break
 
 

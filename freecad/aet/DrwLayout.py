@@ -370,67 +370,31 @@ class ViewLayout:
         return cost
 
     def _ring(self):
-        """Positionsnummern und Schweisssymbole ausserhalb der Ansicht."""
+        """Positionsnummern und Schweisssymbole ausserhalb der Ansicht: erst einzeln den besten
+        Platz, dann reihum nachbessern und paarweise tauschen, bis sich keine Linien kreuzen."""
         labs = [lab for lab in self.view.labels if lab.kind in ("pos", "weld")]
         if not labs:
             return
-        size = self.r["text_size"]
-        place = self.r["balloon_place"]
         ext = dict(self.ext)
-        leaders, taken = [], []
-        for lab in sorted(labs, key=lambda lab: (lab.kind != "pos", lab.at[0], -lab.at[1])):
-            ax, ay = self._pt(lab.at)
-            weld = lab.kind == "weld"
-            if weld:
-                w, h = lab.data["width"] + lab.data["tailwidth"], 14.0
-            else:
-                w = h = max(9.0, textWidth(lab.text, size) + 4.0)
-            top = self.h / 2 + ext["top"] + h / 2 + 5
-            bottom = -self.h / 2 - ext["bottom"] - h / 2 - 5
-            right = self.w / 2 + ext["right"] + w / 2 + 6
-            left = -self.w / 2 - ext["left"] - w / 2 - 6
-            cand = []
-            sides = {"top": ("top",), "side": ("right",)}.get(place, ("top", "right", "bottom", "left"))
-            if weld:
-                sides = ("top", "right", "bottom", "left")
-            for ring in range(4):
-                for side in sides:
-                    o = ring * (h + 4)
-                    if side in ("top", "bottom"):
-                        y = top + o if side == "top" else bottom - o
-                        n = int((right - left) / 4) + 1
-                        cand += [(left + 4 * i, y, ring) for i in range(n)]
-                    else:
-                        x = right + o if side == "right" else left - o
-                        n = int((top - bottom) / 4) + 1
-                        cand += [(x, bottom + 4 * i, ring) for i in range(n)]
-            best = None
-            for x, y, ring in cand:
-                box = Box.around(x, y, w, h)
-                cost = math.dist((ax, ay), (x, y)) + 25 * ring
-                if any(box.overlap(b, 2.0) for b in taken):
-                    cost += 5000
-                cost += sum(400 for b in self.boxes if box.overlap(b, 1.0))
-                if weld:  # Pfeil geht vom Ende der Bezugslinie aus, das naeher liegt
-                    end = (x - w / 2, y) if ax < x else (x + w / 2, y)
-                    # laeuft er nach innen, streicht er die eigene Nahtdicke durch
-                    if abs(ax - x) < w / 2 and abs(ax - end[0]) * h / 2 > 2.0 * abs(ay - y):
-                        cost += 60
-                else:
-                    end = (x, y)
-                if best is not None and cost >= best[0]:
-                    continue
-                cost += sum(150 for p, q in leaders if _crossing(p, q, (ax, ay), end))
-                cost += sum(120 for b in taken if b.hitsLine((ax, ay), end))
-                cost += sum(80 for b in self.boxes if b.hitsLine((ax, ay), end))
-                if best is None or cost < best[0]:
-                    best = (cost, x, y, box, end)
-            _c, x, y, box, end = best
-            leaders.append(((ax, ay), end))
-            taken.append(box)
-            self.labels.append(PlacedLabel(lab, x, y, end))
-            self.labels[-1].box = box
-            self._claim(box)
+        labs.sort(key=lambda lab: (lab.kind != "pos", lab.at[0], -lab.at[1]))
+        plans = [_Plan(self, lab, ext) for lab in labs]
+        for plan in plans:
+            plan.foreign = [self._pt(at) for o in labs if o is not plan.lab for at, _d in o.spots]
+        best = None
+        orders = (lambda p: 0, lambda p: -p.lab.at[1], lambda p: p.lab.at[1], lambda p: -p.lab.at[0])
+        for order in orders:  # bleibt etwas haengen, hilft oft eine andere Reihenfolge beim Setzen
+            conflicts = _settle(sorted(plans, key=lambda p: (p.weld, order(p))))
+            if best is None or conflicts < best[0]:
+                best = (conflicts, [p.at for p in plans])
+            if not conflicts:
+                break
+        for plan, at in zip(plans, best[1]):
+            plan.at = at
+        for plan in plans:
+            _c, x, y, end, spot = plan.at
+            self.labels.append(PlacedLabel(plan.lab.on(spot), x, y, end))
+            self.labels[-1].box = plan.box
+            self._claim(plan.box)
 
     def margins(self):
         e = self.ext
@@ -455,6 +419,157 @@ def _off(p, a, b):
     t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0)
     t = min(1.0, max(0.0, t))
     return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+KINK = 3.0  # waagrechtes Stueck der Bezugslinie an einer Positionsnummer
+
+
+class _Plan:
+    """Eine Beschriftung ausserhalb der Ansicht mit ihren moeglichen Plaetzen."""
+
+    def __init__(self, view, lab, ext):
+        self.view, self.lab, self.weld = view, lab, lab.kind == "weld"
+        size, place = view.r["text_size"], view.r["balloon_place"]
+        if self.weld:
+            self.w, self.h = lab.data["width"] + lab.data["tailwidth"], 14.0
+        else:
+            self.w = self.h = max(9.0, textWidth(lab.text, size) + 4.0)
+        w, h = self.w, self.h
+        top, bottom = view.h / 2 + ext["top"] + h / 2 + 5, -view.h / 2 - ext["bottom"] - h / 2 - 5
+        right, left = view.w / 2 + ext["right"] + w / 2 + 6, -view.w / 2 - ext["left"] - w / 2 - 6
+        sides = ("top", "right", "bottom", "left")
+        if not self.weld:
+            sides = {"top": ("top",), "side": ("right",)}.get(place, sides)
+        grid = []
+        for ring in range(4):
+            o = ring * (h + 4)
+            for side in sides:
+                if side in ("top", "bottom"):
+                    y = top + o if side == "top" else bottom - o
+                    grid += [(left + 3 * i, y, ring) for i in range(int((right - left) / 3) + 1)]
+                else:
+                    x = right + o if side == "right" else left - o
+                    grid += [(x, bottom + 3 * i, ring) for i in range(int((top - bottom) / 3) + 1)]
+        cand = []
+        for i, spot in enumerate(lab.spots):
+            a = view._pt(spot[0])
+            for x, y, ring in grid:
+                end = self._end(a, x, y)
+                cand.append((math.dist(a, end) + 25 * ring + 2 * i + self._shape(a, x, y, end), x, y, end, spot))
+        cand.sort(key=lambda c: c[0])
+        self.cand, self.fixed, self.at, self.foreign = cand, {}, None, []
+
+    def _end(self, a, x, y):
+        """Ende der Bezugslinie am Symbol; sie geht von der Seite aus, die dem Teil naeher liegt."""
+        if self.weld:
+            return (x - self.w / 2, y) if a[0] < x else (x + self.w / 2, y)
+        return x + (self.w / 2 + KINK) * (1 if x < a[0] else -1), y
+
+    def _shape(self, a, x, y, end):
+        """Aufschlag fuer unschoene Bezugslinien."""
+        dx, dy = abs(a[0] - end[0]), abs(a[1] - end[1])
+        if self.weld:  # laeuft sie nach innen, streicht sie die eigene Nahtdicke durch
+            return 60.0 if abs(a[0] - x) < self.w / 2 and dx * self.h / 2 > 2.0 * dy else 0.0
+        back = max(0.0, self.w / 2 + KINK - abs(a[0] - x))  # knickt unter die Nummer zurueck
+        flat = 15.0 if dx > 3.0 * dy and abs(y) > self.view.h / 2 else 0.0
+        return (10.0 + 2.0 * back if back > 0.5 else 0.0) + flat
+
+    def boxAt(self, x, y):
+        return Box.around(x, y, self.w, self.h)
+
+    @property
+    def box(self):
+        return self.boxAt(self.at[1], self.at[2])
+
+    @property
+    def line(self):
+        return self.view._pt(self.at[4][0]), self.at[3]
+
+    def cost(self, c, others):
+        """Kosten eines Platzes c neben den schon gesetzten Beschriftungen."""
+        _base, x, y, end, spot = c
+        box, a = self.boxAt(x, y), self.view._pt(spot[0])
+        key = (x, y, spot[0])
+        if key not in self.fixed:
+            v = self.view
+            f = 400.0 * sum(box.overlap(b, 1.0) > 0 for b in v.boxes)
+            f += 80.0 * sum(b.hitsLine(a, end) for b in v.boxes)
+            if not self.weld and any(math.dist(a, q) < 6.0 for q in self.foreign):
+                f += 20.0  # neben einem anderen Teil waere die Zuordnung unklar
+            self.fixed[key] = c[0] + f + 8.0 * sum(_crossing(a, end, p, q) for p, q in v.segs)
+        cost = self.fixed[key]
+        for o in others:
+            ob, (oa, oe) = o.box, o.line
+            if box.overlap(ob, 2.0):
+                cost += 5000.0
+            elif box.overlap(ob, 6.0):
+                cost += 8.0
+            if _crossing(a, end, oa, oe):
+                cost += 300.0
+            if ob.hitsLine(a, end):
+                cost += 300.0
+            if box.hitsLine(oa, oe):
+                cost += 300.0
+            if abs(y - o.at[2]) < 1.0 and abs(a[0] - oa[0]) > 1.0 and (a[0] < oa[0]) != (x < o.at[1]):
+                cost += 60.0  # in einer Reihe anders geordnet als die Teile
+            if math.dist(a, oa) < 5.0:  # zwei Pfeile auf fast demselben Punkt
+                cost += 25.0
+        return cost
+
+    def conflict(self, o):
+        """Stoeren sich zwei gesetzte Beschriftungen?"""
+        return (self.box.overlap(o.box, 2.0) > 0 or _crossing(*self.line, *o.line)
+                or o.box.hitsLine(*self.line) or self.box.hitsLine(*o.line))
+
+    def choose(self, others):
+        """Besten Platz waehlen; True, wenn er sich verbessert hat."""
+        best = (self.cost(self.at, others) - 0.5, self.at) if self.at else None
+        old = self.at
+        for c in self.cand:
+            if best is not None and c[0] >= best[0]:
+                break
+            cost = self.cost(c, others)
+            if best is None or cost < best[0]:
+                best = (cost, c)
+        self.at = best[1]
+        return self.at is not old
+
+
+def _settle(plans):
+    """Alle Plaetze bestimmen und nachbessern. Liefert die Zahl der verbliebenen Konflikte."""
+    done = []
+    for plan in plans:
+        plan.at = None
+        plan.choose(done)
+        done.append(plan)
+    for _round in range(4):
+        changed = False
+        for plan in plans:
+            changed = plan.choose([o for o in plans if o is not plan]) or changed
+        for i, one in enumerate(plans):
+            for two in plans[i + 1:]:
+                changed = _swap(one, two, plans) or changed
+        if not changed:
+            break
+    return sum(one.conflict(two) for i, one in enumerate(plans) for two in plans[i + 1:])
+
+
+def _swap(one, two, plans):
+    """Zwei gleich grosse Beschriftungen tauschen ihre Plaetze, wenn es dadurch besser wird."""
+    if one.weld or two.weld or one.w != two.w:
+        return False
+    a, b = one.at, two.at
+    rest = [p for p in plans if p is not one and p is not two]
+    before = one.cost(a, rest + [two]) + two.cost(b, rest)
+    na = min((c for c in one.cand if c[1] == b[1] and c[2] == b[2]), key=lambda c: c[0], default=None)
+    nb = min((c for c in two.cand if c[1] == a[1] and c[2] == a[2]), key=lambda c: c[0], default=None)
+    if na is None or nb is None:
+        return False
+    one.at, two.at = na, nb
+    if one.cost(na, rest + [two]) + two.cost(nb, rest) < before - 0.5:
+        return True
+    one.at, two.at = a, b
+    return False
 
 
 def _crossing(p1, p2, q1, q2):

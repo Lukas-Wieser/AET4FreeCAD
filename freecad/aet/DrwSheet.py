@@ -20,7 +20,7 @@ import TechDraw
 
 from . import AetLabel
 from .AetI18n import ROOT, tr, trf
-from .DrwLayout import FRAME, TITLE, PlacedText
+from .DrwLayout import FRAME, KINK, TITLE, PlacedText
 from . import DrwChange, DrwRules
 from .DrwRules import SHEETS, num, rgb
 
@@ -540,7 +540,7 @@ class _Writer:
         b.EndType = "Dot" if lab.kind == "pos" else "Filled arrow"
         if lab.kind == "pos":
             b.EndTypeScale = 0.6
-        b.KinkLength = 3.0
+        b.KinkLength = KINK
         if App.GuiUp:
             b.ViewObject.Fontsize = self.r["text_size"] + (0.5 if lab.kind == "pos" else 0.0)
             b.ViewObject.LineWidth = LINE

@@ -185,6 +185,31 @@ def testLabels():
         check("Text frei von der Kante (y={:g})".format(y), edge > 2.5, "{:.1f}".format(edge))
 
 
+def testBalloons():
+    """Positionsnummern: keine Kreuzungen, keine Linie durch fremde Nummern, Abstand, Reihenfolge."""
+    pts = [V(x, y, 0) for x in (-1500, 1500) for y in (-200, 200)]
+    ats = [(-900, 100), (-450, 190), (-430, 150), (-60, 100), (0, 180), (40, 185), (450, 190), (900, 100)]
+    for place in ("around", "top", "side"):
+        r = DrwRules.rules({"balloon_place": place})
+        v = DrwData.View("front", [], V(0, 0, 1), V(1, 0, 0), pts)
+        for i in (4, 1, 6, 0, 7, 3, 2, 5):
+            v.labels.append(DrwData.Label("pos", ats[i], str(1001 + i)))
+        lay = DrwLayout.ViewLayout(v, 0.1, r)
+        out = [(p, lay._pt(p.label.at)) for p in lay.labels if p.label.kind == "pos"]
+        bad = 0
+        for i, (p, a) in enumerate(out):
+            for q, b in out[i + 1:]:
+                bad += DrwLayout._crossing(a, p.kink, b, q.kink) or p.box.overlap(q.box, 2.0) > 0
+                bad += p.box.hitsLine(b, q.kink) or q.box.hitsLine(a, p.kink)
+        check("Positionsnummern {}: frei und ohne Kreuzung".format(place), len(out) == len(ats) and not bad, str(bad))
+        if place == "top":
+            rows = {}
+            for p, a in out:
+                rows.setdefault(round(p.y, 3), []).append((p.x, a[0]))
+            order = all([a for _x, a in sorted(row)] == sorted(a for _x, a in row) for row in rows.values())
+            check("Positionsnummern in der Reihenfolge der Teile", order, str(rows))
+
+
 def testDelete(doc):
     """Seiten von Hand geloescht: nichts bleibt uebrig, ein Schritt zurueck stellt alles her."""
     observer = AetLazy._PageCleanup()
@@ -222,6 +247,7 @@ def testDelete(doc):
 try:
     testRules()
     testLabels()
+    testBalloons()
     document = App.newDocument("Zeichnungen")
     rules = DrwRules.rules({})
     testParts(document, rules)
