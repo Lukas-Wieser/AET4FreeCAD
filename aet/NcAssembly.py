@@ -193,6 +193,34 @@ def collect(assemblies):
     return asms, parts
 
 
+def selectedParts(selection):
+    """Teile bzw. Baugruppen zu einer Auswahl [(oberstes Objekt, [Unterpfade])]
+    (Gui.Selection.getSelectionEx("", 0)). In der 3D-Ansicht waehlt ein Klick den letzten
+    Schritt eines Bodys (z. B. seine Bohrung); gemeint ist das Teil in der Baugruppe.
+    Garnituren, Schrauben und Hilfsobjekte fallen weg."""
+    out, seen = [], set()
+    for root, subs in selection:
+        for sub in subs or [""]:
+            cur, path = root, ""
+            for name in sub.split("."):
+                if not (isAssembly(cur) or cur.isDerivedFrom("App::DocumentObjectGroup")):
+                    break  # Teil erreicht
+                if not name or name.startswith(";"):
+                    break
+                try:
+                    nxt = root.getSubObject(path + name + ".", retType=1)
+                except Exception:
+                    nxt = None
+                if nxt is None:
+                    break  # Flaeche, Kante ...
+                cur, path = nxt, path + name + "."
+            key = (root.Document.Name, root.Name, path)
+            if key not in seen and not isExcluded(cur):
+                seen.add(key)
+                out.append(cur)
+    return out
+
+
 def expand(objs):
     """Baugruppen durch ihre Teile ersetzen, je Vorkommen einmal (fuer die Stueckzahl).
     Was in einer ausgewaehlten Baugruppe liegt, zaehlt nicht noch einmal."""

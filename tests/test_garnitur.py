@@ -1589,7 +1589,7 @@ def testNcExport():
     check("NC-Export: Kantblech bekommt die Abwicklung (auch bei gleicher Nummer), Abwicklung zählt nicht extra",
           [(o.Name, q, d["length"], d["width"]) for o, q, d in jobs] == [("W1", 2, 160, 40)], str(jobs)[:200])
     check("NC-Export: Kantblech ohne Abwicklung gemeldet, Profil als Fehler",
-          [o.Name for o in missing] == ["W5"] and len(errors) == 1 and errors[0][0].Name == "W4", str(errors))
+          [o.Name for o, _q in missing] == ["W5"] and len(errors) == 1 and errors[0][0].Name == "W4", str(errors))
     wall = doc.addObject("Part::FeaturePython", "Kantung")
     wall.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
     wall.Shape = w4.Shape
@@ -1603,6 +1603,9 @@ def testNcExport():
     w3.addProperty("App::PropertyLink", "AetMirror", "AET", "")
     w3.AetMirror = mir
     check("NC-Export: gespiegeltes Kantblech nutzt die Abwicklung des Originals", N.blankOf(w3) is unf)
+    check("NC-Export: Meldung mit Nummer, Name und Stückzahl, gleiche Teile in einer Zeile",
+          N.describe([(w1, 1), (w2, 1), (w5, 1)]) == ["Pos {}: W1 (2 Stk.)".format(pw["W1"]), "W5"],
+          str(N.describe([(w1, 1), (w2, 1), (w5, 1)])))
     check("NC-Export: nur Abwicklungen ausgewählt wie bisher", [(o.Name, q) for o, q, _d in N.exportJobs([unf])[0]] == [("W1_Unfold", 1)])
     # Nummer am Ende der Bezeichnung (Original und Links), ersetzt statt verdoppelt
     orig = feat("Halter", Part.makeBox(80, 40, 6).cut(Part.makeCylinder(3, 6, App.Vector(13, 11, 0))))
@@ -1727,6 +1730,31 @@ def testNcAssembly():
     jobs, missing, errors = N.exportJobs(A.expand([asm2]))
     check("NC-Export: Baugruppe liefert ihre Teile mit Stückzahl, nicht sich selbst",
           sorted((o.Name, q) for o, q, _d in jobs) == [("A1P", 2), ("A1R", 2)] and not missing and not errors, str(errors))
+    body = doc.addObject("PartDesign::Body", "KlickBody")
+    step = body.newObject("PartDesign::AdditiveBox", "Schritt")
+    lb = doc.addObject("App::Link", "KlickLink")
+    lb.LinkedObject = body
+    asm2.addObject(lb)
+    doc.recompute()
+    got = A.selectedParts([(asm2, ["KlickLink.Schritt.Face1", "KlickLink.Schritt.Face2", "Sub0.A1P.Face1", "Sub1.A1P.Face1"]),
+                           (asm2, [""]), (body, ["Schritt.Face1"])])
+    check("Auswahl: Klick auf eine Fläche meint das Teil in der Baugruppe, nicht den letzten Schritt",
+          [o.Name for o in got] == ["KlickLink", "A1P", "A1P", "Zweimal", "KlickBody"], str([o.Name for o in got]))
+    check("NC-Export: PartDesign-Schritt zählt als sein Body",
+          [o.Name for o, _q, _d in N.exportJobs([step])[0]] == ["KlickBody"])
+    asm2.removeObject(lb)
+    import FastenersCmd
+
+    screw = doc.addObject("Part::FeaturePython", "Schraube")
+    FastenersCmd.FSScrewObject(screw, "ISO7089", None)
+    ls = doc.addObject("App::Link", "SchraubeLink")
+    ls.LinkedObject = screw
+    asm2.addObject(ls)
+    doc.recompute()
+    check("Auswahl: Schrauben und Scheiben fallen weg (direkt und in der Baugruppe)",
+          not A.selectedParts([(screw, [""]), (ls, [""]), (asm2, ["SchraubeLink.Face1"])])
+          and len(A.expand([asm2])) == 4)
+    asm2.removeObject(ls)
     check("NC-Export: Teil und Unterbaugruppe der ausgewählten Baugruppe zählen nicht doppelt",
           len(A.expand([asm2, a1.Group[0], asm2.Group[0]])) == 4)
     # Baugruppe aus Links auf Teile (ueblicher Assembly-Aufbau) = Baugruppe aus Kopien

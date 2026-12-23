@@ -341,7 +341,6 @@
  "Vorhandene Nummern belassen": "Keep existing numbers",
  "Vorsatz (z. B. P):": "Prefix (e.g. P):",
  "Werkstoff": "Grade",
- "{}: Das Teil hat sich seit der Nummerierung geändert (Position {}). Bitte neu nummerieren.": "{}: The part has changed since numbering (position {}). Please renumber.",
  "Baugruppen": "Assemblies",
  "Teile in den Baugruppen mit nummerieren": "Also number the parts inside the assemblies",
  "Vorsatz:": "Prefix:",
@@ -363,12 +362,15 @@
  "Keine Teile oder Baugruppen gefunden.": "No parts or assemblies found.",
  "Nummer im Modellbaum an die Bezeichnung anfügen": "Append number to the label in the model tree",
  "Zum Beispiel 'Blech [Pos 5]'. Ohne Haken werden angefügte Nummern wieder entfernt; die Nummer steht immer in der Eigenschaft 'Aet Position'.": "For example 'Plate [Pos 5]'. If unchecked, appended numbers are removed again; the number is always stored in the property 'Aet Position'.",
- "Kantbleche ohne Abwicklung:\n{}": "Bent sheets without an unfold:\n{}",
- "Die übrigen {} Teil(e) trotzdem exportieren?": "Export the other {} part(s) anyway?",
- "{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.": "{}: No unfold found, not exported. Please unfold it with SheetMetal.",
  "Namen der Kopien anpassen": "Adjust names of copies",
  "Allgemein": "General",
  "Zusätze an die Namen von Kopien anhängen": "Add suffixes to the names of copies",
  "Aus: Kopien, Spiegelungen und Anordnungen heißen wie das Original.\nEin: z. B. 'Lasche 002', 'Spiegelung Lasche' oder 'Garnitur 4×M6x16 001'.": "Off: copies, mirrors and patterns have the same name as the original.\nOn: e.g. 'Plate 002', 'Mirror Plate' or 'Bolt assembly 4×M6x16 001'.",
- "Kein ebenes Blech, nicht exportiert: {}": "Not a flat plate, not exported: {}"
+ "{} ({} Stk.)": "{} ({} pcs)",
+ "Kein ebenes Blech, nicht exportiert:": "Not a flat plate, not exported:",
+ "Keine Abwicklung, nicht exportiert (bitte mit SheetMetal abwickeln):\n{}": "No unfold, not exported (please unfold with SheetMetal):\n{}",
+ "{}: Das Teil hat sich seit der Nummerierung geändert. Bitte neu nummerieren.": "{}: The part has changed since numbering. Please renumber.",
+ "Teile ohne Positionsnummer (vorher „Nummerierung“ ausführen, damit gleiche Teile eine gemeinsame Datei bekommen):": "Parts without a position number (run \"Numbering\" first so that equal parts share one file):",
+ "Kantbleche ohne Abwicklung, werden nicht exportiert:\n{}": "Bent sheets without an unfold, will not be exported:\n{}",
+ "Trotzdem exportieren": "Export anyway"
 }

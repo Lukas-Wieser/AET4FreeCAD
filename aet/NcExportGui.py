@@ -19,7 +19,7 @@ PARAMS = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 
 
 def _selection():
-    return [o for o in Gui.Selection.getSelection() if getattr(o, "Shape", None) is not None and not o.Shape.isNull()]
+    return A.selectedParts([(s.Object, s.SubElementNames) for s in Gui.Selection.getSelectionEx("", 0)])
 
 
 def _startDir(obj):
@@ -81,48 +81,63 @@ def _targets(groups):
     return out
 
 
+def _list(lines):
+    return "\n".join("- " + x for x in lines)
+
+
+def _confirm(text):
+    """Warnung vor dem Schreiben; True = trotzdem exportieren."""
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, tr("DSTV-NC-Export"), text,
+                                parent=Gui.getMainWindow())
+    go = box.addButton(tr("Trotzdem exportieren"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+    stop = box.addButton(tr("Abbrechen"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(stop)
+    box.setEscapeButton(stop)
+    box.exec()
+    return box.clickedButton() is go or box.clickedButton() == go
+
+
 def export(objs):
     """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
     Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst.
-    Von Baugruppen werden nur die Teile ausgegeben. Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
-    parts = A.expand(objs)
-    jobs, missing, errors = N.exportJobs(parts)
-    # Teile aus Baugruppen, die keine Bleche sind (Kaufteile, Profile), nur kurz nennen
-    others = [o.Label for o, _e in errors if o not in objs]
-    note = trf("Kein ebenes Blech, nicht exportiert: {}", ", ".join(others)) if others else ""
-    problems = ["{}: {}".format(o.Label, e) for o, e in errors if o in objs]
+    Von Baugruppen werden nur die Teile ausgegeben. Für Kantbleche wird die Abwicklung
+    ausgegeben; fehlt sie, wird das gemeldet."""
+    jobs, missing, errors = N.exportJobs(A.expand(objs))
+    problems = []
+    flat = N.describe([(o, q) for o, q, e in errors if isinstance(e, N.NotFlatError)])
+    if flat:
+        problems.append(tr("Kein ebenes Blech, nicht exportiert:") + "\n" + _list(flat))
+    problems += ["{}: {}".format(N.describe([(o, q)])[0], e) for o, q, e in errors
+                 if not isinstance(e, N.NotFlatError)]
     mw = Gui.getMainWindow()
+    warnings = []
+    unnumbered = N.describe([(o, q) for o, q, _d in jobs if N.positionOf(o) is None])
+    if unnumbered:
+        warnings.append(tr("Teile ohne Positionsnummer (vorher „Nummerierung“ ausführen, damit gleiche Teile "
+                           "eine gemeinsame Datei bekommen):") + "\n" + _list(unnumbered))
     if missing:
-        names = "\n".join("- " + o.Label for o in missing)
-        App.Console.PrintWarning("DSTV: {}\n".format(trf("Kantbleche ohne Abwicklung:\n{}", names)))
-        if jobs:
-            btn = QtWidgets.QMessageBox.StandardButton
-            ans = QtWidgets.QMessageBox.question(
-                mw, tr("DSTV-NC-Export"),
-                trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
-                + trf("Die übrigen {} Teil(e) trotzdem exportieren?", len(jobs)),
-                btn.Yes | btn.No,
-            )
-            if ans != btn.Yes:
-                return
-        problems = [trf("{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.", o.Label)
-                    for o in missing] + problems
+        names = _list(N.describe(missing))
+        warnings.append(trf("Kantbleche ohne Abwicklung, werden nicht exportiert:\n{}", names))
+        problems.insert(0, trf("Keine Abwicklung, nicht exportiert (bitte mit SheetMetal abwickeln):\n{}", names))
+    if jobs and warnings and not _confirm("\n\n".join(warnings)):
+        return
     if not jobs:
-        if problems or note:
-            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems + [note] * bool(note)))
+        if problems:
+            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n\n".join(problems))
         return
     targets = _targets([(o, q) for o, q, _d in jobs])
     if not targets:
         return
     written = []
     for (obj, qty, path), (_o, _q, blank) in zip(targets, jobs):
+        name = N.describe([(obj, 1)])[0]
         try:
             data, g = N.writeNc1(obj, path, qty, log=_log, data=blank, pos=N.positionOf(obj))
         except N.NcError as e:
-            problems.append("{}: {}".format(obj.Label, e))
+            problems.append("{}: {}".format(name, e))
             continue
         except Exception as e:
-            problems.append("{}: {}".format(obj.Label, e))
+            problems.append("{}: {}".format(name, e))
             App.Console.PrintError("DSTV {}: {}\n".format(obj.Label, e))
             continue
         written.append(path)
@@ -130,19 +145,15 @@ def export(objs):
                  path, g, qty, data["length"], data["width"], data["thickness"], len(data["ik"]), len(data["holes"])))
         st = N.storedData(obj)
         if st is not None and "points" not in st[1] and not N.samePart(data, g, st[1], st[2], st[3]):
-            problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert (Position {}). Bitte neu nummerieren.",
-                                obj.Label, st[0]))
+            problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert. Bitte neu nummerieren.", name))
         if data["blind"]:
             problems.append(trf("{}: {} Sackloch/Sacklöcher nicht ausgegeben (DSTV-Bohrungen gehen durch)",
-                                obj.Label, len(data["blind"])))
+                                name, len(data["blind"])))
     text = trf("{} Datei(en) geschrieben.", len(written))
     if written:
         text += "\n" + os.path.dirname(written[0])
-    if note:
-        text += "\n\n" + note
-        _log(note)
     if problems:
-        text += "\n\n" + "\n".join(problems)
+        text += "\n\n" + "\n\n".join(problems)
         for p in problems:
             App.Console.PrintWarning("DSTV: {}\n".format(p))
         QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), text)
@@ -435,7 +446,7 @@ class CommandNcNumber:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        objs = Gui.Selection.getSelection()
+        objs = _selection()
         if not any(_split(objs)) and not any(A.allObjects(App.ActiveDocument)):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"),
                                           tr("Keine Teile oder Baugruppen gefunden."))
@@ -456,8 +467,7 @@ class CommandNcExport:
         return App.ActiveDocument is not None and bool(Gui.Selection.getSelection())
 
     def Activated(self):
-        asms = [o for o in Gui.Selection.getSelection() if A.isAssembly(o)]
-        objs = asms + [o for o in _selection() if o not in asms]
+        objs = _selection()
         if not A.expand(objs):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("DSTV-NC-Export"),
                                           tr("Bitte ein oder mehrere Bleche auswählen."))

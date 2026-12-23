@@ -228,6 +228,8 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 - **Quantity**: several links to the same part become one file with that quantity.
 - **Assemblies**: if one is selected, its parts are written with their quantity
   (without bolt assemblies, fasteners and hidden objects), not the assembly itself.
+- **Without position numbers**: a warning appears before writing; the export can be
+  cancelled.
 - **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
   parts the original's). Parts without one are reported.
 - Steps, chamfers and countersinks are rejected.

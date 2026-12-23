@@ -42,6 +42,10 @@ class NcError(Exception):
     """Bauteil laesst sich nicht als ebenes Blech ausgeben (Text fuer den Benutzer)."""
 
 
+class NotFlatError(NcError):
+    """Kein ebenes Blech (gekantet, Profil, Kaufteil ...)."""
+
+
 # ---------------------------------------------------------------------------
 # Texte
 # ---------------------------------------------------------------------------
@@ -239,7 +243,7 @@ def _checkFlat(local):
                 continue  # Grund eines Sacklochs (wird gemeldet, nicht ausgegeben)
         elif isinstance(s, Part.Cylinder) and abs(abs(s.Axis.z) - 1) < 1e-4:
             continue
-        raise NcError(tr("Das Bauteil ist kein ebenes Blech (Stufe, Biegung, Fase oder Schräge). Bitte abwickeln oder ein ebenes Teil wählen."))
+        raise NotFlatError(tr("Das Bauteil ist kein ebenes Blech (Stufe, Biegung, Fase oder Schräge). Bitte abwickeln oder ein ebenes Teil wählen."))
 
 
 def _isCircle(edge):
@@ -679,10 +683,13 @@ def isBlank(obj):
 
 
 def unfoldedPart(obj):
-    """Gekantetes Teil hinter einer SheetMetal-Abwicklung (bzw. Body eines seiner
-    PartDesign-Schritte), sonst obj selbst."""
+    """Gekantetes Teil hinter einer SheetMetal-Abwicklung bzw. Body eines
+    PartDesign-Schritts, sonst obj selbst."""
     t = target(obj)
-    if not isBlank(obj) and not t.isDerivedFrom("PartDesign::Feature"):
+    if not isBlank(obj):
+        if t.isDerivedFrom("PartDesign::Feature"):  # z. B. Bohrung, Tasche: der Body ist das Teil
+            body = t.getParentGeoFeatureGroup()
+            return body if body is not None and body.TypeId == "PartDesign::Body" else obj
         return obj  # z. B. Kantung ohne Body: ist selbst das Teil
     base = getattr(t, "baseObject", None)
     if isinstance(base, (list, tuple)) and base and base[0] is not None:
@@ -738,11 +745,28 @@ def blankOf(obj):
     return next((b for b in blanks if pos and positionOf(b) == pos), None)
 
 
+def describe(items):
+    """Teile fuer Meldungen: [(obj, Anzahl)] -> ["Pos 4: Karabiner001 (4 Stk.)", ...].
+    Gleiche Teile (Nummer, sonst Original auch hinter Spiegelungen) stehen in einer Zeile."""
+    rows = {}
+    for obj, qty in items:
+        pos = positionOf(obj)
+        t = _mirrorSources(obj)[-1]
+        row = rows.setdefault(pos or (t.Document.Name, t.Name), [pos, AetLabel.strip(obj.Label), 0])
+        row[2] += qty
+    out = []
+    for pos, name, qty in rows.values():
+        text = "Pos {}: {}".format(pos, name) if pos else name
+        out.append(trf("{} ({} Stk.)", text, qty) if qty > 1 else text)
+    return out
+
+
 def exportJobs(objs):
     """Auswahl fuer den Export vorbereiten: (jobs, missing, errors).
     jobs: [(obj, Anzahl, plateData)]; gekantete Teile mit den Daten ihrer Abwicklung.
-    missing: Kantbleche ohne Abwicklung; errors: [(obj, Meldung)] zu den uebrigen.
+    missing: Kantbleche ohne Abwicklung; errors: [(obj, Anzahl, Ausnahme)].
     Ist ein Teil und seine Abwicklung ausgewaehlt, zaehlt nur das Teil."""
+    objs = [o if isBlank(o) else unfoldedPart(o) for o in objs]
     parts = [o for o in objs if not isBlank(o)]
     keys = {id(target(o)) for o in parts}
     nums = {positionOf(o) for o in parts} - {None}
@@ -757,13 +781,13 @@ def exportJobs(objs):
                 blank = None if isBlank(obj) else blankOf(obj)
                 if blank is None:
                     if isSheetMetal(obj) and not isBlank(obj):
-                        missing.append(obj)
+                        missing.append((obj, qty))
                         continue
                     raise
                 data = plateData(blank)
             jobs.append((obj, qty, data))
         except Exception as e:
-            errors.append((obj, str(e)))
+            errors.append((obj, qty, e))
     return jobs, missing, errors
 
 
