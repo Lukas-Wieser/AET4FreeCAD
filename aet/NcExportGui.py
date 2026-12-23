@@ -10,6 +10,7 @@ from PySide import QtCore, QtGui, QtWidgets
 
 import NcAssembly as A
 import NcExport as N
+import NcUnfold as U
 from AetI18n import tr, trf
 from DofGui import icon
 
@@ -19,7 +20,7 @@ PARAMS = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 
 
 def _selection():
-    return [o for o in Gui.Selection.getSelection() if getattr(o, "Shape", None) is not None and not o.Shape.isNull()]
+    return A.selectedParts([(s.Object, s.SubElementNames) for s in Gui.Selection.getSelectionEx("", 0)])
 
 
 def _startDir(obj):
@@ -81,43 +82,109 @@ def _targets(groups):
     return out
 
 
+def _list(lines):
+    return "\n".join("- " + x for x in lines)
+
+
+def _confirm(text):
+    """Warnung vor dem Schreiben; True = trotzdem exportieren."""
+    return _ask(text, [tr("Trotzdem exportieren")]) == 0
+
+
+def _ask(text, options, default=None):
+    """Rueckfrage mit eigenen Knoepfen und "Abbrechen"; Index der Wahl oder None."""
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, tr("DSTV-NC-Export"), text,
+                                parent=Gui.getMainWindow())
+    buttons = [box.addButton(t, QtWidgets.QMessageBox.ButtonRole.AcceptRole) for t in options]
+    stop = box.addButton(tr("Abbrechen"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(stop if default is None else buttons[default])
+    box.setEscapeButton(stop)
+    box.exec()
+    return next((i for i, b in enumerate(buttons) if b == box.clickedButton()), None)
+
+
+def _createBlanks(missing):
+    """Fragt, ob fehlende Abwicklungen erstellt werden sollen. (weiter, Meldungen, erstellte)"""
+    names = _list(N.describe(missing))
+    choice = _ask(trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
+                  + trf("Abwicklungen jetzt mit SheetMetal erstellen?\n({})", U.kFactorInfo(missing[0][0])),
+                  [tr("Erstellen"), tr("Ohne diese Teile weiter")], default=0)
+    if choice is None:
+        return False, [], []
+    if choice == 1:
+        return True, [], []
+    problems, created, done = [], [], set()
+    doc = App.ActiveDocument
+    doc.openTransaction(tr("Abwicklungen erstellen"))
+    QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+    try:
+        for obj, qty in missing:
+            src = N.bentSource(obj)
+            if (src.Document.Name, src.Name) in done:
+                continue  # z. B. links und rechts: eine Abwicklung
+            done.add((src.Document.Name, src.Name))
+            try:
+                new = U.create(obj)
+                created.append(trf("{} (K-Faktor {:.2f} {})", new.Label, float(new.KFactor),
+                                   str(new.KFactorStandard).upper()))
+                _log(trf("Abwicklung '{}' erstellt", created[-1]))
+            except N.NcError as e:
+                problems.append("{}: {}".format(N.describe([(obj, qty)])[0], e))
+    finally:
+        QtWidgets.QApplication.restoreOverrideCursor()
+        doc.commitTransaction()
+    return True, problems, created
+
+
 def export(objs):
     """Bleche exportieren; gleiche Bauteile (Links auf dasselbe Original, oder dieselbe
     Positionsnummer aus der Nummerierung) werden zu einer Datei mit Stückzahl zusammengefasst.
-    Für Kantbleche wird die Abwicklung ausgegeben; fehlt sie, wird das gemeldet."""
-    jobs, missing, problems = N.exportJobs(objs)
+    Von Baugruppen werden nur die Teile ausgegeben. Für Kantbleche wird die Abwicklung
+    ausgegeben; fehlt sie, wird das gemeldet."""
+    parts = A.expand(objs)
+    jobs, missing, errors = N.exportJobs(parts)
+    problems, created, asked = [], [], False
+    if missing and U.available():
+        go, problems, created = _createBlanks(missing)
+        if not go:
+            return
+        asked = True
+        jobs, missing, errors = N.exportJobs(parts)
+    flat = N.describe([(o, q) for o, q, e in errors if isinstance(e, N.NotFlatError)])
+    if flat:
+        problems.append(tr("Kein ebenes Blech, nicht exportiert:") + "\n" + _list(flat))
+    problems += ["{}: {}".format(N.describe([(o, q)])[0], e) for o, q, e in errors
+                 if not isinstance(e, N.NotFlatError)]
     mw = Gui.getMainWindow()
+    warnings = []
+    unnumbered = N.describe([(o, q) for o, q, _d in jobs if N.positionOf(o) is None])
+    if unnumbered:
+        warnings.append(tr("Teile ohne Positionsnummer (vorher „Nummerierung“ ausführen, damit gleiche Teile "
+                           "eine gemeinsame Datei bekommen):") + "\n" + _list(unnumbered))
     if missing:
-        names = "\n".join("- " + o.Label for o in missing)
-        App.Console.PrintWarning("DSTV: {}\n".format(trf("Kantbleche ohne Abwicklung:\n{}", names)))
-        if jobs:
-            btn = QtWidgets.QMessageBox.StandardButton
-            ans = QtWidgets.QMessageBox.question(
-                mw, tr("DSTV-NC-Export"),
-                trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
-                + trf("Die übrigen {} Teil(e) trotzdem exportieren?", len(jobs)),
-                btn.Yes | btn.No,
-            )
-            if ans != btn.Yes:
-                return
-        problems = [trf("{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.", o.Label)
-                    for o in missing] + problems
+        names = _list(N.describe(missing))
+        if not asked:
+            warnings.append(trf("Kantbleche ohne Abwicklung, werden nicht exportiert:\n{}", names))
+        problems.insert(0, trf("Keine Abwicklung, nicht exportiert (bitte mit SheetMetal abwickeln):\n{}", names))
+    if jobs and warnings and not _confirm("\n\n".join(warnings)):
+        return
     if not jobs:
         if problems:
-            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n".join(problems))
+            QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), "\n\n".join(problems))
         return
     targets = _targets([(o, q) for o, q, _d in jobs])
     if not targets:
         return
     written = []
     for (obj, qty, path), (_o, _q, blank) in zip(targets, jobs):
+        name = N.describe([(obj, 1)])[0]
         try:
             data, g = N.writeNc1(obj, path, qty, log=_log, data=blank, pos=N.positionOf(obj))
         except N.NcError as e:
-            problems.append("{}: {}".format(obj.Label, e))
+            problems.append("{}: {}".format(name, e))
             continue
         except Exception as e:
-            problems.append("{}: {}".format(obj.Label, e))
+            problems.append("{}: {}".format(name, e))
             App.Console.PrintError("DSTV {}: {}\n".format(obj.Label, e))
             continue
         written.append(path)
@@ -125,16 +192,17 @@ def export(objs):
                  path, g, qty, data["length"], data["width"], data["thickness"], len(data["ik"]), len(data["holes"])))
         st = N.storedData(obj)
         if st is not None and "points" not in st[1] and not N.samePart(data, g, st[1], st[2], st[3]):
-            problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert (Position {}). Bitte neu nummerieren.",
-                                obj.Label, st[0]))
+            problems.append(trf("{}: Das Teil hat sich seit der Nummerierung geändert. Bitte neu nummerieren.", name))
         if data["blind"]:
             problems.append(trf("{}: {} Sackloch/Sacklöcher nicht ausgegeben (DSTV-Bohrungen gehen durch)",
-                                obj.Label, len(data["blind"])))
+                                name, len(data["blind"])))
     text = trf("{} Datei(en) geschrieben.", len(written))
     if written:
         text += "\n" + os.path.dirname(written[0])
+    if created:
+        text += "\n\n" + tr("Abwicklungen erstellt:") + "\n" + _list(created)
     if problems:
-        text += "\n\n" + "\n".join(problems)
+        text += "\n\n" + "\n\n".join(problems)
         for p in problems:
             App.Console.PrintWarning("DSTV: {}\n".format(p))
         QtWidgets.QMessageBox.warning(mw, tr("DSTV-NC-Export"), text)
@@ -144,7 +212,7 @@ def export(objs):
 
 def _savedOptions():
     try:
-        return N.options(json.loads(App.ParamGet(PARAMS).GetString("NcNumberOptions", "") or "{}"))
+        return N.loadOptions(json.loads(App.ParamGet(PARAMS).GetString("NcNumberOptions", "") or "{}"))
     except Exception:
         return N.options()
 
@@ -304,7 +372,7 @@ class TaskNcNumber:
         self.reuse.setChecked(bool(o["reuse"]))
         g.addWidget(self.reuse, 2, 0, 1, 2)
         self.label = QtWidgets.QCheckBox(tr("Nummer im Modellbaum an die Bezeichnung anfügen"))
-        self.label.setToolTip(tr("Zum Beispiel 'Blech [Pos 5]'. Ohne Haken werden angefügte Nummern wieder entfernt; "
+        self.label.setToolTip(tr("Zum Beispiel 'Blech [5]'. Ohne Haken werden angefügte Nummern wieder entfernt; "
                                  "die Nummer steht immer in der Eigenschaft 'Aet Position'."))
         self.label.setChecked(bool(o["label"]))
         g.addWidget(self.label, 3, 0, 1, 2)
@@ -367,7 +435,7 @@ class TaskNcNumber:
 
     def accept(self):
         o = self.options()
-        App.ParamGet(PARAMS).SetString("NcNumberOptions", json.dumps(o))
+        App.ParamGet(PARAMS).SetString("NcNumberOptions", json.dumps(dict(o, version=N.OPTIONS_VERSION)))
         Gui.Control.closeDialog()
         doc = self.doc
         doc.openTransaction(tr("Nummerierung"))
@@ -427,7 +495,7 @@ class CommandNcNumber:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        objs = Gui.Selection.getSelection()
+        objs = _selection()
         if not any(_split(objs)) and not any(A.allObjects(App.ActiveDocument)):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("Nummerierung"),
                                           tr("Keine Teile oder Baugruppen gefunden."))
@@ -449,7 +517,7 @@ class CommandNcExport:
 
     def Activated(self):
         objs = _selection()
-        if not objs:
+        if not A.expand(objs):
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(), tr("DSTV-NC-Export"),
                                           tr("Bitte ein oder mehrere Bleche auswählen."))
             return

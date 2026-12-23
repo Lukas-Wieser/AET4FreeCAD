@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Bezeichnungen: Positionsnummer am Ende ('Befestigungsteil [Pos 5]') und die
+"""Bezeichnungen: Positionsnummer am Ende ('Befestigungsteil [5]') und die
 Einstellung, ob Kopien Zusaetze bekommen ('Lasche 002', 'Lasche (gespiegelt)')."""
 
 import re
@@ -10,7 +10,8 @@ PARAM = "User parameter:BaseApp/Preferences/Mod/AET4FreeCAD"
 SUFFIXES = "NameSuffixes"  # Standard aus: Kopien heissen wie das Teil
 _DOCUMENT = "User parameter:BaseApp/Preferences/Document"
 
-_SUFFIX = re.compile(r"\s*\[Pos [^\]]*\]$")
+_OLD_SUFFIX = re.compile(r"\s*\[Pos [^\]]*\]$")  # frueheres Format '[Pos 5]'
+_POSITIONS = ("AetPosition", "AetAssemblyPosition")
 
 
 def suffixes():
@@ -36,16 +37,45 @@ def setName(obj, label):
         prefs.SetBool("DuplicateLabels", False)
 
 
-def strip(label):
+def positions(obj):
+    """Positionsnummern des Objekts (bei Links die des Originals)."""
+    t = getattr(obj, "LinkedObject", None) if obj.TypeId == "Assembly::AssemblyLink" else None
+    t = t or obj.getLinkedObject(True) or obj
+    return [getattr(t, p) for p in _POSITIONS if p in t.PropertiesList and getattr(t, p)]
+
+
+def _split(obj):
+    """(Bezeichnung, angefuegte Nummer). Nur die eigene Nummer zaehlt: ein '[S355]' oder
+    '[2]' des Nutzers gehoert zum Namen. Statt eines Objekts geht auch ein Text."""
+    label = obj if isinstance(obj, str) else obj.Label
+    m = _OLD_SUFFIX.search(label)
+    if m:
+        return label[:m.start()], m.group(0)
+    for pos in () if isinstance(obj, str) else positions(obj):
+        end = " [{}]".format(pos)
+        if label.endswith(end):
+            return label[:-len(end)], end
+    return label, ""
+
+
+def strip(obj):
     """Bezeichnung ohne Positionsnummer."""
-    return _SUFFIX.sub("", label or "")
+    return _split(obj)[0]
 
 
-def withPos(label, pos):
-    """Bezeichnung mit (ersetzter) Positionsnummer."""
-    return "{} [Pos {}]".format(strip(label), pos)
+def suffix(obj):
+    """Angefuegte Positionsnummer (' [5]') oder ''."""
+    return _split(obj)[1]
 
 
-def suffix(label):
-    m = _SUFFIX.search(label or "")
-    return m.group(0) if m else ""
+def withPos(name, pos):
+    """Bezeichnung (ohne Nummer) mit Positionsnummer."""
+    return "{} [{}]".format(name, pos)
+
+
+def updateOld(doc):
+    """Bezeichnungen im frueheren Format '[Pos 5]' auf '[5]' umstellen."""
+    for o in doc.Objects:
+        m = _OLD_SUFFIX.search(o.Label)
+        if m and m.group(0).strip()[5:-1] in positions(o):
+            setName(o, withPos(o.Label[:m.start()], m.group(0).strip()[5:-1]))

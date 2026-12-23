@@ -18,6 +18,8 @@ import os
 
 import FreeCAD as App
 
+import AetLabel
+
 from AetI18n import tr
 
 HERE = os.path.dirname(os.path.abspath(__file__))  # .../aet
@@ -368,6 +370,7 @@ class _GroupFix:
                 self._later(name, 200)
                 return
             unifyGroups(doc)
+            AetLabel.updateOld(doc)
         except Exception as e:
             App.Console.PrintLog("Advanced Engineering Tools (Rubrik): {}\n".format(e))
 

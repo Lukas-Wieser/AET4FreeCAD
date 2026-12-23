@@ -27,6 +27,10 @@ import FstHook  # noqa: E402
 
 FstHook.install()
 import FstGarnitur as G  # noqa: E402
+import NcExport  # noqa: E402
+
+DEFAULT_START = NcExport.DEFAULT_OPTIONS["start"]
+NcExport.DEFAULT_OPTIONS["start"] = 1  # kurze Nummern in den Tests
 
 RESULTS = []
 try:
@@ -1589,7 +1593,7 @@ def testNcExport():
     check("NC-Export: Kantblech bekommt die Abwicklung (auch bei gleicher Nummer), Abwicklung zählt nicht extra",
           [(o.Name, q, d["length"], d["width"]) for o, q, d in jobs] == [("W1", 2, 160, 40)], str(jobs)[:200])
     check("NC-Export: Kantblech ohne Abwicklung gemeldet, Profil als Fehler",
-          [o.Name for o in missing] == ["W5"] and len(errors) == 1 and errors[0].startswith("W4"), str(errors))
+          [o.Name for o, _q in missing] == ["W5"] and len(errors) == 1 and errors[0][0].Name == "W4", str(errors))
     wall = doc.addObject("Part::FeaturePython", "Kantung")
     wall.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
     wall.Shape = w4.Shape
@@ -1603,7 +1607,54 @@ def testNcExport():
     w3.addProperty("App::PropertyLink", "AetMirror", "AET", "")
     w3.AetMirror = mir
     check("NC-Export: gespiegeltes Kantblech nutzt die Abwicklung des Originals", N.blankOf(w3) is unf)
+    check("NC-Export: Meldung mit Nummer, Name und Stückzahl, gleiche Teile in einer Zeile",
+          N.describe([(w1, 1), (w2, 1), (w5, 1)]) == ["Pos {}: W1 (2 Stk.)".format(pw["W1"]), "W5"],
+          str(N.describe([(w1, 1), (w2, 1), (w5, 1)])))
     check("NC-Export: nur Abwicklungen ausgewählt wie bisher", [(o.Name, q) for o, q, _d in N.exportJobs([unf])[0]] == [("W1_Unfold", 1)])
+    # fehlende Abwicklung mit SheetMetal erstellen (hier ein Ersatz, SheetMetal fehlt in der CI)
+    import types
+    import NcUnfold as U
+
+    calls = []
+
+    def fakeUnfold(result):
+        class SMUnfold:
+            def __init__(self, obj, step, faces):
+                calls.append((step.Name, faces))
+                obj.addProperty("App::PropertyLinkSub", "baseObject", "x", "")
+                obj.addProperty("App::PropertyFloat", "KFactor", "x", "").KFactor = 0.5
+                obj.addProperty("App::PropertyString", "KFactorStandard", "x", "").KFactorStandard = "ansi"
+                obj.baseObject = (step, faces)
+                obj.Shape = result
+        return types.SimpleNamespace(SMUnfold=SMUnfold, SMUnfoldViewProvider=lambda vo: None)
+
+    unf.addProperty("App::PropertyFloat", "KFactor", "x", "").KFactor = 0.8
+    unf.KFactorStandard = "din"
+    folder = doc.addObject("App::DocumentObjectGroup", "Abwicklungen")
+    folder.addObject(unf)
+    realSM = sys.modules.get("SheetMetalUnfoldCmd")
+    try:
+        sys.modules["SheetMetalUnfoldCmd"] = fakeUnfold(w5.Shape)  # nicht eben
+        n = len(doc.Objects)
+        try:
+            U.create(w5)
+            failed = False
+        except N.NcError:
+            failed = True
+        check("Abwicklung: misslungene wird gemeldet und nicht angelegt", failed and len(doc.Objects) == n)
+        sys.modules["SheetMetalUnfoldCmd"] = fakeUnfold(Part.makeBox(170, 40, 5))
+        new = U.create(w5)
+        big = max(f.Area for f in w5.Shape.Faces)
+        check("Abwicklung: ab der größten ebenen Fläche, K-Faktor und Ordner wie vorhandene",
+              abs(w5.Shape.getElement(calls[-1][1][0]).Area - big) < 1e-6 and abs(new.KFactor - 0.8) < 1e-9
+              and new.KFactorStandard == "din" and new in folder.Group, str(calls[-1]))
+        jobs, missing, _e = N.exportJobs([w5])
+        check("Abwicklung: erstellte wird exportiert", not missing and jobs[0][2]["length"] == 170)
+    finally:
+        if realSM is None:
+            del sys.modules["SheetMetalUnfoldCmd"]
+        else:
+            sys.modules["SheetMetalUnfoldCmd"] = realSM
     # Nummer am Ende der Bezeichnung (Original und Links), ersetzt statt verdoppelt
     orig = feat("Halter", Part.makeBox(80, 40, 6).cut(Part.makeCylinder(3, 6, App.Vector(13, 11, 0))))
     lnk = doc.addObject("App::Link", "HalterLink")
@@ -1612,18 +1663,34 @@ def testNcExport():
     doc.recompute()
     p1_ = N.numberParts([lnk])[0]["pos"]
     check("Nummerierung: Position am Ende der Bezeichnung (Original und Link)",
-          orig.Label == "Halter [Pos {}]".format(p1_) and lnk.Label == "Halter 002 [Pos {}]".format(p1_),
+          orig.Label == "Halter [{}]".format(p1_) and lnk.Label == "Halter 002 [{}]".format(p1_),
           orig.Label + " | " + lnk.Label)
     p2_ = N.numberParts([lnk], {"mode": "renew", "start": 40})[0]["pos"]
     check("Nummerierung: neue Nummer ersetzt die alte in der Bezeichnung",
-          p2_ == "40" and orig.Label == "Halter [Pos 40]" and lnk.Label == "Halter 002 [Pos 40]", lnk.Label)
+          p2_ == "40" and orig.Label == "Halter [40]" and lnk.Label == "Halter 002 [40]", lnk.Label)
+    import AetLabel
+
+    orig.Label, lnk.Label = "Halter [Pos 40]", "Halter 002 [Pos 40]"
+    AetLabel.updateOld(doc)
+    check("Nummerierung: altes Format '[Pos 40]' wird umgestellt",
+          (orig.Label, lnk.Label) == ("Halter [40]", "Halter 002 [40]"), lnk.Label)
+    orig.Label = "Halter [Pos 40]"
+    N.numberParts([lnk])
+    user = feat("Eigen", Part.makeBox(81, 43, 6))
+    user.Label = "Blech [S355]"
+    N.numberParts([user])
+    first = user.Label
+    N.numberParts([user], {"mode": "renew", "start": 60, "prefix": "P"})
+    check("Nummerierung: altes Format ersetzt, eigene Klammern im Namen bleiben",
+          orig.Label == "Halter [40]" and first.startswith("Blech [S355] [") and user.Label.startswith("Blech [S355] [P")
+          and AetLabel.strip(user) == "Blech [S355]", orig.Label + " | " + first + " | " + user.Label)
     import DofCore
 
     DofCore.autoLabel(lnk, "Halter", new=True)
     used = lnk.Label
     DofCore.autoLabel(lnk, "Halter")
     check("Nummerierung: automatische Kopien-Namen behalten die Position",
-          DofCore.baseName(lnk.Label) == "Halter" and lnk.Label.endswith("[Pos 40]") and lnk.Label == used, lnk.Label)
+          DofCore.baseName(lnk) == "Halter" and lnk.Label.endswith("[40]") and lnk.Label == used, lnk.Label)
     check("Nummerierung: Dateiname des NC-Exports ohne Positionszusatz", N.identifiers(lnk)[1] == "Halter", N.identifiers(lnk)[1])
     App.closeDocument(doc.Name)
 
@@ -1718,6 +1785,42 @@ def testNcAssembly():
     doc.recompute()
     r6 = A.numberAssemblies([link, a1])
     check("Baugruppen: Link zählt als dieselbe Baugruppe", len(r6) == 1 and r6[0]["pos"] == "B1", str(r6))
+    asm2 = doc.addObject("Assembly::AssemblyObject", "Zweimal")
+    for i in range(2):
+        lk = doc.addObject("App::Link", "Sub{}".format(i))
+        lk.LinkedObject = a1
+        asm2.addObject(lk)
+    doc.recompute()
+    jobs, missing, errors = N.exportJobs(A.expand([asm2]))
+    check("NC-Export: Baugruppe liefert ihre Teile mit Stückzahl, nicht sich selbst",
+          sorted((o.Name, q) for o, q, _d in jobs) == [("A1P", 2), ("A1R", 2)] and not missing and not errors, str(errors))
+    body = doc.addObject("PartDesign::Body", "KlickBody")
+    step = body.newObject("PartDesign::AdditiveBox", "Schritt")
+    lb = doc.addObject("App::Link", "KlickLink")
+    lb.LinkedObject = body
+    asm2.addObject(lb)
+    doc.recompute()
+    got = A.selectedParts([(asm2, ["KlickLink.Schritt.Face1", "KlickLink.Schritt.Face2", "Sub0.A1P.Face1", "Sub1.A1P.Face1"]),
+                           (asm2, [""]), (body, ["Schritt.Face1"])])
+    check("Auswahl: Klick auf eine Fläche meint das Teil in der Baugruppe, nicht den letzten Schritt",
+          [o.Name for o in got] == ["KlickLink", "A1P", "A1P", "Zweimal", "KlickBody"], str([o.Name for o in got]))
+    check("NC-Export: PartDesign-Schritt zählt als sein Body",
+          [o.Name for o, _q, _d in N.exportJobs([step])[0]] == ["KlickBody"])
+    asm2.removeObject(lb)
+    import FastenersCmd
+
+    screw = doc.addObject("Part::FeaturePython", "Schraube")
+    FastenersCmd.FSScrewObject(screw, "ISO7089", None)
+    ls = doc.addObject("App::Link", "SchraubeLink")
+    ls.LinkedObject = screw
+    asm2.addObject(ls)
+    doc.recompute()
+    check("Auswahl: Schrauben und Scheiben fallen weg (direkt und in der Baugruppe)",
+          not A.selectedParts([(screw, [""]), (ls, [""]), (asm2, ["SchraubeLink.Face1"])])
+          and len(A.expand([asm2])) == 4)
+    asm2.removeObject(ls)
+    check("NC-Export: Teil und Unterbaugruppe der ausgewählten Baugruppe zählen nicht doppelt",
+          len(A.expand([asm2, a1.Group[0], asm2.Group[0]])) == 4)
     # Baugruppe aus Links auf Teile (ueblicher Assembly-Aufbau) = Baugruppe aus Kopien
     la = doc.addObject("Assembly::AssemblyObject", "LA")
     for i, o in enumerate(a1.Group):
@@ -1729,6 +1832,27 @@ def testNcAssembly():
     check("Baugruppen: aus Links aufgebaut = gleiche Nummer",
           A.numberAssemblies([la])[0]["pos"] == "B1", str(A.positionOf(la)))
     App.closeDocument(doc.Name)
+
+
+def testNcOptions():
+    """Startnummer der Teile: Vorgabe 1001, selbst gewaehlte bleibt."""
+    import NcExport as N
+
+    check("Startnummer: Vorgabe 1001 für Teile, 1 für Baugruppen",
+          DEFAULT_START == 1001 and N.options()["asm_start"] == 1, str(DEFAULT_START))
+    old = N.DEFAULT_OPTIONS["start"]
+    N.DEFAULT_OPTIONS["start"] = DEFAULT_START
+    try:
+        got = [N.loadOptions(o)["start"] for o in
+               ({}, {"start": 1}, {"start": 50}, {"start": 1, "version": 2}, {"start": 1001, "version": 2})]
+        check("Startnummer: alte Vorgabe wird 1001, selbst gewählte bleibt", got == [1001, 1001, 50, 1, 1001], str(got))
+        doc = App.newDocument("NcStart")
+        f = doc.addObject("Part::Feature", "T")
+        f.Shape = Part.makeBox(100, 50, 10)
+        check("Startnummer: erste Teilenummer 1001", N.numberParts([f])[0]["pos"] == "1001" and f.Label == "T [1001]", f.Label)
+        App.closeDocument(doc.Name)
+    finally:
+        N.DEFAULT_OPTIONS["start"] = old
 
 
 def testNcScope():
@@ -1766,7 +1890,7 @@ def testNcScope():
     shown = p1.Label
     N.numberParts([p1], {"label": False})
     check("Nummer an der Bezeichnung abschaltbar (wird wieder entfernt, Eigenschaft bleibt)",
-          shown == "S1 [Pos 1]" and p1.Label == "S1" and N.positionOf(p1) == "1", shown + " / " + p1.Label)
+          shown == "S1 [1]" and p1.Label == "S1" and N.positionOf(p1) == "1", shown + " / " + p1.Label)
     check("Alles neu: beginnt wieder bei 1",
           sorted({N.positionOf(o) for o in (p1, p2, p3, p4)}) == ["1", "2", "3"])
     App.closeDocument(doc.Name)
@@ -1848,7 +1972,7 @@ def run():
 
     before = AetLabel.suffixes()
     setSuffixes(True)
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope, testSelectPart):
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcOptions, testNcScope, testSelectPart):
         try:
             t()
         except Exception:

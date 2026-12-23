@@ -193,6 +193,54 @@ def collect(assemblies):
     return asms, parts
 
 
+def selectedParts(selection):
+    """Teile bzw. Baugruppen zu einer Auswahl [(oberstes Objekt, [Unterpfade])]
+    (Gui.Selection.getSelectionEx("", 0)). In der 3D-Ansicht waehlt ein Klick den letzten
+    Schritt eines Bodys (z. B. seine Bohrung); gemeint ist das Teil in der Baugruppe.
+    Garnituren, Schrauben und Hilfsobjekte fallen weg."""
+    out, seen = [], set()
+    for root, subs in selection:
+        for sub in subs or [""]:
+            cur, path = root, ""
+            for name in sub.split("."):
+                if not (isAssembly(cur) or cur.isDerivedFrom("App::DocumentObjectGroup")):
+                    break  # Teil erreicht
+                if not name or name.startswith(";"):
+                    break
+                try:
+                    nxt = root.getSubObject(path + name + ".", retType=1)
+                except Exception:
+                    nxt = None
+                if nxt is None:
+                    break  # Flaeche, Kante ...
+                cur, path = nxt, path + name + "."
+            key = (root.Document.Name, root.Name, path)
+            if key not in seen and not isExcluded(cur):
+                seen.add(key)
+                out.append(cur)
+    return out
+
+
+def expand(objs):
+    """Baugruppen durch ihre Teile ersetzen, je Vorkommen einmal (fuer die Stueckzahl).
+    Was in einer ausgewaehlten Baugruppe liegt, zaehlt nicht noch einmal."""
+    asms = [o for o in objs if isAssembly(o)]
+    tops = [_linked(a) for a in asms]
+
+    def nested(o):
+        p = o.getParentGeoFeatureGroup() or o.getParentGroup()
+        return p is not None and (p in tops or nested(p))
+
+    parts = []
+    for a in asms:
+        if nested(a):
+            continue
+        for o, _solids in walk(a)[0]:
+            n = getattr(o, "ElementCount", 0) if o.TypeId == "App::Link" else 0
+            parts += [N.target(o)] * n if n else [o]
+    return parts + [o for o in objs if o not in asms and o not in parts]
+
+
 def numberAssemblies(assemblies, opts=None, log=None, progress=None):
     """Baugruppen (samt Unterbaugruppen) nummerieren; Ergebnis wie NcExport.number()."""
     say = log or (lambda _m: None)

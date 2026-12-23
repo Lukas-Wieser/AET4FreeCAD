@@ -42,6 +42,10 @@ class NcError(Exception):
     """Bauteil laesst sich nicht als ebenes Blech ausgeben (Text fuer den Benutzer)."""
 
 
+class NotFlatError(NcError):
+    """Kein ebenes Blech (gekantet, Profil, Kaufteil ...)."""
+
+
 # ---------------------------------------------------------------------------
 # Texte
 # ---------------------------------------------------------------------------
@@ -146,7 +150,7 @@ def identifiers(obj):
     """(Auftrag/Zeichnung, Position) aus Dateiname des Dokuments und Name des Bauteils."""
     doc = obj.Document
     raw = os.path.splitext(os.path.basename(doc.FileName))[0] if doc.FileName else doc.Label
-    pos = AetLabel.strip(baseObject(obj).Label or obj.Label)
+    pos = AetLabel.strip(baseObject(obj)) or AetLabel.strip(obj)
     return cleanText(raw, MAX_IDENT_LEN, False) or "PROJEKT", cleanText(pos, MAX_IDENT_LEN, False) or "POS1"
 
 
@@ -239,7 +243,7 @@ def _checkFlat(local):
                 continue  # Grund eines Sacklochs (wird gemeldet, nicht ausgegeben)
         elif isinstance(s, Part.Cylinder) and abs(abs(s.Axis.z) - 1) < 1e-4:
             continue
-        raise NcError(tr("Das Bauteil ist kein ebenes Blech (Stufe, Biegung, Fase oder Schräge). Bitte abwickeln oder ein ebenes Teil wählen."))
+        raise NotFlatError(tr("Das Bauteil ist kein ebenes Blech (Stufe, Biegung, Fase oder Schräge). Bitte abwickeln oder ein ebenes Teil wählen."))
 
 
 def _isCircle(edge):
@@ -438,7 +442,7 @@ def nc1Text(obj, stem=None, qty=1, log=None, data=None, pos=None):
     order, label = identifiers(obj)
     pos = cleanText(pos, MAX_IDENT_LEN, False) if pos else label
     g = grade(obj, log)
-    name = AetLabel.strip(obj.Label)
+    name = AetLabel.strip(obj)
     infos = [name] if cleanText(name, MAX_IDENT_LEN, False) != pos else []
     lines = header(stem or label, data, g, density(obj, g), qty, order, order, "1", pos, infos)
     lines += _contour("AK", data["ak"])
@@ -500,7 +504,7 @@ DEFAULT_OPTIONS = {
     "grade": True,  # Werkstoff
     "tol": 0.05,  # mm
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
-    "start": 1,  # erste Nummer
+    "start": 1001,  # erste Nummer der Teile
     "asm_prefix": "B",  # Vorsatz der Baugruppen-Nummern (eigener Nummernkreis)
     "asm_start": 1,  # erste Baugruppen-Nummer
     "asm_parts": True,  # Teile in den Baugruppen mit nummerieren
@@ -518,6 +522,18 @@ def options(opts=None):
     out = dict(DEFAULT_OPTIONS)
     out.update(opts or {})
     return out
+
+
+OPTIONS_VERSION = 2  # 2: Teile beginnen bei 1001 statt 1
+
+
+def loadOptions(saved):
+    """Optionen aus den gespeicherten Einstellungen. Bis Version 1 war 1 die Vorgabe und
+    wurde immer mitgespeichert: dann gilt die neue Vorgabe; andere Werte bleiben."""
+    saved = dict(saved)
+    if saved.pop("version", 1) < 2 and saved.get("start") == 1:
+        del saved["start"]
+    return options(saved)
 
 
 def _contourKey(pts, flip, f):
@@ -679,10 +695,13 @@ def isBlank(obj):
 
 
 def unfoldedPart(obj):
-    """Gekantetes Teil hinter einer SheetMetal-Abwicklung (bzw. Body eines seiner
-    PartDesign-Schritte), sonst obj selbst."""
+    """Gekantetes Teil hinter einer SheetMetal-Abwicklung bzw. Body eines
+    PartDesign-Schritts, sonst obj selbst."""
     t = target(obj)
-    if not isBlank(obj) and not t.isDerivedFrom("PartDesign::Feature"):
+    if not isBlank(obj):
+        if t.isDerivedFrom("PartDesign::Feature"):  # z. B. Bohrung, Tasche: der Body ist das Teil
+            body = t.getParentGeoFeatureGroup()
+            return body if body is not None and body.TypeId == "PartDesign::Body" else obj
         return obj  # z. B. Kantung ohne Body: ist selbst das Teil
     base = getattr(t, "baseObject", None)
     if isinstance(base, (list, tuple)) and base and base[0] is not None:
@@ -717,6 +736,11 @@ def _mirrorSources(obj):
         out.append(target(src))
 
 
+def bentSource(obj):
+    """Original eines Kantblechs (auch hinter Links und Spiegelungen)."""
+    return _mirrorSources(obj)[-1]
+
+
 def blankOf(obj):
     """Abwicklung zu einem gekanteten Teil oder None. Gesucht wird am Teil selbst, dann am
     Original einer Spiegelung (der Zuschnitt ist derselbe, nur die Kantrichtung ist
@@ -738,11 +762,28 @@ def blankOf(obj):
     return next((b for b in blanks if pos and positionOf(b) == pos), None)
 
 
+def describe(items):
+    """Teile fuer Meldungen: [(obj, Anzahl)] -> ["Pos 4: Karabiner001 (4 Stk.)", ...].
+    Gleiche Teile (Nummer, sonst Original auch hinter Spiegelungen) stehen in einer Zeile."""
+    rows = {}
+    for obj, qty in items:
+        pos = positionOf(obj)
+        t = _mirrorSources(obj)[-1]
+        row = rows.setdefault(pos or (t.Document.Name, t.Name), [pos, AetLabel.strip(obj), 0])
+        row[2] += qty
+    out = []
+    for pos, name, qty in rows.values():
+        text = "Pos {}: {}".format(pos, name) if pos else name
+        out.append(trf("{} ({} Stk.)", text, qty) if qty > 1 else text)
+    return out
+
+
 def exportJobs(objs):
     """Auswahl fuer den Export vorbereiten: (jobs, missing, errors).
     jobs: [(obj, Anzahl, plateData)]; gekantete Teile mit den Daten ihrer Abwicklung.
-    missing: Kantbleche ohne Abwicklung; errors: Meldungen zu den uebrigen Teilen.
+    missing: Kantbleche ohne Abwicklung; errors: [(obj, Anzahl, Ausnahme)].
     Ist ein Teil und seine Abwicklung ausgewaehlt, zaehlt nur das Teil."""
+    objs = [o if isBlank(o) else unfoldedPart(o) for o in objs]
     parts = [o for o in objs if not isBlank(o)]
     keys = {id(target(o)) for o in parts}
     nums = {positionOf(o) for o in parts} - {None}
@@ -757,13 +798,13 @@ def exportJobs(objs):
                 blank = None if isBlank(obj) else blankOf(obj)
                 if blank is None:
                     if isSheetMetal(obj) and not isBlank(obj):
-                        missing.append(obj)
+                        missing.append((obj, qty))
                         continue
                     raise
                 data = plateData(blank)
             jobs.append((obj, qty, data))
         except Exception as e:
-            errors.append("{}: {}".format(obj.Label, e))
+            errors.append((obj, qty, e))
     return jobs, missing, errors
 
 
@@ -889,16 +930,16 @@ def numberParts(objs, opts=None, log=None, progress=None):
     return number(_Parts(say), objs, options(opts), say, progress)
 
 
-def _labelPositions(doc, kind, show=True):
+def _labelPositions(doc, kind, names, show=True):
     """Nummer ans Ende der Bezeichnung: beim Original und bei allen Links darauf.
-    show=False nimmt frueher angefuegte Nummern wieder weg."""
+    names: {Name: Bezeichnung ohne die alte Nummer}; show=False nimmt angefuegte Nummern weg."""
     for x in doc.Objects:
         t = kind.target(x)
         if t is not x and x.TypeId not in ("App::Link", "App::LinkElement", "Assembly::AssemblyLink"):
             continue
         pos = getattr(t, kind.prop, "") if kind.prop in getattr(t, "PropertiesList", []) else ""
         if pos:
-            label = AetLabel.withPos(x.Label, pos) if show else AetLabel.strip(x.Label)
+            label = AetLabel.withPos(names[x.Name], pos) if show else names[x.Name]
             AetLabel.setName(x, label)  # gleiche Namen sind moeglich
 
 
@@ -928,6 +969,9 @@ def number(kind, objs, o, say, progress=None):
             reps.append(ob)
     docs = {ob.Document.Name: ob.Document for ob in reps}
     docs.update({kind.target(ob).Document.Name: kind.target(ob).Document for ob in reps})
+
+    # vor der Vergabe: danach ist die alte Nummer nicht mehr bekannt
+    names = {doc.Name: {x.Name: AetLabel.strip(x) for x in doc.Objects} for doc in docs.values()}
 
     result, todo = [], []
     for ob in reps:
@@ -989,7 +1033,7 @@ def number(kind, objs, o, say, progress=None):
         result.append({"obj": ob, "pos": pos, "status": status, "error": None})
     for doc in docs.values():
         _setMaxEver(doc, highest, kind.meta)
-        _labelPositions(doc, kind, o["label"])
+        _labelPositions(doc, kind, names[doc.Name], o["label"])
     return result
 
 
