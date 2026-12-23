@@ -328,7 +328,7 @@ def ensureMirrorBody(m):
     body.addProperty("App::PropertyLink", MIRROR_OF, "AET", tr("Spiegel-Objekt, das diese Form berechnet"))
     body.setEditorMode(MIRROR_OF, 1)
     setattr(body, MIRROR_OF, m)
-    body.Label = AetLabel.strip(m.Label)
+    AetLabel.setName(body, AetLabel.strip(m.Label))
     if not m.Shape.isNull():
         body.Shape = m.Shape.copy()
     if App.GuiUp and body.ViewObject is not None:
@@ -443,10 +443,41 @@ def installMirrorObserver():
 installMirrorObserver()
 
 
+def _mirrorName(linked):
+    if AetLabel.suffixes():
+        return trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
+    return DofCore.baseName(linked.Label)
+
+
+def relabel(doc):
+    """Automatische Bezeichnungen an die Einstellung 'Zusaetze an Kopien' anpassen.
+    Selbst vergebene Namen bleiben."""
+    prop = DofCore.AUTO_LABEL
+    items = []
+    for o in doc.Objects:
+        if prop not in o.PropertiesList or isPartGroup(o):
+            continue
+        name, stored = AetLabel.strip(o.Label), o.getPropertyByName(prop)
+        if name == stored or (not AetLabel.suffixes() and name == DofCore.baseName(stored)):
+            items.append((o, DofCore.baseName(stored)))
+    # erst neutrale Namen, damit die Nummern wieder in Anlagereihenfolge vergeben werden
+    for o, _base in items:
+        tmp = o.Name + "__aet"
+        AetLabel.setName(o, tmp + AetLabel.suffix(o.Label))
+        setattr(o, prop, tmp)
+    for o, base in items:
+        DofCore.autoLabel(o, base)
+    for m in [x for x in doc.Objects if isMirrorShape(x) and x.Source is not None]:
+        AetLabel.setName(m, _mirrorName(m.Source))
+        body = mirrorResult(m)
+        if body is not None:
+            AetLabel.setName(body, m.Label)
+
+
 def _newMirrorShape(doc, linked):
     m = doc.addObject("Part::FeaturePython", "DofMirror")
     MirrorShape(m)
-    m.Label = trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
+    AetLabel.setName(m, _mirrorName(linked))
     m.Source = linked
     if App.GuiUp and m.ViewObject is not None:
         try:

@@ -365,5 +365,9 @@
  "Zum Beispiel 'Blech [Pos 5]'. Ohne Haken werden angefügte Nummern wieder entfernt; die Nummer steht immer in der Eigenschaft 'Aet Position'.": "For example 'Plate [Pos 5]'. If unchecked, appended numbers are removed again; the number is always stored in the property 'Aet Position'.",
  "Kantbleche ohne Abwicklung:\n{}": "Bent sheets without an unfold:\n{}",
  "Die übrigen {} Teil(e) trotzdem exportieren?": "Export the other {} part(s) anyway?",
- "{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.": "{}: No unfold found, not exported. Please unfold it with SheetMetal."
+ "{}: Keine Abwicklung vorhanden, nicht exportiert. Bitte mit SheetMetal abwickeln.": "{}: No unfold found, not exported. Please unfold it with SheetMetal.",
+ "Namen der Kopien anpassen": "Adjust names of copies",
+ "Allgemein": "General",
+ "Zusätze an die Namen von Kopien anhängen": "Add suffixes to the names of copies",
+ "Aus: angeordnete und gespiegelte Teile heißen wie das Original.\nEin: sie werden nummeriert (z. B. 'Lasche 002'), Spiegelformen bekommen '(gespiegelt)'.": "Off: patterned and mirrored parts have the same name as the original.\nOn: they are numbered (e.g. 'Plate 002'), mirrored shapes get '(mirrored)'."
 }

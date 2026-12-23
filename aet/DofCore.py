@@ -260,12 +260,14 @@ def syncHelpers(dj):
 
 AUTO_LABEL = "AetAutoLabel"
 _NUMBERED = re.compile(r"^(.*?)\s*(\d{3})$")
+# laufende Nummer mit fuehrender Null; 'Profil 100' gehoert zum Namen
+_COUNTER = re.compile(r"^(.*?)\s*0\d\d$")
 
 
 def baseName(label):
     """'Fußwinkel 002' -> 'Fußwinkel' (Bezeichnung ohne laufende Nummer)."""
     label = AetLabel.strip(label)
-    m = _NUMBERED.match(label)
+    m = _COUNTER.match(label)
     return m.group(1) if m else label
 
 
@@ -285,7 +287,8 @@ def _usedNumbers(doc, base, skip):
 
 
 def autoLabel(obj, base, new=False, legacy=None):
-    """Bezeichnung 'base 001', 'base 002' ... setzen, solange sie automatisch ist.
+    """Bezeichnung 'base' setzen, solange sie automatisch ist; mit der Einstellung
+    'Zusaetze an Kopien' 'base 001', 'base 002' ...
 
     Hat der Nutzer das Objekt umbenannt, bleibt sein Name. Aeltere Objekte
     ohne Merker gelten als automatisch, wenn legacy(Label) zutrifft.
@@ -295,21 +298,24 @@ def autoLabel(obj, base, new=False, legacy=None):
     own = AUTO_LABEL in obj.PropertiesList
     stored = obj.getPropertyByName(AUTO_LABEL) if own else None
     pos, name = AetLabel.suffix(obj.Label), AetLabel.strip(obj.Label)  # Positionsnummer bleibt
+    numbered = AetLabel.suffixes()
     if stored is not None:
-        if name != stored:
+        # ohne Zusaetze gilt auch die von Hand entfernte Nummer als automatisch
+        if name != stored and (numbered or name != baseName(stored)):
             return
     elif not new and not (legacy and legacy(name)):
         return
-    used = _usedNumbers(obj.Document, base, obj)
-    m = _NUMBERED.match(name) if not new else None
-    n = int(m.group(2)) if m else 0
-    if n < 1 or n in used:
-        n = 1
-        while n in used:
-            n += 1
-    label = "{} {:03d}".format(base, n)
-    if obj.Label != label + pos:
-        obj.Label = label + pos
+    label = base
+    if numbered:
+        used = _usedNumbers(obj.Document, base, obj)
+        m = _NUMBERED.match(name) if not new else None
+        n = int(m.group(2)) if m else 0
+        if n < 1 or n in used:
+            n = 1
+            while n in used:
+                n += 1
+        label = "{} {:03d}".format(base, n)
+    AetLabel.setName(obj, label + pos)
     if not own:
         obj.addProperty("App::PropertyString", AUTO_LABEL, "AET", "intern")
         obj.setEditorMode(AUTO_LABEL, 2)

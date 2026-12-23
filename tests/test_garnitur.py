@@ -459,6 +459,72 @@ def testBoltGroup():
     App.closeDocument(doc.Name)
 
 
+def setSuffixes(on):
+    import AetLabel
+
+    App.ParamGet(AetLabel.PARAM).SetBool(AetLabel.SUFFIXES, on)
+
+
+def testNoSuffixes():
+    """Vorgabe: Kopien heissen wie das Teil; Umschalten passt offene Dokumente an."""
+    import JointObject
+    import DofPattern
+    import AetLabel
+
+    App.ParamGet(AetLabel.PARAM).RemBool(AetLabel.SUFFIXES)
+    dup = App.ParamGet("User parameter:BaseApp/Preferences/Document")
+    before = dup.GetBool("DuplicateLabels", False)
+    dup.SetBool("DuplicateLabels", False)
+    doc = App.newDocument("Namen")
+    asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+    jg = asm.newObject("Assembly::JointGroup", "Joints")
+    lasche = plateBody(doc, "Lasche", 0, 10, parent=asm)
+    g = jg.newObject("App::FeaturePython", "GroundedJoint")
+    JointObject.GroundedJoint(g, lasche)
+    doc.recompute()
+    pat = DofPattern.createPattern(asm, lasche, "Rechteck")
+    pat.Count1, pat.Spacing1, pat.Dir1, pat.Count2 = 3, 150, App.Vector(1, 0, 0), 1
+    DofPattern.syncPattern(pat)
+    mir = DofPattern.createPattern(asm, lasche, "Spiegeln")
+    mir.PlaneBase, mir.PlaneNormal = App.Vector(-50, 0, 0), App.Vector(1, 0, 0)
+    DofPattern.syncPattern(mir)
+    doc.recompute()
+    part = G.create(doc, asm.Name, lasche.Name + "." + topFaceName(lasche.Shape, 10))
+    doc.recompute()
+    copies = list(pat.Copies) + list(mir.Copies)
+    bolts = [part] + G.followersOf(part)
+    names = lambda objs: sorted(o.Label for o in objs)
+    bolt = names(bolts)[0]
+    check("Ohne Zusaetze: Kopien heissen wie das Teil", names(copies) == ["Lasche"] * 3, str(names(copies)))
+    check("Ohne Zusaetze: Garnituren ohne Nummer",
+          names(bolts) == [bolt] * 4 and bolt.startswith("Garnitur 1×M") and not bolt[-3:].isdigit(), str(names(bolts)))
+    check("Ohne Zusaetze: Spiegelform ohne '(gespiegelt)'", mir.MirrorShape.Label == "Lasche", mir.MirrorShape.Label)
+    check("FreeCAD-Einstellung 'doppelte Bezeichnungen' bleibt unveraendert",
+          not dup.GetBool("DuplicateLabels", False))
+    import AetPrefs
+
+    doc.UndoMode = 1
+    AetPrefs.apply(True)
+    check("Zusaetze ein: offenes Dokument wird nummeriert",
+          names(copies) == ["Lasche 002", "Lasche 003", "Lasche 004"]
+          and names(bolts) == ["{} {:03d}".format(bolt, i) for i in range(1, 5)]
+          and part.Label == bolt + " 001" and mir.MirrorShape.Label == "Lasche (gespiegelt)",
+          str(names(copies) + names(bolts) + [mir.MirrorShape.Label]))
+    AetPrefs.apply(False)
+    check("Zusaetze aus: offenes Dokument wieder ohne",
+          names(copies) == ["Lasche"] * 3 and names(bolts) == [bolt] * 4, str(names(copies) + names(bolts)))
+    doc.undo()
+    check("Zusaetze umschalten: rueckgaengig", names(copies)[0] == "Lasche 002", str(names(copies)))
+    doc.redo()
+    # aeltere Datei bzw. von Hand entfernte Nummer: Name gilt weiter als automatisch
+    c = pat.Copies[0]
+    c.AetAutoLabel = "Lasche 002"
+    DofPattern.syncPattern(pat)
+    check("Von Hand entfernte Nummer gilt als automatisch", c.Label == "Lasche" and c.AetAutoLabel == "Lasche", c.Label)
+    dup.SetBool("DuplicateLabels", before)
+    App.closeDocument(doc.Name)
+
+
 def testFollowers():
     """Garnitur nachtraeglich auf einem angeordneten/gespiegelten Bauteil."""
     import math
@@ -1743,12 +1809,18 @@ def testSelectPart():
 
 
 def run():
-    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope, testSelectPart):
+    import AetLabel
+
+    before = AetLabel.suffixes()
+    setSuffixes(True)
+    for t in (testImportWithOpenDoc, testSnap, testRivets, testPlates, testClampCache, testBatch, testSimplified, testAssembly, testRefsMirror, testPatternFollows, testBoltGroup, testFollowers, testPartGroup, testDiameterChange, testRefRepair, testEdgeSnap, testBimParts, testNoSuffixes, testFileWithoutAet, testNcExport, testPropertyGroups, testNcAssembly, testNcScope, testSelectPart):
         try:
             t()
         except Exception:
             traceback.print_exc()
             check(t.__name__ + " ohne Ausnahme", False)
+        setSuffixes(True)
+    setSuffixes(before)
     ok = sum(1 for _, r in RESULTS if r)
     print("\n{} von {} Prüfungen bestanden".format(ok, len(RESULTS)))
 
