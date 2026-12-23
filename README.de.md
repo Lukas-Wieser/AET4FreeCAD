@@ -233,7 +233,8 @@ Positionsnummer (z. B. `1006.nc1`), ohne Nummer nach dem Teil.
   Uhrzeigersinn, höchstens 180° je Bogen), andere Kurven als Polygon.
 - **Baugruppen**: Ist eine ausgewählt, werden ihre Teile mit Stückzahl ausgegeben
   (ohne Garnituren, Schrauben und Unsichtbares), nicht die Baugruppe selbst.
-- **Ohne Positionsnummer**: Vor dem Schreiben kommt eine Warnung.
+- **Ohne Positionsnummer**: Vor dem Schreiben kommt eine Warnung. Teile mit gleichem
+  Namen bekommen getrennte Dateien (`Lasche.nc1`, `Lasche_2.nc1`).
 - **Kantbleche**: Gibt es im Modell eine SheetMetal-Abwicklung, wird sie ausgegeben
   (bei gespiegelten Teilen die des Originals). Fehlt sie, fragt der Export, ob
   SheetMetal sie erstellen soll (K-Faktor wie bei vorhandenen).

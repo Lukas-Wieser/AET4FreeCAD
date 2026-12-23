@@ -159,6 +159,40 @@ def fileStem(obj):
     return cleanText(positionOf(obj), MAX_IDENT_LEN, False) or identifiers(obj)[1]
 
 
+def fileStems(objs):
+    """Dateinamen ohne Endung, je Objekt einer; gleiche bekommen _2, _3 ..."""
+    out, used = [], set()
+    for obj in objs:
+        stem = name = fileStem(obj)
+        i = 2
+        while name.lower() in used:
+            name, i = "{}_{}".format(stem, i), i + 1
+        used.add(name.lower())
+        out.append(name)
+    return out
+
+
+def sameNames(objs):
+    """Zeilen fuer Teile ohne Nummer, die sich nur einen Namen teilen: die Dateinamen je Name.
+    Ob sie sich in der Geometrie unterscheiden, wird nicht geprueft (dafuer gibt es die Nummerierung)."""
+    rows = {}
+    for obj, name in zip(objs, fileStems(objs)):
+        rows.setdefault(fileStem(obj).lower(), []).append((obj, name))
+    return [", ".join(n + ".nc1" for _o, n in r) for r in rows.values()
+            if len(r) > 1 and any(positionOf(o) is None for o, _n in r)]
+
+
+def sharedNumbers(objs):
+    """Zeilen "1001: A, B" fuer Nummern aus mehreren FreeCAD-Dateien. Getrennt nummerierte
+    Dateien koennen dieselbe Nummer fuer verschiedene Teile vergeben haben."""
+    docs = {}
+    for obj in objs:
+        h = _holder(obj)
+        if h is not None and getattr(h, POS_PROP, ""):
+            docs.setdefault(getattr(h, POS_PROP), {})[h.Document.Name] = h.Document.Label
+    return ["{}: {}".format(pos, ", ".join(d.values())) for pos, d in docs.items() if len(d) > 1]
+
+
 # ---------------------------------------------------------------------------
 # Geometrie
 # ---------------------------------------------------------------------------
