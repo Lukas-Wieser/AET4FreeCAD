@@ -38,6 +38,7 @@ DEFAULTS = {
     "bend_folded": True,
     "bend_side": "outer",  # Schenkelmasse aussen/innen
     "bend_angle": "bend",  # bend = Biegewinkel, open = Oeffnungswinkel
+    "bend_color": "#000000",  # Farbe der Biegelinien
     # Bezeichnungen
     "number": "{pos}",
     "title": "{name}",
@@ -63,6 +64,8 @@ DEFAULTS = {
     "pdf": True,
     "dxf": False,
 }
+
+COLOR = r"#[0-9a-fA-F]{6}"
 
 # erlaubte Werte der Auswahlfelder
 CHOICES = {
@@ -94,7 +97,14 @@ def load():
         else:
             v = p.GetString(key, default)
         out[key] = v if key not in CHOICES or v in CHOICES[key] else default
+    if not re.fullmatch(COLOR, out["bend_color"]):
+        out["bend_color"] = DEFAULTS["bend_color"]
     return out
+
+
+def rgb(text):
+    """'#ff0000' -> (1.0, 0.0, 0.0)"""
+    return tuple(int(text[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
 def save(values):

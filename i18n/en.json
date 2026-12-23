@@ -523,5 +523,6 @@
  "Untersicht": "Bottom view",
  "{} Zeichnungsobjekte liegen auf keiner Seite mehr, vermutlich Reste gelöschter Zeichnungen. Entfernen?": "{} drawing objects are no longer on any page, probably remains of deleted drawings. Remove them?",
  "Behalten": "Keep",
- "Reste gelöschter Zeichnungen entfernen": "Remove remains of deleted drawings"
+ "Reste gelöschter Zeichnungen entfernen": "Remove remains of deleted drawings",
+ "Farbe der Biegelinien": "Color of the bend lines"
 }

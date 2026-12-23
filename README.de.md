@@ -283,7 +283,7 @@ erzeugen** aufrufen. Je Teil und Baugruppe entsteht eine TechDraw-Seite im Ordne
 
 - **Bleche:** Außenmaße, Lochabstände, Bohrungen, Langlöcher, Ausschnitte und
   Radien, bei vielen Löchern eine Lochtabelle.
-- **Kantteile:** Abwicklung mit Biegelinien, Richtung, Winkel und Radius, dazu die
+- **Kantteile:** Abwicklung mit Biegelinien (Farbe einstellbar), Richtung, Winkel und Radius, dazu die
   gekanteten Ansichten. Verwendet wird die SheetMetal-Abwicklung des Teils; fehlt sie,
   kann sie dabei erstellt werden.
 - **Profile:** I-, U-, L- und T-Profile, Rohre und Rundstäbe mit Länge, Bohrungen,

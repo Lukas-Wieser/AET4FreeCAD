@@ -72,6 +72,7 @@ def _pages():
             ("bend_folded", tr("Gekantete Ansichten zeichnen"), ""),
             ("bend_side", tr("Schenkelmaße"), ""),
             ("bend_angle", tr("Winkelangabe"), ""),
+            ("bend_color", tr("Farbe der Biegelinien"), ""),
             ("bend", tr("Text an der Biegelinie"), "{richtung} {winkel} {r}"),
         ]),
         (tr("Bezeichnungen"), [
@@ -157,6 +158,8 @@ class SettingsForm(QtWidgets.QWidget):
             w = QtWidgets.QComboBox()
             for value, text in choices[key]:
                 w.addItem(text, value)
+        elif key == "bend_color":  # Farbfeld wie in den Einstellungen von FreeCAD
+            w = Gui.UiLoader().createWidget("Gui::ColorButton")
         elif isinstance(default, bool):
             w = QtWidgets.QCheckBox()
         elif isinstance(default, int):
@@ -185,6 +188,8 @@ class SettingsForm(QtWidgets.QWidget):
                 w.setChecked(bool(v))
             elif isinstance(w, QtWidgets.QLineEdit):
                 w.setText(str(v))
+            elif key == "bend_color":
+                w.setProperty("color", QtGui.QColor(v))
             else:
                 w.setValue(v)
         for key, label in self.previews:
@@ -199,6 +204,8 @@ class SettingsForm(QtWidgets.QWidget):
                 out[key] = w.isChecked()
             elif isinstance(w, QtWidgets.QLineEdit):
                 out[key] = w.text().strip()
+            elif key == "bend_color":
+                out[key] = w.property("color").name()
             else:
                 out[key] = w.value()
         return out

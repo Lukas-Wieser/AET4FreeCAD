@@ -273,7 +273,7 @@ Sheet size and scale are chosen automatically.
 
 - **Plates:** overall sizes, hole spacing, holes, slots, cutouts and radii, with a hole
   table if there are many holes.
-- **Bent parts:** flat pattern with bend lines, direction, angle and radius, plus the
+- **Bent parts:** flat pattern with bend lines (color adjustable), direction, angle and radius, plus the
   bent views. The part's SheetMetal unfold is used; if it is missing, it can be created
   on the way.
 - **Profiles:** I, U, L and T sections, hollow sections and round bars with length,

@@ -20,7 +20,7 @@ from . import AetLabel
 from .AetI18n import ROOT, tr, trf
 from .DrwLayout import FRAME, TITLE, PlacedText
 from . import DrwRules
-from .DrwRules import SHEETS, num
+from .DrwRules import SHEETS, num, rgb
 
 GROUP = "AetDrawings"
 KEY = "AetDrawingKey"
@@ -402,7 +402,7 @@ class _Writer:
             more = (b - a).normalize() * (1.5 / s)
             self.line(o, a - more, b + more, 4)
         for a, b, _t in v.bends:
-            self.line(o, at(a), at(b), 4)
+            self.line(o, at(a), at(b), 4, rgb(self.r["bend_color"]))
         for d in lay.dims:
             dim = TechDraw.makeDistanceDim(o, d.kind, at(d.a) * s, at(d.b) * s)
             nx, ny = self._raise(dim, d)
@@ -433,12 +433,12 @@ class _Writer:
             u = (-u[0], -u[1])
         return -u[1] * more, u[0] * more
 
-    def line(self, o, a, b, number):
+    def line(self, o, a, b, number, color=(0.0, 0.0, 0.0)):
         tag = o.makeCosmeticLine(a, b)
         e = o.getCosmeticEdge(tag)
         if e is not None:
             f = dict(e.Format)
-            f.update(weight=LINE, color=(0.0, 0.0, 0.0, 1.0), style=1, lineNumber=number)
+            f.update(weight=LINE, color=(*color, 1.0), style=1, lineNumber=number)
             e.Format = f
 
     def dim(self, dim, x, y, text=None, level=False):

@@ -62,6 +62,7 @@ def ibeam(h, b, tw, tf, r, length):
 def testRules():
     r = DrwRules.rules({})
     check("Vorgabe ist Projektionsmethode 3", r["projection"] == 3)
+    check("Farbe der Biegelinien", DrwRules.rgb(r["bend_color"]) == (0, 0, 0) and DrwRules.rgb("#FF0033") == (1, 0, 0.2))
     p = "Pos. {pos} | {stk}x {bez} | {werkstoff}"
     check("Bezeichnung vollstaendig", DrwRules.fill(p, pos="1001", stk=2, bez="BL 10x200x300", werkstoff="S235JR")
           == "Pos. 1001 – 2x BL 10x200x300 – S235JR")
