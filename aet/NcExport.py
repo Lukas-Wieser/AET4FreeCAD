@@ -154,6 +154,11 @@ def identifiers(obj):
     return cleanText(raw, MAX_IDENT_LEN, False) or "PROJEKT", cleanText(pos, MAX_IDENT_LEN, False) or "POS1"
 
 
+def fileStem(obj):
+    """Dateiname ohne Endung: Positionsnummer (z. B. 1006), sonst Name des Bauteils."""
+    return cleanText(positionOf(obj), MAX_IDENT_LEN, False) or identifiers(obj)[1]
+
+
 # ---------------------------------------------------------------------------
 # Geometrie
 # ---------------------------------------------------------------------------

@@ -1691,7 +1691,11 @@ def testNcExport():
     DofCore.autoLabel(lnk, "Halter")
     check("Nummerierung: automatische Kopien-Namen behalten die Position",
           DofCore.baseName(lnk) == "Halter" and lnk.Label.endswith("[40]") and lnk.Label == used, lnk.Label)
-    check("Nummerierung: Dateiname des NC-Exports ohne Positionszusatz", N.identifiers(lnk)[1] == "Halter", N.identifiers(lnk)[1])
+    bare = feat("Ohne Nummer", Part.makeBox(82, 41, 6))
+    check("NC-Export: Datei heißt nach der Positionsnummer, sonst nach dem Teil",
+          (N.fileStem(orig), N.fileStem(lnk), N.fileStem(bare)) == ("40", "40", "Ohne_Nummer"),
+          str((N.fileStem(orig), N.fileStem(lnk), N.fileStem(bare))))
+    check("Nummerierung: Teilename im NC-Export ohne Positionszusatz", N.identifiers(lnk)[1] == "Halter", N.identifiers(lnk)[1])
     App.closeDocument(doc.Name)
 
 

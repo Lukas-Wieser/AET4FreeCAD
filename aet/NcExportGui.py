@@ -46,7 +46,7 @@ def _targets(groups):
     mw = Gui.getMainWindow()
     first = groups[0][0]
     if len(groups) == 1:
-        _order, pos = N.identifiers(first)
+        pos = N.fileStem(first)
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
             mw, tr("DSTV-NC-Datei speichern"), os.path.join(_startDir(first), pos + ".nc1"),
             tr("DSTV-NC-Dateien (*.nc1 *.nc);;Alle Dateien (*)"),
@@ -63,7 +63,7 @@ def _targets(groups):
     _remember(folder)
     out, used = [], set()
     for obj, qty in groups:
-        _order, pos = N.identifiers(obj)
+        pos = N.fileStem(obj)
         name, i = pos, 2
         while name.lower() in used:
             name, i = "{}_{}".format(pos, i), i + 1
