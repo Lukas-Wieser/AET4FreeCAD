@@ -248,7 +248,7 @@ DSTV-NC-Export verwendet sie.
   nummerieren oder vorhandene Nummern belassen.
 - **Gleiche Teile:** Abmessungen, Konturen, Bohrungen und Werkstoff (wählbar, mit
   Toleranz). Gedrehte oder gewendete Bleche sind dasselbe Teil.
-- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …).
+- **Baugruppen** (*Assembly* oder *Part*) haben eigene Nummern (B1, B2 …, Vorsatz und Startnummer einstellbar).
   Garnituren und Schrauben werden nicht nummeriert.
 - **Gekantete Teile und Profile** werden über den ganzen Körper verglichen;
   gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine

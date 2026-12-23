@@ -299,10 +299,15 @@ class TaskNcNumber:
         self.asmParts.setChecked(bool(o["asm_parts"]))
         g.addWidget(QtWidgets.QLabel(tr("Vorsatz:")), 0, 0)
         g.addWidget(self.asmPrefix, 0, 1)
-        g.addWidget(self.asmParts, 1, 0, 1, 2)
+        self.asmStart = QtWidgets.QSpinBox()
+        self.asmStart.setRange(1, 99999)
+        self.asmStart.setValue(int(o["asm_start"]))
+        g.addWidget(QtWidgets.QLabel(tr("Erste Nummer:")), 1, 0)
+        g.addWidget(self.asmStart, 1, 1)
+        g.addWidget(self.asmParts, 2, 0, 1, 2)
         note = QtWidgets.QLabel(tr("Garnituren und Schrauben bekommen keine Nummer und zählen beim Vergleich nicht."))
         note.setWordWrap(True)
-        g.addWidget(note, 2, 0, 1, 2)
+        g.addWidget(note, 3, 0, 1, 2)
         self.asmBox = box
         lay.addWidget(box)
         lay.addStretch(1)
@@ -336,7 +341,7 @@ class TaskNcNumber:
         o = {k: c.isChecked() for k, c in self.checks.items()}
         o.update(scope=self._scope(), mode=self._mode(), tol=self.tol.value(), prefix=N.cleanText(self.prefix.text(), 8, False),
                  start=self.start.value(), reuse=self.reuse.isChecked(), label=self.label.isChecked(),
-                 asm_prefix=N.cleanText(self.asmPrefix.text(), 8, False), asm_parts=self.asmParts.isChecked())
+                 asm_prefix=N.cleanText(self.asmPrefix.text(), 8, False), asm_start=self.asmStart.value(), asm_parts=self.asmParts.isChecked())
         return N.options(o)
 
     def getStandardButtons(self):

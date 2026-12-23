@@ -196,4 +196,6 @@ def collect(assemblies):
 def numberAssemblies(assemblies, opts=None, log=None, progress=None):
     """Baugruppen (samt Unterbaugruppen) nummerieren; Ergebnis wie NcExport.number()."""
     say = log or (lambda _m: None)
-    return N.number(_Assemblies(), collect(assemblies)[0], N.options(opts), say, progress)
+    o = N.options(opts)
+    o["start"] = o["asm_start"]  # eigener Nummernkreis
+    return N.number(_Assemblies(), collect(assemblies)[0], o, say, progress)

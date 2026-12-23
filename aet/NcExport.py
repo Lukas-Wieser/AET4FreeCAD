@@ -502,6 +502,7 @@ DEFAULT_OPTIONS = {
     "prefix": "",  # Vorsatz, z. B. "P" -> P1, P2, ...
     "start": 1,  # erste Nummer
     "asm_prefix": "B",  # Vorsatz der Baugruppen-Nummern (eigener Nummernkreis)
+    "asm_start": 1,  # erste Baugruppen-Nummer
     "asm_parts": True,  # Teile in den Baugruppen mit nummerieren
     "reuse": False,  # True: frei gewordene Nummern wieder vergeben (kleinste freie ab start)
     # "renew": alles neu nummerieren; "compare": mit vorhandenen Nummern vergleichen und anpassen;

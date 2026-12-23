@@ -1531,6 +1531,11 @@ def testNcAssembly():
           sorted({r["pos"] for r in pres}) == ["1", "2"] and len(pres) == 8, str([r["pos"] for r in pres]))
     check("Baugruppen: zweiter Lauf unverändert",
           all(r["status"] == "unchanged" for r in A.numberAssemblies([a1, a2, a3, a4])))
+    r2 = A.numberAssemblies([a1, a2, a3, a4], {"mode": "renew", "scope": "all", "start": 7, "asm_start": 100})
+    check("Baugruppen: eigene Startnummer, unabhängig von der der Teile",
+          {r["obj"].Name: r["pos"] for r in r2} == {"A1": "B100", "A2": "B100", "A3": "B101", "A4": "B100"},
+          str([r["pos"] for r in r2]))
+    A.numberAssemblies([a1, a2, a3, a4], {"mode": "renew", "scope": "all"})
     hidden = doc.addObject("Part::Feature", "Aus")
     hidden.Shape = Part.makeBox(5, 5, 5)
     a2.addObject(hidden)

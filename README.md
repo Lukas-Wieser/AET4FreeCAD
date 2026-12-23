@@ -238,7 +238,7 @@ the original and appended to the label (*Bracket [Pos 5]*, can be switched off).
   keep existing numbers.
 - **Equal parts:** dimensions, contours, holes and grade (selectable, with a
   tolerance). A rotated or turned-over plate is the same part.
-- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …). Bolt
+- **Assemblies** (*Assembly* or *Part*) have their own numbers (B1, B2 …; prefix and first number can be set). Bolt
   assemblies and fasteners are not numbered.
 - **Bent parts and profiles** are compared by their whole solid; equal after
   rotating = same number, left/right parts stay different. An unfold has the
