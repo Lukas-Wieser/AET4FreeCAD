@@ -232,7 +232,8 @@ parts you choose a folder. The file is named after the position number (e.g.
 - **Quantity**: several links to the same part become one file with that quantity.
 - **Assemblies**: if one is selected, its parts are written with their quantity
   (without bolt assemblies, fasteners and hidden objects), not the assembly itself.
-- **Without position numbers**: a warning appears before writing.
+- **Without position numbers**: a warning appears before writing. Parts with the same
+  name get separate files (`Plate.nc1`, `Plate_2.nc1`).
 - **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
   parts the original's). If it is missing, the export asks whether SheetMetal should
   create it (K-factor as in existing unfolds).

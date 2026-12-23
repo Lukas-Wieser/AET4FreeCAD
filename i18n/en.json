@@ -385,5 +385,7 @@
  "Abwicklungen erstellen": "Create unfolds",
  "Abwicklung '{}' erstellt": "Unfold '{}' created",
  "Abwicklungen erstellt:": "Unfolds created:",
- "{} (K-Faktor {:.2f} {})": "{} (K-factor {:.2f} {})"
+ "{} (K-Faktor {:.2f} {})": "{} (K-factor {:.2f} {})",
+ "Gleicher Name, aber eigene Teile. Ob sie verschieden sind, wird nicht geprüft. Sie bekommen getrennte Dateien:": "Same name but separate parts. Whether they differ is not checked. They get separate files:",
+ "Dieselbe Positionsnummer in mehreren FreeCAD-Dateien. Sie ergibt eine gemeinsame NC-Datei; wurden die Dateien getrennt nummeriert, bitte zuerst alle zusammen neu nummerieren:": "Same position number in several FreeCAD files. It produces one shared NC file; if the files were numbered separately, please renumber all of them together first:"
 }

@@ -1691,6 +1691,26 @@ def testNcExport():
     DofCore.autoLabel(lnk, "Halter")
     check("Nummerierung: automatische Kopien-Namen behalten die Position",
           DofCore.baseName(lnk) == "Halter" and lnk.Label.endswith("[40]") and lnk.Label == used, lnk.Label)
+    import AetLabel
+
+    a1, a2, a3 = (feat("Gleich{}".format(i), Part.makeBox(90 + i, 41, 6)) for i in range(3))
+    for o in (a1, a2):
+        AetLabel.setName(o, "Lasche")
+    check("NC-Export: gleiche Namen ohne Nummer bekommen getrennte Dateien und werden gemeldet",
+          N.fileStems([a1, a2, a3]) == ["Lasche", "Lasche_2", "Gleich2"]
+          and N.sameNames([a1, a2, a3]) == ["Lasche.nc1, Lasche_2.nc1"] and N.sameNames([a1, a3]) == [],
+          str(N.sameNames([a1, a2, a3])))
+    N.numberParts([a1, a2])
+    other = App.newDocument("Zweite")
+    b1 = other.addObject("Part::Feature", "B1")
+    b1.Shape = Part.makeBox(300, 41, 6)
+    setattr(b1.addProperty("App::PropertyString", N.POS_PROP, "AET"), N.POS_PROP, N.positionOf(a1))
+    check("NC-Export: dieselbe Nummer aus mehreren Dateien wird gemeldet",
+          N.sharedNumbers([a1, b1]) == ["{}: {}, Zweite".format(N.positionOf(a1), doc.Label)]
+          and N.sharedNumbers([a1, a2]) == [], str(N.sharedNumbers([a1, b1])))
+    App.closeDocument(other.Name)
+    App.setActiveDocument(doc.Name)
+    check("NC-Export: mit Nummern keine Meldung zu gleichen Namen", N.sameNames([a1, a2]) == [])
     bare = feat("Ohne Nummer", Part.makeBox(82, 41, 6))
     check("NC-Export: Datei heißt nach der Positionsnummer, sonst nach dem Teil",
           (N.fileStem(orig), N.fileStem(lnk), N.fileStem(bare)) == ("40", "40", "Ohne_Nummer"),
