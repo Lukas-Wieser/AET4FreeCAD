@@ -949,12 +949,12 @@ class CommandShowDof:
 # Aufgaben-Dialog des Assembly-Arbeitsbereichs (Liste "Randbedingungen")
 # ---------------------------------------------------------------------------
 
-DOF_TASK_COMMANDS = ["Separator", "DofJoint_Create", "DofJoint_ShowDof"]
+DOF_TASK_COMMANDS = ["Separator", "AET_DofJoint", "AET_ShowDof"]
 PATTERN_TASK_COMMANDS = [
     "Separator",
-    "DofJoint_PatternRect",
-    "DofJoint_PatternRadial",
-    "DofJoint_Mirror",
+    "AET_PatternRect",
+    "AET_PatternRadial",
+    "AET_Mirror",
 ]
 
 
@@ -971,9 +971,9 @@ class _ControlProxy:
     def addTaskWatcher(self, watchers):
         for w in watchers:
             cmds = getattr(w, "commands", None)
-            if cmds and "Assembly_CreateJointAngle" in cmds and "DofJoint_Create" not in cmds:
+            if cmds and "Assembly_CreateJointAngle" in cmds and "AET_DofJoint" not in cmds:
                 w.commands = list(cmds) + DOF_TASK_COMMANDS
-            elif cmds and "Assembly_Insert" in cmds and "DofJoint_PatternRect" not in cmds:
+            elif cmds and "Assembly_Insert" in cmds and "AET_PatternRect" not in cmds:
                 w.commands = list(cmds) + PATTERN_TASK_COMMANDS
         return self._real.addTaskWatcher(watchers)
 
@@ -1010,8 +1010,8 @@ def _onWorkbenchActivated(name):
 
 
 def register():
-    Gui.addCommand("DofJoint_Create", CommandCreateDofJoint())
-    Gui.addCommand("DofJoint_ShowDof", CommandShowDof())
+    Gui.addCommand("AET_DofJoint", CommandCreateDofJoint())
+    Gui.addCommand("AET_ShowDof", CommandShowDof())
 
 
 def _repairCheck(doc):

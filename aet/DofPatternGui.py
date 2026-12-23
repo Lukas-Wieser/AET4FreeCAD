@@ -807,17 +807,17 @@ class _PatternCommand:
 
 
 _PATTERNS = {
-    "DofJoint_PatternRect": (
+    "AET_PatternRect": (
         "Rechteck",
         tr("Rechteck-Anordnung"),
         tr("Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
     ),
-    "DofJoint_PatternRadial": (
+    "AET_PatternRadial": (
         "Radial",
         tr("Radial-Anordnung"),
         tr("Ein oder mehrere Bauteile um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
     ),
-    "DofJoint_Mirror": (
+    "AET_Mirror": (
         "Spiegeln",
         tr("Spiegeln"),
         tr("Ein oder mehrere Bauteile an einer Ebene spiegeln (eigene, gebundene Bauteile)."),

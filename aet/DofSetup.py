@@ -7,11 +7,11 @@ import FreeCADGui as Gui
 ASSEMBLY_TOOLBAR = "Assembly Joints"  # letzte Leiste des Assembly-Arbeitsbereichs
 ASSEMBLY_TOOLS = [
     "AET_SelectWholeParts",
-    "DofJoint_Create",
-    "DofJoint_ShowDof",
-    "DofJoint_PatternRect",
-    "DofJoint_PatternRadial",
-    "DofJoint_Mirror",
+    "AET_DofJoint",
+    "AET_ShowDof",
+    "AET_PatternRect",
+    "AET_PatternRadial",
+    "AET_Mirror",
     "AET_NcNumber",
     "AET_NcExport",
 ]
@@ -42,11 +42,11 @@ class AssemblyToolsManipulator:
 
     def modifyMenuBar(self):
         return [
-            {"insert": "DofJoint_Create", "menuItem": "Assembly_CreateJointRackPinion"},
-            {"insert": "DofJoint_ShowDof", "menuItem": "Assembly_CreateJointRackPinion"},
-            {"insert": "DofJoint_PatternRect", "menuItem": "Assembly_SolveAssembly"},
-            {"insert": "DofJoint_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
-            {"insert": "DofJoint_Mirror", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_DofJoint", "menuItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "AET_ShowDof", "menuItem": "Assembly_CreateJointRackPinion"},
+            {"insert": "AET_PatternRect", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_PatternRadial", "menuItem": "Assembly_SolveAssembly"},
+            {"insert": "AET_Mirror", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_Garnitur", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_SelectWholeParts", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_NcNumber", "menuItem": "Std_Export"},

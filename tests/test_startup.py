@@ -45,8 +45,8 @@ try:
 
     Gui.showMainWindow()  # fuehrt FreeCADGuiInit.py und damit alle InitGui.py aus
 
-    expected = ["AET_NcExport", "AET_NcNumber", "DofJoint_Create", "DofJoint_ShowDof", "DofJoint_PatternRect",
-                "DofJoint_PatternRadial", "DofJoint_Mirror", "AET_SelectWholeParts"]
+    expected = ["AET_NcExport", "AET_NcNumber", "AET_DofJoint", "AET_ShowDof", "AET_PatternRect",
+                "AET_PatternRadial", "AET_Mirror", "AET_SelectWholeParts"]
     if os.environ.get("AET_EXPECT_FASTENERS") == "1":
         expected.append("AET_Garnitur")
     cmds = Gui.listCommands()
@@ -64,6 +64,17 @@ try:
             if os.path.realpath(p) == os.path.realpath(HERE) and os.path.abspath(p) != os.path.realpath(p):
                 mod_links.append(p)
     check("isLinked() passt zum Mod-Ordner", AetLazy.isLinked() == bool(mod_links), str(mod_links))
+
+    # Fehlgeschlagener Ladeschritt wird wiederholt, ein erledigter nicht
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("Test: erster Versuch scheitert absichtlich")
+
+    res = [AetLazy._step("test", flaky, "Test") for _i in range(3)]
+    check("Ladefehler wird wiederholt", res == [False, True, True] and len(calls) == 2, str(res))
 except Exception:
     import traceback
 

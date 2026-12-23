@@ -29,7 +29,10 @@ ICONS = os.path.join(ROOT, "icons")
 # Module mit Objekt-Proxies: ein Dokument mit solchen Objekten loest ensure() aus
 PROXY_MODULES = ("DofCore", "DofPattern", "FstGarnitur", "FstHole")
 
-_ready = False
+_ready = False  # alles geladen
+_loading = False
+_done = set()  # erledigte Ladeschritte
+_failed = {}  # Ladeschritt -> zuletzt gemeldeter Fehler
 _triggers = []
 
 
@@ -74,31 +77,51 @@ def isLinked():
 # ---------------------------------------------------------------------------
 
 
-def ensure():
-    """Laedt Beobachter, Nacharbeiten und Oberflaeche des Add-ons (einmalig)."""
-    global _ready
-    if _ready:
-        return
-    _ready = True
+def _step(key, func, text):
+    """Einen Ladeschritt ausfuehren. Schlaegt er fehl, wird er beim naechsten Anlass
+    wiederholt; gemeldet wird derselbe Fehler nur einmal. Ergebnis: erledigt?"""
+    if key in _done:
+        return True
+    try:
+        func()
+    except Exception as e:
+        if _failed.get(key) != str(e):
+            _failed[key] = str(e)
+            App.Console.PrintError("Advanced Engineering Tools ({}): {}\n".format(text, e))
+        return False
+    _done.add(key)
+    return True
+
+
+def _registerTaskDialog():
     import DofSetup
 
-    try:
-        DofSetup.registerTaskDialog()
-    except Exception as e:
-        App.Console.PrintError("Advanced Engineering Tools (Aufgaben-Dialog): {}\n".format(e))
-    # View-Provider-Module laden (sonst blockiert FreeCAD den Import beim Oeffnen
-    # eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
-    for m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
-        try:
-            __import__(m)
-        except Exception as e:
-            App.Console.PrintWarning("Advanced Engineering Tools: {} nicht geladen: {}\n".format(m, e))
-    try:
-        import FstGarniturGui
+    DofSetup.registerTaskDialog()
 
-        FstGarniturGui.registerCleanup()
-    except Exception as e:
-        App.Console.PrintWarning("Advanced Engineering Tools (Garnitur aufräumen): {}\n".format(e))
+
+def _registerCleanup():
+    import FstGarniturGui
+
+    FstGarniturGui.registerCleanup()
+
+
+def ensure():
+    """Laedt Beobachter, Nacharbeiten und Oberflaeche des Add-ons. Was geladen ist, bleibt;
+    nur fehlgeschlagene Schritte werden beim naechsten Aufruf wiederholt."""
+    global _ready, _loading
+    if _ready or _loading:
+        return
+    _loading = True
+    try:
+        ok = [_step("dialog", _registerTaskDialog, "Aufgaben-Dialog")]
+        # View-Provider-Module laden (sonst blockiert FreeCAD den Import beim Oeffnen
+        # eines Dokuments, wenn das Add-on per Verknuepfung eingebunden ist).
+        for m in ("DofCore", "DofPattern", "DofGui", "DofPatternGui", "FstGarniturGui"):
+            ok.append(_step(m, lambda m=m: __import__(m), m))
+        ok.append(_step("cleanup", _registerCleanup, "Garnitur aufräumen"))
+        _ready = all(ok)
+    finally:
+        _loading = False
 
 
 def eager():
@@ -107,20 +130,14 @@ def eager():
     installCost()
 
 
-_costDone = False
+def _installMassCost():
+    import MassCost
+
+    MassCost.install()
 
 
 def installCost():
-    global _costDone
-    if _costDone:
-        return
-    _costDone = True
-    try:
-        import MassCost
-
-        MassCost.install()
-    except Exception as e:
-        App.Console.PrintError("Advanced Engineering Tools (Kosten): {}\n".format(e))
+    return _step("cost", _installMassCost, "Kosten")
 
 
 # ---------------------------------------------------------------------------
@@ -216,7 +233,7 @@ def _add(name, cmd):
 def registerCommands():
     """Befehle als leichte Huellen anmelden (Texte wie in den schweren Modulen)."""
     _add(
-        "DofJoint_Create",
+        "AET_DofJoint",
         LazyCommand(
             "DofJoint.svg",
             tr("DoF-Bindung"),
@@ -227,7 +244,7 @@ def registerCommands():
         ),
     )
     _add(
-        "DofJoint_ShowDof",
+        "AET_ShowDof",
         LazyCommand(
             "ShowDof.svg",
             tr("Freiheitsgrade anzeigen"),
@@ -240,21 +257,21 @@ def registerCommands():
     )
     for name, ptype, pix, text, tip in (
         (
-            "DofJoint_PatternRect",
+            "AET_PatternRect",
             "Rechteck",
             "PatternRect.svg",
             tr("Rechteck-Anordnung"),
             tr("Ein oder mehrere Bauteile in einer oder zwei Richtungen vervielfältigen (einzelne, gebundene Kopien)."),
         ),
         (
-            "DofJoint_PatternRadial",
+            "AET_PatternRadial",
             "Radial",
             "PatternRadial.svg",
             tr("Radial-Anordnung"),
             tr("Ein oder mehrere Bauteile um eine Achse vervielfältigen (einzelne, gebundene Kopien)."),
         ),
         (
-            "DofJoint_Mirror",
+            "AET_Mirror",
             "Spiegeln",
             "Mirror.svg",
             tr("Spiegeln"),
@@ -398,8 +415,8 @@ def _costTick():
 
     try:
         if Gui.Control.activeDialog():
-            _costTimer.stop()
-            installCost()
+            if installCost():
+                _costTimer.stop()
     except Exception as e:
         App.Console.PrintLog("Advanced Engineering Tools (Cost): {}\n".format(e))
 
