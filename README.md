@@ -129,8 +129,11 @@ of all parts that were created with it.
 Deleting the pattern deletes the copies too.
 
 **In the tree** the original and its copies sit in one group, e.g. *Bracket (4×)*;
-the copies are called *Bracket 002*, *Bracket 003* ... When the last pattern is
-deleted, the group is dissolved again.
+the copies have the same name as the original. When the last pattern is deleted,
+the group is dissolved again.
+
+**Names of copies**: suffixes can be turned on under *Edit › Preferences › AET*
+(off by default). The copies are then called *Bracket 002*, *Bracket 003* ...
 
 **Display**: patterns and mirrors are hidden after creation. When shown, the 3D
 view displays arrows in both directions with a dot per copy for the rectangular

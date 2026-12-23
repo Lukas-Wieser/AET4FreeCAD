@@ -36,6 +36,13 @@ try:
 except Exception as _e:
     FreeCAD.Console.PrintError("Advanced Engineering Tools (Werkzeugleiste): {}\n".format(_e))
 
+try:
+    import AetPrefs
+
+    AetPrefs.register()
+except Exception as _e:
+    FreeCAD.Console.PrintError("Advanced Engineering Tools (Einstellungen): {}\n".format(_e))
+
 # Nach einer Aktualisierung des Add-ons (Addon Manager, git pull) einen Neustart anbieten.
 try:
     import AetUpdate

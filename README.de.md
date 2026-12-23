@@ -131,8 +131,12 @@ aller Bauteile, die gemeinsam angelegt wurden –
 wieder. Wird das Muster gelöscht, werden auch die Kopien gelöscht.
 
 **Im Baum** liegen Original und Kopien in einer Gruppe, z. B. *Fußwinkel (4×)*;
-die Kopien heißen *Fußwinkel 002*, *Fußwinkel 003* ... Wird das letzte Muster
-gelöscht, löst sich die Gruppe wieder auf.
+die Kopien heißen wie das Original. Wird das letzte Muster gelöscht, löst sich
+die Gruppe wieder auf.
+
+**Namen der Kopien**: Unter *Bearbeiten › Einstellungen › AET* lassen sich
+Zusätze einschalten (Standard: aus). Dann heißen die Kopien *Fußwinkel 002*,
+*Fußwinkel 003* ...
 
 **Anzeige**: Muster und Spiegelungen sind nach dem Erstellen ausgeblendet.
 Eingeblendet zeigt die 3D-Ansicht bei der Rechteck-Anordnung Pfeile in beide

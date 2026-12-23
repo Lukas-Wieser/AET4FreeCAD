@@ -19,6 +19,7 @@ Garnitur bewegt werden.
 import FreeCAD as App
 import Part
 
+import AetLabel
 from AetI18n import tr, trf
 
 import FstGarnitur as G
@@ -141,7 +142,7 @@ def _newHole(body, part, path):
     GarniturHole(f)
     f.Garnitur = part
     f.BodyPath = path
-    f.Label = trf("Bohrung ({})", part.Label)
+    AetLabel.setName(f, trf("Bohrung ({})", part.Label))
     if App.GuiUp:
         import FstGarniturGui
 
@@ -349,7 +350,7 @@ def _newBim(target):
     _bimProperties(f)
     setattr(f, BIM_MARK, True)
     f.HoleTarget = target.Name
-    f.Label = trf("Bohrungen ({})", target.Label)
+    AetLabel.setName(f, trf("Bohrungen ({})", target.Label))
     f.Visibility = False
     target.Subtractions = list(target.Subtractions or []) + [f]
     return f

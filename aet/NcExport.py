@@ -899,8 +899,7 @@ def _labelPositions(doc, kind, show=True):
         pos = getattr(t, kind.prop, "") if kind.prop in getattr(t, "PropertiesList", []) else ""
         if pos:
             label = AetLabel.withPos(x.Label, pos) if show else AetLabel.strip(x.Label)
-            if x.Label != label:
-                x.Label = label
+            AetLabel.setName(x, label)  # gleiche Namen sind moeglich
 
 
 def number(kind, objs, o, say, progress=None):

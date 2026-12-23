@@ -10,6 +10,8 @@ und bei jeder Aktualisierung in das Koordinatensystem des Originals umgerechnet.
 """
 
 
+import re
+
 import FreeCAD as App
 import Part
 
@@ -328,7 +330,7 @@ def ensureMirrorBody(m):
     body.addProperty("App::PropertyLink", MIRROR_OF, "AET", tr("Spiegel-Objekt, das diese Form berechnet"))
     body.setEditorMode(MIRROR_OF, 1)
     setattr(body, MIRROR_OF, m)
-    body.Label = AetLabel.strip(m.Label)
+    AetLabel.setName(body, AetLabel.strip(m.Label))
     if not m.Shape.isNull():
         body.Shape = m.Shape.copy()
     if App.GuiUp and body.ViewObject is not None:
@@ -443,10 +445,59 @@ def installMirrorObserver():
 installMirrorObserver()
 
 
+def _mirrorName(linked):
+    if AetLabel.suffixes():
+        return trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
+    return DofCore.baseName(linked.Label)
+
+
+def _patternName(ptype, source):
+    if AetLabel.suffixes():
+        return "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
+    return DofCore.baseName(source.Label)
+
+
+def _isAutoPatternName(pat):
+    """Name aus createPattern (mit oder ohne Zusatz), evtl. mit Nummer von FreeCAD."""
+    src = AetLabel.strip(pat.Source.Label)
+    label = re.sub(r"(?<=\D)\d{3}$", "", pat.Label)
+    names = {src, DofCore.baseName(src)}
+    names |= {"{} {}".format(TYPE_LABEL[pat.PatternType], n) for n in names}
+    return pat.Label in names or label in names
+
+
+def relabel(doc):
+    """Automatische Bezeichnungen an die Einstellung 'Zusaetze an Kopien' anpassen.
+    Selbst vergebene Namen bleiben."""
+    prop = DofCore.AUTO_LABEL
+    items = []
+    for o in doc.Objects:
+        if prop not in o.PropertiesList or isPartGroup(o):
+            continue
+        name, stored = AetLabel.strip(o.Label), o.getPropertyByName(prop)
+        if name in (stored, DofCore.baseName(stored)):
+            items.append((o, DofCore.baseName(stored)))
+    # erst neutrale Namen, damit die Nummern wieder in Anlagereihenfolge vergeben werden
+    for o, _base in items:
+        tmp = o.Name + "__aet"
+        AetLabel.setName(o, tmp + AetLabel.suffix(o.Label))
+        setattr(o, prop, tmp)
+    for o, base in items:
+        DofCore.autoLabel(o, base)
+    for pat in [x for x in doc.Objects if isPattern(x) and x.Source is not None]:
+        if _isAutoPatternName(pat):
+            AetLabel.setName(pat, _patternName(pat.PatternType, pat.Source))
+    for m in [x for x in doc.Objects if isMirrorShape(x) and x.Source is not None]:
+        AetLabel.setName(m, _mirrorName(m.Source))
+        body = mirrorResult(m)
+        if body is not None:
+            AetLabel.setName(body, m.Label)
+
+
 def _newMirrorShape(doc, linked):
     m = doc.addObject("Part::FeaturePython", "DofMirror")
     MirrorShape(m)
-    m.Label = trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
+    AetLabel.setName(m, _mirrorName(linked))
     m.Source = linked
     if App.GuiUp and m.ViewObject is not None:
         try:
@@ -714,7 +765,7 @@ def syncPattern(pat):
                 joints[k] = j
             else:
                 joints.append(j)
-        j.Label = trf("{} → Kopie {}", pat.Label, k + 1)
+        AetLabel.setName(j, trf("{} → Kopie {}", pat.Label, k + 1))
         for a in DofCore.AXES:
             setattr(j, DofCore.tProp(a), True)
             setattr(j, DofCore.rProp(a), True)
@@ -981,7 +1032,7 @@ def syncFollowers(pat, helpers=True):
                 setattr(dj, DofCore.tProp(a), True)
                 setattr(dj, DofCore.rProp(a), True)
             G._mark(f, G.FOLLOW_JOINT, dj.Name)
-        dj.Label = "{} → {}".format(f.Label, c.Label)
+        AetLabel.setName(dj, "{} → {}".format(f.Label, c.Label))
         DofCore.captureCurrent(dj)
         if helpers:  # braucht die fertige Form der Garnitur (Ecken)
             DofCore.syncHelpers(dj)
@@ -1136,7 +1187,7 @@ def createPattern(assembly, source, ptype):
     pat = group.newObject("App::FeaturePython", "DofPattern")
     DofPattern(pat)
     pat.PatternType = ptype
-    pat.Label = "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
+    AetLabel.setName(pat, _patternName(ptype, source))
     pat.Source = source
     # Part.getShape statt source.Shape: auch App::Part (z. B. Garnituren) hat dann eine Form
     c = Part.getShape(source).BoundBox.Center
