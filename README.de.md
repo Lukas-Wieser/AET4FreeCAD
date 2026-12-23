@@ -232,7 +232,8 @@ bei mehreren Teilen wird ein Ordner gewählt.
 - **Ohne Positionsnummer**: Vor dem Schreiben kommt eine Warnung, der Export lässt sich
   abbrechen.
 - **Kantbleche**: Gibt es im Modell eine SheetMetal-Abwicklung, wird sie ausgegeben
-  (bei gespiegelten Teilen die des Originals). Fehlt sie, wird das Teil gemeldet.
+  (bei gespiegelten Teilen die des Originals). Fehlt sie, fragt der
+  Export, ob SheetMetal sie erstellen soll (K-Faktor wie bei vorhandenen).
 - **Bohrungen (BO)**: runde Durchgangsbohrungen. Sacklöcher werden gemeldet und
   nicht ausgegeben.
 - **Werkstoff**: Eigenschaft *Werkstoff*, *SteelGrade* oder *Grade*, sonst das am
@@ -248,7 +249,7 @@ bei mehreren Teilen wird ein Ordner gewählt.
 **Nummerierung** aufrufen: für die Auswahl oder für das ganze Modell
 (verglichen wird immer mit dem ganzen Modell). Gleiche Teile
 bekommen dieselbe Positionsnummer (wie in Tekla). Sie steht als Eigenschaft
-*Aet Position* am Original und am Ende der Bezeichnung (*Befestigungsteil [Pos 5]*,
+*Aet Position* am Original und am Ende der Bezeichnung (*Befestigungsteil [5]*,
 abschaltbar). Der
 DSTV-NC-Export verwendet sie.
 
@@ -264,7 +265,7 @@ DSTV-NC-Export verwendet sie.
   gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine
   Abwicklung hat die Nummer ihres Teils. Der NC-Export gibt
   für Kantteile die Abwicklung aus.
-- Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
+- Teilenummern beginnen bei 1001 (einstellbar). Frei gewordene Nummern werden nur mit der entsprechenden Option wieder vergeben.
 
 ## Grenzen
 

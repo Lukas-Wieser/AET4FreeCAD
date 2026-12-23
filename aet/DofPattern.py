@@ -330,7 +330,7 @@ def ensureMirrorBody(m):
     body.addProperty("App::PropertyLink", MIRROR_OF, "AET", tr("Spiegel-Objekt, das diese Form berechnet"))
     body.setEditorMode(MIRROR_OF, 1)
     setattr(body, MIRROR_OF, m)
-    AetLabel.setName(body, AetLabel.strip(m.Label))
+    AetLabel.setName(body, AetLabel.strip(m))
     if not m.Shape.isNull():
         body.Shape = m.Shape.copy()
     if App.GuiUp and body.ViewObject is not None:
@@ -447,19 +447,19 @@ installMirrorObserver()
 
 def _mirrorName(linked):
     if AetLabel.suffixes():
-        return trf("{} (gespiegelt)", AetLabel.strip(linked.Label))
-    return DofCore.baseName(linked.Label)
+        return trf("{} (gespiegelt)", AetLabel.strip(linked))
+    return DofCore.baseName(linked)
 
 
 def _patternName(ptype, source):
     if AetLabel.suffixes():
-        return "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source.Label))
-    return DofCore.baseName(source.Label)
+        return "{} {}".format(TYPE_LABEL[ptype], AetLabel.strip(source))
+    return DofCore.baseName(source)
 
 
 def _isAutoPatternName(pat):
     """Name aus createPattern (mit oder ohne Zusatz), evtl. mit Nummer von FreeCAD."""
-    src = AetLabel.strip(pat.Source.Label)
+    src = AetLabel.strip(pat.Source)
     label = re.sub(r"(?<=\D)\d{3}$", "", pat.Label)
     names = {src, DofCore.baseName(src)}
     names |= {"{} {}".format(TYPE_LABEL[pat.PatternType], n) for n in names}
@@ -474,13 +474,13 @@ def relabel(doc):
     for o in doc.Objects:
         if prop not in o.PropertiesList or isPartGroup(o):
             continue
-        name, stored = AetLabel.strip(o.Label), o.getPropertyByName(prop)
+        name, stored = AetLabel.strip(o), o.getPropertyByName(prop)
         if name in (stored, DofCore.baseName(stored)):
             items.append((o, DofCore.baseName(stored)))
     # erst neutrale Namen, damit die Nummern wieder in Anlagereihenfolge vergeben werden
     for o, _base in items:
         tmp = o.Name + "__aet"
-        AetLabel.setName(o, tmp + AetLabel.suffix(o.Label))
+        AetLabel.setName(o, tmp + AetLabel.suffix(o))
         setattr(o, prop, tmp)
     for o, base in items:
         DofCore.autoLabel(o, base)
@@ -491,7 +491,7 @@ def relabel(doc):
         AetLabel.setName(m, _mirrorName(m.Source))
         body = mirrorResult(m)
         if body is not None:
-            AetLabel.setName(body, m.Label)
+            AetLabel.setName(body, m.Label + AetLabel.suffix(body))
 
 
 def _newMirrorShape(doc, linked):
@@ -628,7 +628,7 @@ def copyContainer(pat, assembly):
     g = assembly.newObject("App::DocumentObjectGroup", "Bauteilgruppe")
     g.addProperty("App::PropertyString", PART_GROUP, "AET", "intern")
     g.setEditorMode(PART_GROUP, 2)
-    setattr(g, PART_GROUP, DofCore.baseName(src.Label))
+    setattr(g, PART_GROUP, DofCore.baseName(src))
     _move(src, assembly, g)
     syncGroupLabel(g)
     return g
@@ -704,7 +704,7 @@ def _newCopy(pat, assembly, linkTarget, linkTransform, k):
     link.LinkedObject = linkTarget
     if hasattr(link, "LinkTransform"):
         link.LinkTransform = linkTransform
-    DofCore.autoLabel(link, DofCore.baseName(src.Label), new=True)
+    DofCore.autoLabel(link, DofCore.baseName(src), new=True)
     return link
 
 
@@ -756,7 +756,7 @@ def syncPattern(pat):
             c = _newCopy(pat, assembly, target, lt, k + 1)
             copies.append(c)
             j = None
-        DofCore.autoLabel(c, DofCore.baseName(src.Label), legacy=_oldCopyLabel)
+        DofCore.autoLabel(c, DofCore.baseName(src), legacy=_oldCopyLabel)
         c.Placement = ps * rel  # schon passend legen, Solver muss nichts tun
         if j is None:
             j = DofCore.createDofJoint(assembly, wholeRef(src), wholeRef(c))
@@ -1018,7 +1018,7 @@ def syncFollowers(pat, helpers=True):
             G._mark(f, G.FOLLOW_PATTERN, pat.Name)
             if s is not g:
                 G._mark(f, G.FOLLOW_SOURCE, s.Name)
-        DofCore.autoLabel(f, DofCore.baseName(g.Label), new=f is created,
+        DofCore.autoLabel(f, DofCore.baseName(g), new=f is created,
                           legacy=lambda l: _oldCopyLabel(l) or G.isAutoGarniturLabel(l))
         gplc = G.childFrame(G.parentFrameOf(s), s)
         target = copyMap(pat, c)(gplc)

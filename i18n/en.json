@@ -361,7 +361,7 @@
  "Die Teile bekommen neue Nummern, ihre vorhandenen gehen verloren. Nummern nicht ausgewählter Teile bleiben; gleiche Teile übernehmen sie.": "The parts get new numbers, their existing ones are lost. Numbers of unselected parts are kept; identical parts take them over.",
  "Keine Teile oder Baugruppen gefunden.": "No parts or assemblies found.",
  "Nummer im Modellbaum an die Bezeichnung anfügen": "Append number to the label in the model tree",
- "Zum Beispiel 'Blech [Pos 5]'. Ohne Haken werden angefügte Nummern wieder entfernt; die Nummer steht immer in der Eigenschaft 'Aet Position'.": "For example 'Plate [Pos 5]'. If unchecked, appended numbers are removed again; the number is always stored in the property 'Aet Position'.",
+ "Zum Beispiel 'Blech [5]'. Ohne Haken werden angefügte Nummern wieder entfernt; die Nummer steht immer in der Eigenschaft 'Aet Position'.": "For example 'Plate [5]'. If unchecked, appended numbers are removed again; the number is always stored in the property 'Aet Position'.",
  "Namen der Kopien anpassen": "Adjust names of copies",
  "Allgemein": "General",
  "Zusätze an die Namen von Kopien anhängen": "Add suffixes to the names of copies",
@@ -372,5 +372,18 @@
  "{}: Das Teil hat sich seit der Nummerierung geändert. Bitte neu nummerieren.": "{}: The part has changed since numbering. Please renumber.",
  "Teile ohne Positionsnummer (vorher „Nummerierung“ ausführen, damit gleiche Teile eine gemeinsame Datei bekommen):": "Parts without a position number (run \"Numbering\" first so that equal parts share one file):",
  "Kantbleche ohne Abwicklung, werden nicht exportiert:\n{}": "Bent sheets without an unfold, will not be exported:\n{}",
- "Trotzdem exportieren": "Export anyway"
+ "Trotzdem exportieren": "Export anyway",
+ "K-Faktor nach Tabelle '{}', wie die vorhandenen Abwicklungen": "K-factor from table '{}', as in the existing unfolds",
+ "K-Faktor {:.2f} ({}), wie die vorhandenen Abwicklungen": "K-factor {:.2f} ({}), as in the existing unfolds",
+ "K-Faktor wie zuletzt in SheetMetal verwendet": "K-factor as last used in SheetMetal",
+ "SheetMetal konnte das Teil nicht abwickeln.": "SheetMetal could not unfold the part.",
+ "SheetMetal konnte das Teil nicht abwickeln ({}).": "SheetMetal could not unfold the part ({}).",
+ "Kantbleche ohne Abwicklung:\n{}": "Bent sheets without an unfold:\n{}",
+ "Abwicklungen jetzt mit SheetMetal erstellen?\n({})": "Create the unfolds with SheetMetal now?\n({})",
+ "Erstellen": "Create",
+ "Ohne diese Teile weiter": "Continue without these parts",
+ "Abwicklungen erstellen": "Create unfolds",
+ "Abwicklung '{}' erstellt": "Unfold '{}' created",
+ "Abwicklungen erstellt:": "Unfolds created:",
+ "{} (K-Faktor {:.2f} {})": "{} (K-factor {:.2f} {})"
 }

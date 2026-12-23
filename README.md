@@ -231,7 +231,8 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 - **Without position numbers**: a warning appears before writing; the export can be
   cancelled.
 - **Bent sheets**: if the model has a SheetMetal unfold, it is written (for mirrored
-  parts the original's). Parts without one are reported.
+  parts the original's). If it is missing, the export
+  asks whether SheetMetal should create it (K-factor as in existing unfolds).
 - Steps, chamfers and countersinks are rejected.
 
 ### <img src="icons/NcNumber.svg" width="20"> Numbering
@@ -239,7 +240,7 @@ and run **DSTV NC export** (*File* menu, Assembly and Sheet Metal toolbars). One
 Run **Numbering** for the selection or for the whole model (parts are always
 compared with the whole model). Equal parts get the same
 position number (as in Tekla). It is stored as property *Aet Position* on
-the original and appended to the label (*Bracket [Pos 5]*, can be switched off). The DSTV NC export uses it.
+the original and appended to the label (*Bracket [5]*, can be switched off). The DSTV NC export uses it.
 
 ![Numbering](docs/images/en/nc-numbering.png)
 
@@ -253,7 +254,7 @@ the original and appended to the label (*Bracket [Pos 5]*, can be switched off).
   rotating = same number, left/right parts stay different. An unfold has the
   number of its part. The NC export writes the unfold
   for bent parts.
-- Freed numbers are reused only if you tick that option.
+- Part numbers start at 1001 (adjustable). Freed numbers are reused only if you tick that option.
 
 ## Support the project
 

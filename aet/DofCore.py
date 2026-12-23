@@ -265,7 +265,8 @@ _COUNTER = re.compile(r"^(.*?)\s*0\d\d$")
 
 
 def baseName(label):
-    """'Fußwinkel 002' -> 'Fußwinkel' (Bezeichnung ohne laufende Nummer)."""
+    """'Fußwinkel 002' -> 'Fußwinkel' (Bezeichnung ohne laufende Nummer).
+    label: Text oder Objekt (dann auch ohne seine Positionsnummer)."""
     label = AetLabel.strip(label)
     m = _COUNTER.match(label)
     return m.group(1) if m else label
@@ -276,7 +277,7 @@ def _usedNumbers(doc, base, skip):
     for o in doc.Objects:
         if o is skip:
             continue
-        name = AetLabel.strip(o.Label)
+        name = AetLabel.strip(o)
         if name == base:
             used.add(1)  # 'Fußwinkel' belegt die 001
             continue
@@ -297,7 +298,7 @@ def autoLabel(obj, base, new=False, legacy=None):
     # eigene Eigenschaft: ein Link reicht die seines Ziels durch
     own = AUTO_LABEL in obj.PropertiesList
     stored = obj.getPropertyByName(AUTO_LABEL) if own else None
-    pos, name = AetLabel.suffix(obj.Label), AetLabel.strip(obj.Label)  # Positionsnummer bleibt
+    pos, name = AetLabel.suffix(obj), AetLabel.strip(obj)  # Positionsnummer bleibt
     numbered = AetLabel.suffixes()
     if stored is not None:
         # auch mit von Hand entfernter Nummer automatisch
@@ -319,7 +320,7 @@ def autoLabel(obj, base, new=False, legacy=None):
     if not own:
         obj.addProperty("App::PropertyString", AUTO_LABEL, "AET", "intern")
         obj.setEditorMode(AUTO_LABEL, 2)
-    setattr(obj, AUTO_LABEL, AetLabel.strip(obj.Label))
+    setattr(obj, AUTO_LABEL, AetLabel.strip(obj))
 
 
 def hideInTree(obj):
