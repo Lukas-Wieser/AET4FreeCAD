@@ -14,6 +14,7 @@ ASSEMBLY_TOOLS = [
     "AET_Mirror",
     "AET_NcNumber",
     "AET_NcExport",
+    "AET_Drawings",
 ]
 
 
@@ -32,6 +33,7 @@ class AssemblyToolsManipulator:
         bars = [
             {"insert": "AET_NcNumber", "toolItem": "SheetMetal_AddCornerRelief"},
             {"insert": "AET_NcExport", "toolItem": "SheetMetal_AddCornerRelief"},
+            {"insert": "AET_Drawings", "toolItem": "SheetMetal_AddCornerRelief"},
         ]
         if _assemblyActive():
             # Alle Befehle des Add-ons ans Ende der Assembly-Werkzeugleisten, mit Trennstrich
@@ -51,6 +53,7 @@ class AssemblyToolsManipulator:
             {"insert": "AET_SelectWholeParts", "menuItem": "Assembly_SolveAssembly"},
             {"insert": "AET_NcNumber", "menuItem": "Std_Export"},
             {"insert": "AET_NcExport", "menuItem": "Std_Export"},
+            {"insert": "AET_Drawings", "menuItem": "Std_Export"},
         ]
 
 

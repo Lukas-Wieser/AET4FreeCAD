@@ -40,5 +40,12 @@ echo "summary=${summary:-keine Zusammenfassung (Abbruch)}" >> "${GITHUB_OUTPUT:-
 if [ -z "$summary" ] || [ "$fails" != 0 ]; then
   echo "::error::Funktionstest fehlgeschlagen: ${summary:-Abbruch} ($fails FEHLER)"; status=1
 fi
+
+# 4. Zeichnungen
+timeout 600 freecadcmd "$ROOT/tests/test_drawings.py" > "$TMP/drawings.log" 2>&1
+grep -E "^(OK|FEHLER)|Prüfungen bestanden" "$TMP/drawings.log" || cat "$TMP/drawings.log"
+if ! grep -qE "^[0-9]+ von [0-9]+ Prüfungen bestanden" "$TMP/drawings.log" || grep -q "^FEHLER" "$TMP/drawings.log"; then
+  echo "::error::Zeichnungstest fehlgeschlagen"; status=1
+fi
 rm -f "$MOD/Advanced-Engineering-Tools"
 exit $status

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Seite in Bearbeiten > Einstellungen > AET."""
+"""Seiten in Bearbeiten > Einstellungen > AET."""
 
 import os
 
@@ -51,7 +51,25 @@ class PreferencePage:
         apply(self.suffixes.isChecked())
 
 
+class DrawingsPage:
+    """Regeln der Zeichnungen; dasselbe Formular wie im Befehl "Zeichnungen erzeugen"."""
+
+    def __init__(self, parent=None):
+        from . import DrwGui
+
+        self.form = DrwGui.SettingsForm(parent)
+
+    def loadSettings(self):
+        from . import DrwRules
+
+        self.form.setValues(DrwRules.load())
+
+    def saveSettings(self):
+        self.form.save()
+
+
 def register():
     # Symbol der Rubrik: FreeCAD sucht 'preferences-aet' im Symbolpfad
     Gui.addIconPath(os.path.join(ROOT, "icons"))
     Gui.addPreferencePage(PreferencePage, "AET")
+    Gui.addPreferencePage(DrawingsPage, "AET")

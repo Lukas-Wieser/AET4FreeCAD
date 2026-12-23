@@ -1,0 +1,613 @@
+# SPDX-License-Identifier: MIT
+"""Blattaufteilung der Zeichnungen (reines Python, ohne FreeCAD).
+
+Eingabe sind die Ansichten aus DrwData, Ergebnis ist ein Sheet: Blattgroesse, Massstab,
+Lage der Ansichten und je Ansicht die Lage aller Masse und Beschriftungen. Blattmasse in
+mm, Ursprung unten links, y nach oben. Grundregel: Texte ueberdecken sich nicht; passt es
+nicht, wird der Massstab kleiner oder das Blatt groesser."""
+
+import math
+
+from .DrwRules import SHEETS, num, scales, sheets
+
+FRAME = (20.0, 10.0, 10.0, 10.0)  # Rand links, unten, rechts, oben (ISO 5457)
+TITLE = (180.0, 46.0)  # Schriftfeld unten rechts
+GAP = 8.0  # erste Masslinie bis Ansicht
+ISO_MIN = 28.0
+
+
+def textWidth(text, size):
+    return 0.66 * size * max(len(text or ""), 1)
+
+
+def grouped(coords, group=True):
+    """Abschnitte einer Kette [(a, b, Anzahl)]; ab drei gleiche Abstaende zusammen."""
+    segs = [[a, b, 1] for a, b in zip(coords, coords[1:])]
+    if not group:
+        return [tuple(s) for s in segs]
+    out, i = [], 0
+    while i < len(segs):
+        j, step = i, segs[i][1] - segs[i][0]
+        while j + 1 < len(segs) and abs((segs[j + 1][1] - segs[j + 1][0]) - step) < 0.05:
+            j += 1
+        if j - i >= 2:
+            out.append((segs[i][0], segs[j][1], j - i + 1))
+            i = j + 1
+        else:
+            out.append(tuple(segs[i]))
+            i += 1
+    return out
+
+
+class Box:
+    """Rechteck x0, y0, x1, y1."""
+
+    __slots__ = ("x0", "y0", "x1", "y1")
+
+    def __init__(self, x0, y0, x1, y1):
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+
+    @classmethod
+    def around(cls, x, y, w, h):
+        return cls(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+
+    def overlap(self, o, gap=0.0):
+        w = min(self.x1, o.x1) - max(self.x0, o.x0) + gap
+        h = min(self.y1, o.y1) - max(self.y0, o.y0) + gap
+        return w * h if w > 0 and h > 0 else 0.0
+
+    def hitsLine(self, p, q):
+        """Schneidet die Strecke p-q das Rechteck?"""
+        t0, t1 = 0.0, 1.0
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        for d, a, b in ((dx, self.x0 - p[0], self.x1 - p[0]), (dy, self.y0 - p[1], self.y1 - p[1])):
+            if abs(d) < 1e-12:
+                if a > 0 or b < 0:
+                    return False
+                continue
+            lo, hi = sorted((a / d, b / d))
+            t0, t1 = max(t0, lo), min(t1, hi)
+        return t0 <= t1
+
+
+class PlacedDim:
+    def __init__(self, kind, a, b, x, y, text=None):
+        self.kind, self.a, self.b, self.x, self.y, self.text = kind, a, b, x, y, text
+
+
+class PlacedLabel:
+    def __init__(self, label, x, y, kink=None):
+        self.label, self.x, self.y, self.kink = label, x, y, kink
+
+
+class PlacedText:
+    def __init__(self, text, x, y, angle=0.0, size=3.5):
+        self.text, self.x, self.y, self.angle, self.size = text, x, y, angle, size
+
+
+class ViewLayout:
+    """Eine Ansicht im Massstab mit Massen und Beschriftungen; Lage relativ zur Ansichtsmitte."""
+
+    def __init__(self, view, scale, r):
+        self.view, self.scale, self.r = view, scale, r
+        self.w, self.h = view.w * scale, view.h * scale
+        self.dims, self.labels, self.texts = [], [], []
+        self.boxes = []  # belegte Flaechen (Texte)
+        self.segs = []  # Masslinien
+        self.thin = []  # Masshilfslinien, Mittellinien
+        self.ext = {"left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0}
+        self.lanes = 0  # groesste Zahl gestaffelter Masslinien einer Kette
+        self.x = self.y = 0.0  # Lage auf dem Blatt
+        for p, q in view.lines:
+            p, q = self._pt(p), self._pt(q)
+            length = math.dist(p, q) or 1.0
+            ex, ey = 1.5 * (q[0] - p[0]) / length, 1.5 * (q[1] - p[1]) / length
+            self.thin.append(((p[0] - ex, p[1] - ey), (q[0] + ex, q[1] + ey)))
+        self._aligned()
+        self._chains()
+        self._bends()
+        self._near()
+        self._ring()
+        if view.caption:
+            size = r["text_size"] + 0.5
+            y = self.h / 2 + self.ext["top"] + size + 1
+            self.texts.append(PlacedText(view.caption, 0.0, y, 0.0, size))
+            self._claim(Box.around(0.0, y, textWidth(view.caption, size), size * 1.4))
+
+    # Rand um die Ansicht vergroessern, bis die Flaeche hineinpasst
+    def _claim(self, box, gap=1.0):
+        self.boxes.append(box)
+        self.ext["left"] = max(self.ext["left"], -self.w / 2 - box.x0 + gap)
+        self.ext["right"] = max(self.ext["right"], box.x1 - self.w / 2 + gap)
+        self.ext["bottom"] = max(self.ext["bottom"], -self.h / 2 - box.y0 + gap)
+        self.ext["top"] = max(self.ext["top"], box.y1 - self.h / 2 + gap)
+
+    def _pt(self, p):
+        return p[0] * self.scale, p[1] * self.scale
+
+    def _aligned(self):
+        size = self.r["text_size"]
+        for d in self.view.aligned:
+            a, b = self._pt(d.a), self._pt(d.b)
+            length = math.dist(d.a, d.b)
+            u = ((d.b[0] - d.a[0]) / length, (d.b[1] - d.a[1]) / length)
+            tw = textWidth(num(length, self.r["decimals"]), size)
+            box = None
+            along = 0.0
+            if length * self.scale < tw + 1.5:  # zu schmal: Text neben dem Mass
+                along = (length * self.scale + tw) / 2 + 3.5
+                if u[1] < -1e-4 or (abs(u[1]) < 1e-4 and u[0] < 0):
+                    along = -along
+            for step in range(5):
+                off = GAP + step * (size + 3.5)
+                x = (a[0] + b[0]) / 2 + d.out[0] * off + u[0] * along
+                y = (a[1] + b[1]) / 2 + d.out[1] * off + u[1] * along
+                box = Box.around(x, y, abs(u[0]) * tw + abs(u[1]) * size * 1.3, abs(u[1]) * tw + abs(u[0]) * size * 1.3)
+                if not any(box.overlap(o, 0.5) for o in self.boxes):
+                    break
+            kind = "DistanceX" if abs(u[1]) < 1e-4 else "DistanceY" if abs(u[0]) < 1e-4 else "Distance"
+            self.dims.append(PlacedDim(kind, d.a, d.b, x, y))
+            self._claim(box)
+
+    def _chains(self):
+        r, size = self.r, self.r["text_size"]
+        step = size + 3.5
+        for side in ("bottom", "top", "left", "right"):
+            chains = [c for c in self.view.chains if c.side == side]
+            if not chains:
+                continue
+            axis = 0 if side in ("bottom", "top") else 1
+            sign = -1 if side in ("bottom", "left") else 1
+            half = (self.h if axis == 0 else self.w) / 2
+            # hinter die Masse, die schon dort stehen
+            off = half + max(GAP, self.ext[side] + (size + 2.5 if self.ext[side] else 0.0))
+            for c in sorted(chains, key=lambda c: c.total):
+                base = r["dim_mode"] == "base" and not c.total
+                pts = {round(p[axis], 4): p for p in c.points}
+                coords = sorted(pts)
+                if base:
+                    segs = [(coords[0], b, 1) for b in coords[1:]]
+                else:
+                    segs = grouped(coords, r["dim_group"])
+                lanes = []
+                for i, (a, b, n) in enumerate(segs):
+                    text = num(b - a, r["decimals"])
+                    if n > 1:
+                        text = "{}x{} ({})".format(n, num((b - a) / n, r["decimals"]), text)
+                    width = textWidth(text, size) + 1.5
+                    mid = (a + b) / 2 * self.scale
+                    room = (b - a) * self.scale
+                    if not base and room < width:
+                        # zu schmal: am Anfang und Ende der Kette steht der Text daneben
+                        if i == len(segs) - 1:
+                            mid = b * self.scale + width / 2 + 3.0
+                        elif i == 0:
+                            mid = a * self.scale - width / 2 - 3.0
+                    span = (mid - width / 2, mid + width / 2)
+                    if base:
+                        span = (a * self.scale - 2, b * self.scale + 2)
+                    for k, used in enumerate(lanes):
+                        if all(span[1] <= s[0] or span[0] >= s[1] for s in used):
+                            break
+                    else:
+                        k = len(lanes)
+                        lanes.append([])
+                    lanes[k].append(span)
+                    pos = sign * (off + k * step)
+                    textpos = pos + (size / 2 + 0.8 if axis == 0 else -(size / 2 + 0.8))
+                    xy = (mid, textpos) if axis == 0 else (textpos, mid)
+                    self.dims.append(PlacedDim("DistanceX" if axis == 0 else "DistanceY", pts[a], pts[b],
+                                               xy[0], xy[1], text if n > 1 else None))
+                    box = Box.around(xy[0], xy[1], width if axis == 0 else size * 1.3, size * 1.3 if axis == 0 else width)
+                    self._claim(box, 1.5)
+                    lo, hi = a * self.scale, b * self.scale
+                    self.segs.append(((lo, pos), (hi, pos)) if axis == 0 else ((pos, lo), (pos, hi)))
+                    for q in (pts[a], pts[b]):
+                        q = self._pt(q)
+                        line = (q, (q[0], pos) if axis == 0 else (pos, q[1]))
+                        if line not in self.thin:
+                            self.thin.append(line)
+                if not base:
+                    self.lanes = max(self.lanes, len(lanes))
+                off += max(len(lanes), 1) * step + 1.0
+                self.ext[side] = max(self.ext[side], off - step - half + 2.0)
+
+    def _bends(self):
+        """Text laengs der Biegelinie, dort wo keine Bohrung und kein anderer Text steht."""
+        size = max(2.5, self.r["text_size"] - 0.5)
+        for p, q, text in self.view.bends:
+            a, b = self._pt(p), self._pt(q)
+            length = math.dist(a, b)
+            if length < 1e-6:
+                continue
+            if b[0] < a[0] - 1e-6 or (abs(b[0] - a[0]) < 1e-6 and b[1] < a[1]):
+                a, b = b, a
+            u = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+            nrm = (-u[1], u[0])
+            tw = textWidth(text, size)
+            best = None
+            for t in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
+                for s, more in ((1, 0.0), (-1, 0.0), (1, 2.5), (-1, 2.5), (1, 5.0), (-1, 5.0)):
+                    o = size / 2 + 1.0 + more
+                    x = a[0] + u[0] * length * t + nrm[0] * o * s
+                    y = a[1] + u[1] * length * t + nrm[1] * o * s
+                    box = Box.around(x, y, abs(u[0]) * tw + abs(u[1]) * size * 1.3, abs(u[1]) * tw + abs(u[0]) * size * 1.3)
+                    cost = self._cost(box) + abs(t - 0.5) + (0.2 if s < 0 else 0) + more
+                    if tw > length:
+                        cost += 5
+                    if best is None or cost < best[0]:
+                        best = (cost, x, y, box)
+            _c, x, y, box = best
+            self.texts.append(PlacedText(text, x, y, math.degrees(math.atan2(u[1], u[0])), size))
+            self._claim(box)
+
+    def _cost(self, box, own=None):
+        c = 0.0
+        for b in self.boxes:
+            if box.overlap(b, 0.8):
+                c += 200 + box.overlap(b)
+        for p, q in self.segs:
+            if box.hitsLine(p, q):
+                c += 40
+        for p, q in self.thin:
+            if box.hitsLine(p, q):
+                c += 15
+        for x, y, a, b in self.view.openings:
+            x, y, a, b = x * self.scale, y * self.scale, a * self.scale, b * self.scale
+            if own is None or math.dist(own, (x, y)) > 1e-6:
+                if box.overlap(Box(x - a, y - b, x + a, y + b)):
+                    c += 60
+        for p, q, _t in self.view.bends:
+            if box.hitsLine(self._pt(p), self._pt(q)):
+                c += 25
+        w, h = self.view.w / 2, self.view.h / 2
+        frame = [((-w, -h), (w, -h)), ((w, -h), (w, h)), ((w, h), (-w, h)), ((-w, h), (-w, -h))]
+        for p, q in self.view.contour or frame:
+            if box.hitsLine(self._pt(p), self._pt(q)):
+                c += 30
+        return c
+
+    def _near(self):
+        """Durchmesser, Radien und Hinweise in der Naehe ihres Ortes."""
+        size = self.r["text_size"]
+        for lab in self.view.labels:
+            if lab.kind in ("pos", "weld"):
+                continue
+            ax, ay = self._pt(lab.at)
+            rad = lab.r * self.scale
+            if lab.kind == "nr":
+                s, best = 2.5, None
+                w = textWidth(lab.text, s)
+                for dist in (0.6, 2.0, 4.0):
+                    for i, (cx, cy) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1), (0, 1), (0, -1), (1, 0), (-1, 0))):
+                        x, y = ax + cx * (rad + w / 2 + dist), ay + cy * (rad + s / 2 + dist)
+                        box = Box.around(x, y, w, s)
+                        cost = self._cost(box, (ax, ay)) + dist + 0.1 * i
+                        if best is None or cost < best[0]:
+                            best = (cost, x, y, box)
+                self.labels.append(PlacedLabel(lab, best[1], best[2]))
+                self._claim(best[3])
+                continue
+            tw = textWidth(lab.text, size)
+            best = None
+            for dist in (6.0, 9.0, 13.0, 18.0, 25.0, 34.0, 45.0):
+                for deg in (45, 30, 60, 135, 150, 120, -45, -30, -135, -150, 75, 105, -60, -120):
+                    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                    start = rad if lab.kind == "dia" else 0.0
+                    kx, ky = ax + c * (start + dist), ay + s * (start + dist)
+                    x = kx + (tw / 2 + 2) * (1 if c > 0 else -1)
+                    box = Box.around(x, ky, tw + 1.5, size * 1.4)
+                    cost = self._cost(box, (ax, ay)) + dist + abs(deg - 45) * 0.02
+                    for b in self.boxes:
+                        if b.hitsLine((ax, ay), (kx, ky)):
+                            cost += 80
+                    if best is None or cost < best[0]:
+                        best = (cost, x, ky, box, (kx, ky))
+            _c, x, y, box, kink = best
+            self.labels.append(PlacedLabel(lab, x, y, kink))
+            self.segs.append(((ax, ay), kink))
+            self._claim(box)
+
+    def _ring(self):
+        """Positionsnummern und Schweisssymbole ausserhalb der Ansicht."""
+        labs = [lab for lab in self.view.labels if lab.kind in ("pos", "weld")]
+        if not labs:
+            return
+        size = self.r["text_size"]
+        place = self.r["balloon_place"]
+        ext = dict(self.ext)
+        leaders, taken = [], []
+        for lab in sorted(labs, key=lambda lab: (lab.kind != "pos", lab.at[0], -lab.at[1])):
+            ax, ay = self._pt(lab.at)
+            weld = lab.kind == "weld"
+            if weld:
+                w, h = lab.data["width"] + lab.data["tailwidth"], 14.0
+            else:
+                w = h = max(9.0, textWidth(lab.text, size) + 4.0)
+            top = self.h / 2 + ext["top"] + h / 2 + 5
+            bottom = -self.h / 2 - ext["bottom"] - h / 2 - 5
+            right = self.w / 2 + ext["right"] + w / 2 + 6
+            left = -self.w / 2 - ext["left"] - w / 2 - 6
+            cand = []
+            sides = {"top": ("top",), "side": ("right",)}.get(place, ("top", "right", "bottom", "left"))
+            if weld:
+                sides = ("top", "right", "bottom", "left")
+            for ring in range(4):
+                for side in sides:
+                    o = ring * (h + 4)
+                    if side in ("top", "bottom"):
+                        y = top + o if side == "top" else bottom - o
+                        n = int((right - left) / 4) + 1
+                        cand += [(left + 4 * i, y, ring) for i in range(n)]
+                    else:
+                        x = right + o if side == "right" else left - o
+                        n = int((top - bottom) / 4) + 1
+                        cand += [(x, bottom + 4 * i, ring) for i in range(n)]
+            best = None
+            for x, y, ring in cand:
+                box = Box.around(x, y, w, h)
+                cost = math.dist((ax, ay), (x, y)) + 25 * ring
+                if any(box.overlap(b, 2.0) for b in taken):
+                    cost += 5000
+                cost += sum(400 for b in self.boxes if box.overlap(b, 1.0))
+                if weld:  # Pfeil geht vom Ende der Bezugslinie aus, das naeher liegt
+                    end = (x - w / 2, y) if ax < x else (x + w / 2, y)
+                    # laeuft er nach innen, streicht er die eigene Nahtdicke durch
+                    if abs(ax - x) < w / 2 and abs(ax - end[0]) * h / 2 > 2.0 * abs(ay - y):
+                        cost += 60
+                else:
+                    end = (x, y)
+                if best is not None and cost >= best[0]:
+                    continue
+                cost += sum(150 for p, q in leaders if _crossing(p, q, (ax, ay), end))
+                cost += sum(120 for b in taken if b.hitsLine((ax, ay), end))
+                cost += sum(80 for b in self.boxes if b.hitsLine((ax, ay), end))
+                if best is None or cost < best[0]:
+                    best = (cost, x, y, box, end)
+            _c, x, y, box, end = best
+            leaders.append(((ax, ay), end))
+            taken.append(box)
+            self.labels.append(PlacedLabel(lab, x, y, end))
+            self._claim(box)
+
+    def margins(self):
+        e = self.ext
+        return e["left"], e["bottom"], e["right"], e["top"]
+
+
+def _crossing(p1, p2, q1, q2):
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    return side(p1, p2, q1) * side(p1, p2, q2) < 0 and side(q1, q2, p1) * side(q1, q2, p2) < 0
+
+
+class Block:
+    """Zusammengehoerige Ansichten (oder eine Tabelle), auf dem Blatt als Ganzes verschoben."""
+
+    def __init__(self, w, h, items):
+        self.w, self.h, self.items = w, h, items  # items: [(Objekt, dx, dy)] ab der unteren linken Ecke
+        self.x = self.y = 0.0
+
+    def box(self, gap=0.0):
+        return Box(self.x - gap / 2, self.y - gap / 2, self.x + self.w + gap / 2, self.y + self.h + gap / 2)
+
+
+GAP_VIEWS = 6.0
+
+
+def orthoBlock(layouts, third, header=None):
+    """Vorderansicht mit ihren Projektionen: Methode 3 zeigt die Draufsicht oben, Methode 1
+    unten. header: (Text, Groesse, "top"/"bottom") fuer die Bezeichnung des Teils."""
+    by = {v.view.key: v for v in layouts}
+    above, below = ("top", "bottom") if third else ("bottom", "top")
+    grid = {}
+    main = by.get("front") or layouts[0]
+    grid[(0, 0)] = main
+    for key, cell in ((above, (0, 1)), (below, (0, -1)), ("right", (1, 0)), ("back", (2, 0))):
+        if key in by and by[key] is not main:
+            grid[cell] = by[key]
+    cols, rows = sorted({c for c, _r in grid}), sorted({r for _c, r in grid})
+    x, xs = 0.0, {}
+    for c in cols:
+        vs = [v for (cc, _r), v in grid.items() if cc == c]
+        lm = max(v.margins()[0] + v.w / 2 for v in vs)
+        rm = max(v.margins()[2] + v.w / 2 for v in vs)
+        xs[c] = x + lm
+        x += lm + rm + GAP_VIEWS
+    y, ys = 0.0, {}
+    for q in rows:
+        vs = [v for (_c, rr), v in grid.items() if rr == q]
+        bm = max(v.margins()[1] + v.h / 2 for v in vs)
+        tm = max(v.margins()[3] + v.h / 2 for v in vs)
+        ys[q] = y + bm
+        y += bm + tm + GAP_VIEWS
+    w, h = x - GAP_VIEWS, y - GAP_VIEWS
+    items = [(v, xs[c], ys[q]) for (c, q), v in grid.items()]
+    if header:
+        text, size, place = header
+        tw = textWidth(text, size)
+        shift = max(0.0, (tw - w) / 2)
+        w = max(w, tw)
+        up = size + 4 if place == "bottom" else 0.0
+        items = [(v, a + shift, b + up) for v, a, b in items]
+        h += size + 4
+        items.append((PlacedText(text, 0, 0, 0.0, size), w / 2, size / 2 if place == "bottom" else h - size / 2))
+    return Block(w, h, items)
+
+
+class Sheet:
+    def __init__(self, size, scale, scale_text):
+        self.size, self.scale, self.scale_text = size, scale, scale_text
+        self.width, self.height = SHEETS[size]
+        self.blocks = []
+        self.views = []  # [ViewLayout] mit x, y auf dem Blatt
+        self.texts = []  # [PlacedText]
+        self.tables = []  # [(Table, x, y)] linke untere Ecke
+        self.dropped = False
+
+
+class Table:
+    """Tabelle; Spaltenbreiten aus dem laengsten Text."""
+
+    def __init__(self, rows, size=2.8, title=""):
+        self.rows, self.size, self.title = rows, size, title
+        n = max(len(row) for row in rows)
+        self.cols = [max(textWidth(str(row[i]), size) for row in rows if i < len(row)) + 3.0 for i in range(n)]
+        self.rowh = size * 1.75
+        self.w = sum(self.cols)
+        self.h = self.rowh * len(rows) + (self.rowh if title else 0.0)
+
+
+def _place(blocks, free, gap):
+    """Bloecke in die freien Rechtecke legen (oben links zuerst); False, wenn einer nicht passt."""
+    free = list(free)
+    for b in blocks:
+        w, h = b.w + gap, b.h + gap
+        fits = [f for f in free if f.x1 - f.x0 >= w - 1e-6 and f.y1 - f.y0 >= h - 1e-6]
+        if not fits:
+            return False
+        f = max(fits, key=lambda f: (round(f.y1, 1), -f.x0))
+        b.x, b.y = f.x0 + gap / 2, f.y1 - h + gap / 2
+        used = Box(f.x0, f.y1 - h, f.x0 + w, f.y1)
+        nxt = []
+        for f in free:
+            if not f.overlap(used):
+                nxt.append(f)
+                continue
+            for cut in (Box(f.x0, f.y0, used.x0, f.y1), Box(used.x1, f.y0, f.x1, f.y1),
+                        Box(f.x0, f.y0, f.x1, used.y0), Box(f.x0, used.y1, f.x1, f.y1)):
+                if cut.x1 - cut.x0 > 5 and cut.y1 - cut.y0 > 5:
+                    nxt.append(cut)
+        free = [a for i, a in enumerate(nxt) if not any(
+            j != i and b.x0 <= a.x0 and b.y0 <= a.y0 and b.x1 >= a.x1 and b.y1 >= a.y1
+            and (j < i or (b.x0, b.y0, b.x1, b.y1) != (a.x0, a.y0, a.x1, a.y1)) for j, b in enumerate(nxt))]
+    return free if free else [Box(0, 0, 0, 0)]
+
+
+def _centre(blocks, free):
+    """Alle Bloecke gemeinsam mittig in den freien Platz schieben."""
+    def room(dx, dy):
+        for k in range(1, 800):
+            for b in blocks:
+                m = (b.x + dx * k, b.y + dy * k, b.x + b.w + dx * k, b.y + b.h + dy * k)
+                if not any(f.x0 <= m[0] and f.y0 <= m[1] and f.x1 >= m[2] and f.y1 >= m[3] for f in free):
+                    return k - 1
+        return 0
+
+    for dx, dy in ((1, 0), (0, -1)):
+        k = room(dx, dy) / 2
+        for b in blocks:
+            b.x += dx * k
+            b.y += dy * k
+
+
+def arrange(drawing, r, title_block=TITLE):
+    """Blatt fuer eine Zeichnung: groesster Massstab auf dem kleinsten Blatt, auf dem alles
+    lesbar Platz hat. Findet sich keiner, kommt das groesste Blatt mit dem kleinsten Massstab."""
+    third = r["projection"] == 3
+    views = [v for v in drawing.views if v.key != "iso"]
+    iso = drawing.view("iso")
+    sizes, ladder = sheets(r), scales(r["scales"])
+    minimum = {"A4": 0.2, "A3": 0.1, "A2": 0.05, "A1": 0.02, "A0": 0.0}
+    cache = {}
+
+    def layouts(s):
+        if s not in cache:
+            cache[s] = [ViewLayout(v, s, r) for v in views]
+        return cache[s]
+
+    fallback = None
+    for size in sizes:
+        W, H = SHEETS[size]
+        inner = Box(FRAME[0] + 3, FRAME[1] + 3, W - FRAME[2] - 3, H - FRAME[3] - 3)
+        tw, th = title_block
+        bom = Table(drawing.bom) if drawing.bom else None
+        stack = th + (bom.h + 1 if bom else 0.0)
+        side = max(tw, bom.w if bom else 0.0)
+        if stack > inner.y1 - inner.y0 or side > inner.x1 - inner.x0:
+            continue
+        free = [Box(inner.x0, inner.y0 + stack, inner.x1, inner.y1), Box(inner.x0, inner.y0, inner.x1 - side - 3, inner.y1)]
+        last = size == sizes[-1]
+        for scale, text in ladder:
+            if max(v.w for v in views) * scale > inner.x1 - inner.x0 or max(v.h for v in views) * scale > inner.y1 - inner.y0:
+                continue
+            ls = layouts(scale)
+            header = None
+            if drawing.header and r["label_place"] != "off":
+                header = (drawing.header, r["text_size"] + 1.0, r["label_place"])
+            flat = [v for v in ls if v.view.key == "flat"]
+            rest = [v for v in ls if v.view.key != "flat"]
+            blocks = []
+            if flat:
+                blocks.append(orthoBlock(flat, third, header))
+                header = None
+            if rest:
+                blocks.append(orthoBlock(rest, third, header))
+            if drawing.table:
+                t = Table(drawing.table, title=drawing.table_title)
+                blocks.append(Block(t.w, t.h, [(t, 0.0, 0.0)]))
+            done = None
+            for gap in (20.0, 14.0, 9.0, 5.0):
+                for order in (blocks, blocks[::-1]):
+                    left = _place(order, free, gap)
+                    if left:
+                        done = (gap, order, left)
+                        break
+                if done:
+                    break
+            if not done:
+                continue
+            gap, order, left = done
+            isoBlock = _isoBlock(iso, scale, ladder, left, r) if iso is not None else None
+            sheet = Sheet(size, scale, text)
+            sheet.dropped = iso is not None and isoBlock is None
+            sheet.blocks = list(order) + ([isoBlock] if isoBlock else [])
+            crowded = max(v.lanes for v in ls) > 2
+            good = (scale >= minimum[size] or last) and not crowded and not sheet.dropped
+            if good or fallback is None or _rank(sheet, crowded) > fallback[0]:
+                fallback = (_rank(sheet, crowded), sheet, free, bom, inner)
+            if good:
+                return _finish(sheet, free, bom, inner)
+            if scale < minimum[size] and not last:
+                break
+    if fallback is None:
+        return None
+    return _finish(*fallback[1:])
+
+
+def _rank(sheet, crowded):
+    return (not crowded, not sheet.dropped, sheet.scale)
+
+
+def _isoBlock(iso, scale, ladder, free, r):
+    """Raumbild im groessten Massstab, der noch frei ist (hoechstens der des Blatts)."""
+    for s, _text in ladder:
+        w, h = iso.w * s, iso.h * s
+        if s > scale + 1e-9 or max(w, h) > 130:
+            continue
+        if max(w, h) < ISO_MIN and s < scale:
+            return None
+        v = ViewLayout(iso, s, r)
+        b = orthoBlock([v], True)
+        if _place([b], free, 6.0):
+            return b
+    return None
+
+
+def _finish(sheet, free, bom, inner):
+    _centre(sheet.blocks, free)
+    for b in sheet.blocks:
+        for item, dx, dy in b.items:
+            x, y = b.x + dx, b.y + dy
+            if isinstance(item, ViewLayout):
+                item.x, item.y = x, y
+                sheet.views.append(item)
+            elif isinstance(item, Table):
+                sheet.tables.append((item, x, y))
+            else:
+                item.x, item.y = x, y
+                sheet.texts.append(item)
+    if bom:
+        sheet.tables.append((bom, inner.x1 + 3 - bom.w, FRAME[1] + TITLE[1]))
+    return sheet

@@ -18,6 +18,7 @@ die Fasteners Workbench und eine Kostenberechnung im Dialog *Masseeigenschaften*
 | ![Kosten](docs/images/icons/Cost.svg) | **Kosten** | Materialkosten im Dialog *Masseeigenschaften* |
 | ![DSTV-NC-Export](docs/images/icons/NcExport.svg) | **DSTV-NC-Export** | Bleche als DSTV-NC-Datei (.nc1) für Brennschneid- und Bohranlagen, Kantbleche über ihre Abwicklung |
 | ![Nummerierung](docs/images/icons/NcNumber.svg) | **Nummerierung** | Positionsnummern für gleiche Teile und Baugruppen (Geometrievergleich), vom NC-Export verwendet |
+| ![Zeichnungen erzeugen](docs/images/icons/Drawings.svg) | **Zeichnungen erzeugen** | Bemaßte TechDraw-Zeichnungen für Bleche, Kantteile (mit Abwicklung), Profile, Schweißteile und Baugruppen |
 | ![Ganze Teile auswählen](docs/images/icons/SelectPart.svg) | **Ganze Teile auswählen** | Schalter: ein Klick wählt das ganze Teil statt Fläche, Kante oder Ecke |
 
 Garnitur und Nieten brauchen die **Fasteners Workbench** (Addon-Manager).
@@ -61,19 +62,19 @@ Den Ordner als Verknüpfung in den Mod-Ordner einbinden und FreeCAD neu starten:
 New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -Target "<Pfad zu diesem Ordner>"
 ```
 
-Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py`
+Tests ohne Oberfläche: `freecadcmd.exe tests\test_garnitur.py` und `tests\test_drawings.py`
 
 Wo die Befehle erscheinen:
 
 - Arbeitsbereich **Assembly**:
   - am Ende der Werkzeugleiste *Assembly Joints*, nach dem Trennstrich: Ganze Teile
     auswählen, DoF-Bindung, Freiheitsgrade anzeigen, Rechteck- und Radial-Anordnung,
-    Spiegeln, Nummerierung, DSTV-NC-Export
+    Spiegeln, Nummerierung, DSTV-NC-Export, Zeichnungen erzeugen
   - Aufgaben-Dialog: DoF-Befehle unter *Randbedingungen*, Anordnungen und Spiegeln
     unter *Einfügen*
-  - Menü *Assembly*: alle außer Nummerierung und NC-Export, dazu *Garnitur einfügen*
-- Menü **Datei**: Nummerierung und DSTV-NC-Export; beide auch in der Werkzeugleiste
-  von *Sheet Metal*
+  - Menü *Assembly*: alle außer Nummerierung, NC-Export und Zeichnungen, dazu *Garnitur einfügen*
+- Menü **Datei**: Nummerierung, DSTV-NC-Export und Zeichnungen erzeugen; alle auch in
+  der Werkzeugleiste von *Sheet Metal*
 - Arbeitsbereich **Fasteners**:
   - *Garnitur einfügen* in der Werkzeugleiste *FS Funktionen* (FS Commands) und im Menü *Fasteners*
   - Nieten als eigene Gruppe *Nieten*
@@ -272,6 +273,33 @@ Bezeichnung (*Lasche [1003]*, abschaltbar). Der DSTV-NC-Export verwendet sie.
   gedreht gleich = dieselbe Nummer, Links/Rechts-Teile bleiben verschieden. Eine
   Abwicklung hat die Nummer ihres Teils.
 
+## Zeichnungen erzeugen ![Zeichnungen erzeugen](docs/images/icons/Drawings.svg)
+
+Teile oder Baugruppen auswählen (ohne Auswahl: ganzes Modell) und **Zeichnungen
+erzeugen** aufrufen. Je Teil und Baugruppe entsteht eine TechDraw-Seite im Ordner
+*Zeichnungen* und eine PDF-Datei. Blatt und Maßstab werden automatisch gewählt.
+
+![Zeichnung eines Schweißteils](docs/images/zeichnung.png)
+
+- **Bleche:** Außenmaße, Lochabstände, Bohrungen, Langlöcher, Ausschnitte und
+  Radien, bei vielen Löchern eine Lochtabelle.
+- **Kantteile:** Abwicklung mit Biegelinien, Richtung, Winkel und Radius, dazu die
+  gekanteten Ansichten. Verwendet wird die SheetMetal-Abwicklung des Teils; fehlt sie,
+  kann sie dabei erstellt werden.
+- **Profile:** I-, U-, L- und T-Profile, Rohre und Rundstäbe mit Länge, Bohrungen,
+  Ausklinkungen und Gehrung. Gängige Walzprofile (IPE, HEA, HEB, HEM, UPE, UPN) werden
+  am Querschnitt erkannt.
+- **Schweißteile und Baugruppen:** Positionsnummern, Stückliste, Einbaumaße. Eine
+  Baugruppe ohne Schrauben, deren Teile sich berühren, gilt als Schweißteil und bekommt
+  Nahtsymbole nach ISO 2553 (im Dialog umstellbar).
+  Die Nähte sind aus den Berührflächen **vorgeschlagen**, die Nahtdicke folgt nur der
+  eingestellten Regel: bitte prüfen, das ist kein Festigkeitsnachweis.
+- **Einstellungen** (im Dialog oder *Bearbeiten › Einstellungen › AET › Zeichnungen*):
+  Projektionsmethode (Vorgabe 3), Blattgrößen, Maßstäbe, Ketten- oder Bezugsmaße,
+  Schenkelmaße, Winkelangabe, Inhalt und Platz der Bezeichnungen, Nahtregeln.
+- **Nach Änderungen am Modell** den Befehl erneut aufrufen, die Seiten werden ersetzt.
+  Mit der Eigenschaft *Aet Locked* bleibt eine von Hand bearbeitete Seite erhalten.
+
 ## Grenzen
 
 - Die Prüfung auf doppelte Sperren berücksichtigt nur Bindungen **direkt
@@ -283,6 +311,8 @@ Bezeichnung (*Lasche [1003]*, abschaltbar). Der DSTV-NC-Export verwendet sie.
   FreeCAD-Version kann beides brechen.
 - Garnitur: nur ebene Flächen. Länge und Klemmteile werden nicht bei jeder
   Neuberechnung ermittelt, sondern beim Bearbeiten bzw. per *Länge neu ermitteln*.
+- Zeichnungen: Sacklöcher, Senkungen, Fasen und Gewinde werden nicht bemaßt. PDF
+  braucht die Oberfläche.
 - Wird derselbe Body mehrfach verbaut, bekommen alle Exemplare die Bohrung
   (die Body-Geometrie ist gemeinsam).
 - Garnitur und Nieten hängen sich in interne Strukturen der Fasteners

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+  <!-- SPDX-License-Identifier: MIT -->
+  <!-- Zeichnungsblatt mit bemasstem Blech und Schriftfeld -->
+  <path d="M 5 7 L 59 7 L 59 57 L 5 57 Z" fill="#ffffff" stroke="#2c3e57" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M 36 45 L 59 45 M 36 45 L 36 57 M 36 51 L 59 51" fill="none" stroke="#2c3e57" stroke-width="1.8"/>
+  <path d="M 19 13 L 51 13 L 51 28 L 19 28 Z" fill="#8aa4c8" stroke="#2c3e57" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="26" cy="20.5" r="2.8" fill="#ffffff" stroke="#2c3e57" stroke-width="1.6"/>
+  <circle cx="44" cy="20.5" r="2.8" fill="#ffffff" stroke="#2c3e57" stroke-width="1.6"/>
+  <g fill="none" stroke="#c0762b" stroke-width="1.8">
+    <path d="M 19 31 L 19 39 M 51 31 L 51 39 M 19 36 L 51 36"/>
+    <path d="M 16 13 L 9 13 M 16 28 L 9 28 M 12 13 L 12 28"/>
+  </g>
+  <path d="M 19 36 L 24 34 L 24 38 Z M 51 36 L 46 34 L 46 38 Z M 12 13 L 10 18 L 14 18 Z M 12 28 L 10 23 L 14 23 Z" fill="#c0762b"/>
+</svg>

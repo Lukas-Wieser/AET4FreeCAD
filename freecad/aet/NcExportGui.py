@@ -85,9 +85,9 @@ def _confirm(text):
     return _ask(text, [tr("Trotzdem exportieren")]) == 0
 
 
-def _ask(text, options, default=None):
+def _ask(text, options, default=None, title=None):
     """Rueckfrage mit eigenen Knoepfen und "Abbrechen"; Index der Wahl oder None."""
-    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, tr("DSTV-NC-Export"), text,
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Warning, title or tr("DSTV-NC-Export"), text,
                                 parent=Gui.getMainWindow())
     buttons = [box.addButton(t, QtWidgets.QMessageBox.ButtonRole.AcceptRole) for t in options]
     stop = box.addButton(tr("Abbrechen"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
@@ -97,12 +97,13 @@ def _ask(text, options, default=None):
     return next((i for i, b in enumerate(buttons) if b == box.clickedButton()), None)
 
 
-def _createBlanks(missing):
-    """Fragt, ob fehlende Abwicklungen erstellt werden sollen. (weiter, Meldungen, erstellte)"""
+def _createBlanks(missing, title=None, skip=None):
+    """Fragt, ob fehlende Abwicklungen erstellt werden sollen. (weiter, Meldungen, erstellte)
+    title, skip: Fenstertitel und Text des Knopfs zum Weitermachen ohne Abwicklung."""
     names = _list(N.describe(missing))
     choice = _ask(trf("Kantbleche ohne Abwicklung:\n{}", names) + "\n\n"
                   + trf("Abwicklungen jetzt mit SheetMetal erstellen?\n({})", U.kFactorInfo(missing[0][0])),
-                  [tr("Erstellen"), tr("Ohne diese Teile weiter")], default=0)
+                  [tr("Erstellen"), skip or tr("Ohne diese Teile weiter")], default=0, title=title)
     if choice is None:
         return False, [], []
     if choice == 1:
@@ -242,13 +243,14 @@ class _Cancelled(Exception):
 
 
 class _Progress:
-    """Ladebalken der Nummerierung; Abbrechen loest _Cancelled aus."""
+    """Ladebalken (Vorgabe: Nummerierung); Abbrechen loest _Cancelled aus."""
 
-    def __init__(self, total):
+    def __init__(self, total, title=None, text=None):
+        self.text = text or tr("Vergleiche '{}' ({} von {})")
         self.total, self.done = max(1, total), 0
-        self.bar = QtWidgets.QProgressDialog(tr("Nummerierung läuft …"), tr("Abbrechen"), 0, self.total,
+        self.bar = QtWidgets.QProgressDialog(title or tr("Nummerierung läuft …"), tr("Abbrechen"), 0, self.total,
                                              Gui.getMainWindow())
-        self.bar.setWindowTitle(tr("Nummerierung"))
+        self.bar.setWindowTitle(title or tr("Nummerierung"))
         self.bar.setWindowModality(QtCore.Qt.WindowModal)
         self.bar.setMinimumWidth(360)
         self.bar.setMinimumDuration(0)
@@ -259,7 +261,7 @@ class _Progress:
 
     def step(self, label):
         """Vor jedem Teil bzw. jeder Baugruppe."""
-        self.bar.setLabelText(trf("Vergleiche '{}' ({} von {})", label, min(self.done + 1, self.total), self.total))
+        self.bar.setLabelText(self.text.format(label, min(self.done + 1, self.total), self.total))
         self.bar.setValue(min(self.done, self.total))
         self.done += 1
         QtWidgets.QApplication.processEvents()

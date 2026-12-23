@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+"""Headless-Tests fuer die Zeichnungsableitung.
+
+Aufruf (FreeCAD 26.3, Add-on im Mod-Ordner eingebunden):
+
+    freecadcmd tests/test_drawings.py
+
+PDF und Schriftbild brauchen die Oberflaeche und werden hier nicht geprueft. Kantteile mit
+Abwicklung brauchen das Add-on SheetMetal und fehlen deshalb ebenfalls.
+"""
+
+import os
+import sys
+import traceback
+
+os.environ.setdefault("AET_LANG", "de")  # Pruefungen vergleichen deutsche Texte
+
+import FreeCAD as App
+import Part
+
+from freecad.aet import DrwAssembly, DrwData, DrwLayout, DrwMake, DrwRules, DrwSheet, DrwWeld
+
+V = App.Vector
+RESULTS = []
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
+def check(name, cond, info=""):
+    RESULTS.append((name, bool(cond)))
+    print("{:7} {} {}".format("OK" if cond else "FEHLER", name, info))
+
+
+def feature(doc, name, shape, parent=None):
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = shape
+    if parent is not None:
+        parent.addObject(o)
+    return o
+
+
+def plate(l, b, t, holes=(), d=18.0):
+    s = Part.makeBox(l, b, t)
+    for x, y in holes:
+        s = s.cut(Part.makeCylinder(d / 2.0, t, V(x, y, 0)))
+    return s
+
+
+def ibeam(h, b, tw, tf, r, length):
+    """I-Profil mit Ausrundungen, Laenge in X, Steg senkrecht."""
+    pts = [(-b / 2, -h / 2), (b / 2, -h / 2), (b / 2, -h / 2 + tf), (tw / 2, -h / 2 + tf), (tw / 2, h / 2 - tf),
+           (b / 2, h / 2 - tf), (b / 2, h / 2), (-b / 2, h / 2), (-b / 2, h / 2 - tf), (-tw / 2, h / 2 - tf),
+           (-tw / 2, -h / 2 + tf), (-b / 2, -h / 2 + tf)]
+    s = Part.Face(Part.makePolygon([V(0, y, z) for y, z in pts + pts[:1]])).extrude(V(length, 0, 0))
+    inner = [e for e in s.Edges if len(e.Vertexes) == 2 and abs(e.Length - length) < 1e-6
+             and abs(abs(e.CenterOfMass.y) - tw / 2) < 1e-6 and abs(abs(e.CenterOfMass.z) - (h / 2 - tf)) < 1e-6]
+    return s.makeFillet(r, inner)
+
+
+def testRules():
+    r = DrwRules.rules({})
+    check("Vorgabe ist Projektionsmethode 3", r["projection"] == 3)
+    p = "Pos. {pos} | {stk}x {bez} | {werkstoff}"
+    check("Bezeichnung vollstaendig", DrwRules.fill(p, pos="1001", stk=2, bez="BL 10x200x300", werkstoff="S235JR")
+          == "Pos. 1001 – 2x BL 10x200x300 – S235JR")
+    check("Leerer Abschnitt entfaellt", DrwRules.fill(p, pos="", stk=2, bez="BL 5x5x5", werkstoff="") == "2x BL 5x5x5")
+    check("Biegewinkel", "90°" in DrwRules.bendText(r, 90, 2) and "120°" in DrwRules.bendText(r, 60, 2))
+    r = DrwRules.rules({"bend_angle": "open"})
+    check("Oeffnungswinkel", "60°" in DrwRules.bendText(r, -60, 2) and "ab" in DrwRules.bendText(r, -60, 2))
+    check("Dateinamen eindeutig", DrwMake.fileNames(["a", "A", "b"]) == ["a", "A_2", "b"])
+
+
+def testParts(doc, r):
+    p = feature(doc, "Kopfplatte", plate(300, 200, 10, [(40, 40), (260, 40), (40, 160), (260, 160)]))
+    d = DrwData.partDrawing(p, 2, r)
+    check("Blech erkannt", d.designation == "BL 10x200x300", d.designation)
+    texts = [lab.text for v in d.views for lab in v.labels]
+    check("Bohrungen zusammengefasst", any("4x" in t and "18" in t for t in texts), str(texts))
+    s = DrwLayout.arrange(d, r)
+    check("Blatt gefunden", s is not None and s.size == "A4", getattr(s, "size", None))
+    # gedreht und verschoben im Raum bleibt es dasselbe Blech
+    q = p.Shape.copy()
+    q.Placement = App.Placement(V(10, 20, 30), App.Rotation(V(1, 2, 3), 37))
+    check("Lage im Raum egal", DrwData.partDrawing(feature(doc, "Gedreht", q), 1, r).designation == "BL 10x200x300")
+    d = DrwData.partDrawing(feature(doc, "Traeger", ibeam(190, 200, 6.5, 10, 18, 2400)), 1, r)
+    check("Profil erkannt", d.designation == "HEA 200-2400", d.designation)
+    d = DrwData.partDrawing(feature(doc, "Rohr", Part.makeBox(1000, 100, 60).cut(
+        Part.makeBox(1000, 90, 50, V(0, 5, 5)))), 1, r)
+    check("Rechteckrohr erkannt", "100x60x5" in d.designation, d.designation)
+
+
+def testPages(doc, r):
+    asm = doc.addObject("App::Part", "Konsole")
+    base = feature(doc, "Grundplatte", plate(300, 200, 20), asm)
+    rib = feature(doc, "Rippe", Part.makeBox(200, 10, 150, V(50, 95, 20)), asm)
+    doc.recompute()
+    d = DrwAssembly.assemblyDrawing(asm, 1, r)
+    check("Schweissteil erkannt", any("Schwei" in w for w in d.warnings), str(d.warnings))
+    check("Stueckliste", len(d.bom) == 3, str(d.bom))  # Kopfzeile und zwei Teile
+    welds = DrwWeld.find([base.Shape, rib.Shape], r)
+    check("Kehlnaht a7 an der Rippe", len(welds) >= 1 and {(w.kind, w.a) for w in welds} == {("fillet", 7.0)},
+          str([(w.kind, w.a, w.length) for w in welds]))
+    r2 = dict(r, weld_factor=0.5, weld_min=4.0)
+    check("Nahtdicke folgt den Einstellungen", DrwWeld.throat(10, r2) == 5 and DrwWeld.throat(5, r2) == 4)
+    far = Part.makeBox(200, 10, 150, V(50, 95, 25))
+    check("Ohne Beruehrung keine Naht", not DrwWeld.find([base.Shape, far], r))
+    for obj in (asm, base):
+        job = next(j for j in DrwMake.jobs(doc, [asm, base]) if j.obj is obj)
+        page, drawing = DrwMake.make(doc, job, r)
+        n, pages = len(doc.Objects), len(DrwSheet.pages(doc))
+        dims = [v for v in page.Views if v.TypeId == "TechDraw::DrawViewDimension"]
+        check("{}: Seite mit Massen".format(job.name), drawing is not None and len(dims) >= 3, str(len(dims)))
+        page, _d = DrwMake.make(doc, job, r)
+        check("{}: erneut erzeugt, nichts bleibt uebrig".format(job.name),
+              len(doc.Objects) == n and len(DrwSheet.pages(doc)) == pages, "{} / {}".format(n, len(doc.Objects)))
+        setattr(page, DrwSheet.LOCK, True)
+        same, none = DrwMake.make(doc, job, r)
+        check("{}: gesperrte Seite bleibt".format(job.name), same is page and none is None)
+
+
+try:
+    testRules()
+    document = App.newDocument("Zeichnungen")
+    rules = DrwRules.rules({})
+    testParts(document, rules)
+    testPages(document, rules)
+except Exception:
+    check("Ablauf ohne Ausnahme", False, traceback.format_exc())
+
+good = sum(1 for _n, ok in RESULTS if ok)
+print("{} von {} Prüfungen bestanden".format(good, len(RESULTS)))

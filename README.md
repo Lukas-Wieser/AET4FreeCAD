@@ -18,6 +18,7 @@ cost calculation in the *Mass Properties* dialog.
 | ![Cost](docs/images/icons/Cost.svg) | **Cost** | Material cost in the *Mass Properties* dialog |
 | ![DSTV NC export](docs/images/icons/NcExport.svg) | **DSTV NC export** | Plates as DSTV NC file (.nc1) for cutting and drilling machines, bent sheets via their unfold |
 | ![Numbering](docs/images/icons/NcNumber.svg) | **Numbering** | Position numbers for equal parts and assemblies (geometry comparison), used by the NC export |
+| ![Create drawings](docs/images/icons/Drawings.svg) | **Create drawings** | Dimensioned TechDraw drawings of plates, bent parts (with flat pattern), profiles, weldments and assemblies |
 | ![Select whole parts](docs/images/icons/SelectPart.svg) | **Select whole parts** | Switch: a click selects the whole part instead of a face, edge or vertex |
 
 Bolt assemblies and rivets need the **Fasteners Workbench** (Addon Manager).
@@ -60,18 +61,18 @@ Link the folder into the Mod folder and restart FreeCAD:
 New-Item -ItemType Junction -Path "$env:APPDATA\FreeCAD\v26-3\Mod\AET4FreeCAD" -Target "<path to this folder>"
 ```
 
-Tests without GUI: `freecadcmd.exe tests\test_garnitur.py`
+Tests without GUI: `freecadcmd.exe tests\test_garnitur.py` and `tests\test_drawings.py`
 
 Where the commands appear:
 
 - **Assembly** workbench:
   - at the end of the toolbar *Assembly Joints*, after the separator: Select whole
     parts, DoF Joint, Show degrees of freedom, Rectangular and Polar pattern, Mirror,
-    Numbering, DSTV NC export
+    Numbering, DSTV NC export, Create drawings
   - task dialog: DoF commands under *Constraints*, patterns and mirror under *Insert*
-  - *Assembly* menu: all except Numbering and NC export, plus *Insert bolt assembly*
-- **File** menu: Numbering and DSTV NC export; both are also in the *Sheet Metal*
-  toolbar
+  - *Assembly* menu: all except Numbering, NC export and drawings, plus *Insert bolt assembly*
+- **File** menu: Numbering, DSTV NC export and Create drawings; all are also in the
+  *Sheet Metal* toolbar
 - **Fasteners** workbench:
   - *Insert bolt assembly* in the *FS Commands* toolbar and the *Fasteners* menu
   - rivets as their own group *Rivets*
@@ -262,6 +263,33 @@ label (*Tab [1003]*, can be switched off). The DSTV NC export uses it.
   rotating = same number, left/right parts stay different. An unfold has the
   number of its part.
 
+## Create drawings ![Create drawings](docs/images/icons/Drawings.svg)
+
+Select parts or assemblies (no selection: whole model) and run **Create drawings**.
+Each part and assembly gets a TechDraw page in the group *Drawings* and a PDF file.
+Sheet size and scale are chosen automatically.
+
+![Drawing of a weldment](docs/images/en/drawing.png)
+
+- **Plates:** overall sizes, hole spacing, holes, slots, cutouts and radii, with a hole
+  table if there are many holes.
+- **Bent parts:** flat pattern with bend lines, direction, angle and radius, plus the
+  bent views. The part's SheetMetal unfold is used; if it is missing, it can be created
+  on the way.
+- **Profiles:** I, U, L and T sections, hollow sections and round bars with length,
+  holes, copes and mitres. Common rolled sections (IPE, HEA, HEB, HEM, UPE, UPN) are
+  recognised by their cross-section.
+- **Weldments and assemblies:** item numbers, parts list, position dimensions. An
+  assembly without bolts whose parts touch is treated as a weldment and gets ISO 2553
+  weld symbols (can be changed in the dialog). The
+  welds are **proposed** from the contact faces and the throat only follows the rule in
+  the settings: please check them, this is not a strength verification.
+- **Settings** (in the dialog or *Edit › Preferences › AET › Drawings*): projection
+  method (default third angle), sheet sizes, scales, chain or baseline dimensions,
+  flange dimensions, angle value, content and position of labels, weld rules.
+- **After changing the model** run the command again, the pages are replaced. Set the
+  property *Aet Locked* to keep a page you edited by hand.
+
 ## Support the project
 
 If this project is useful to you, you can support its development:
@@ -279,6 +307,8 @@ If this project is useful to you, you can support its development:
   hooks into a C++ dialog. A future FreeCAD version may break both.
 - Bolt assembly: planar faces only. Length and clamped parts are not determined on
   every recompute, but when editing or via *Redetermine length*.
+- Drawings: blind holes, countersinks, chamfers and threads are not dimensioned. PDF
+  needs the GUI.
 - If the same body is used several times, all instances get the hole (the body
   geometry is shared).
 - Bolt assemblies and rivets hook into internal structures of the Fasteners

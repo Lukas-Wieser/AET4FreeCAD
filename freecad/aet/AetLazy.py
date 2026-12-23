@@ -214,6 +214,12 @@ def _ncNumber():
     return NcExportGui.CommandNcNumber()
 
 
+def _drawings():
+    from . import DrwGui
+
+    return DrwGui.CommandDrawings()
+
+
 def _garnitur():
     from . import FstGarniturGui
 
@@ -313,6 +319,17 @@ def registerNcExport():
                 tr("Gleiche Teile und Baugruppen (nach Geometrievergleich) mit derselben Positionsnummer "
                    "versehen; der DSTV-NC-Export verwendet die Nummern."),
                 _ncNumber,
+                active="document",
+            ),
+        )
+        _add(
+            "AET_Drawings",
+            LazyCommand(
+                "Drawings.svg",
+                tr("Zeichnungen erzeugen"),
+                tr("Bemaßte TechDraw-Zeichnungen für Teile, Baugruppen und Schweißteile erzeugen, "
+                   "ohne Auswahl für das ganze Modell."),
+                _drawings,
                 active="document",
             ),
         )
@@ -463,6 +480,39 @@ def watchTaskDialogs():
             w.installEventFilter(_taskFilter)  # ein schon eingehaengter Filter wird nicht doppelt aufgerufen
 
 
+def _onWindow(sub):
+    """Zeichnungsseite geoeffnet: nach dem Laden der Datei sind ihre Ansichten noch leer."""
+    from PySide import QtCore
+
+    try:
+        if sub is not None and sub.widget().metaObject().className() == "TechDrawGui::MDIViewPage":
+            QtCore.QTimer.singleShot(0, _onPage)  # erst, wenn das Fenster die aktive Ansicht ist
+    except Exception as e:
+        App.Console.PrintLog("Advanced Engineering Tools (Zeichnungen): {}\n".format(e))
+
+
+def _onPage():
+    import FreeCADGui as Gui
+
+    try:
+        page = Gui.activeView().getPage()
+        if "AetDrawingKey" in page.PropertiesList:
+            from . import DrwSheet
+
+            DrwSheet.refresh(page)
+    except Exception as e:
+        App.Console.PrintLog("Advanced Engineering Tools (Zeichnungen): {}\n".format(e))
+
+
+def watchWindows():
+    import FreeCADGui as Gui
+    from PySide import QtWidgets
+
+    area = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
+    if area is not None:
+        area.subWindowActivated.connect(_onWindow)
+
+
 def install():
     """Leichte Ausloeser anmelden (aus init_gui.py, nur mit GUI)."""
     import FreeCADGui as Gui
@@ -472,6 +522,7 @@ def install():
     _triggers.append(fix)
     App.addDocumentObserver(fix)
     watchTaskDialogs()
+    watchWindows()
     Gui.getMainWindow().workbenchActivated.connect(_onWorkbench)
     if isLinked():
         eager()
